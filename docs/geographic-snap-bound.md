@@ -1,12 +1,14 @@
 # Snapping to the lon/lat double grid: a bound on the displacement
 
-*Research note for the geographic operations (not implemented yet), 17 November 2026.*
+*Research note for the geographic operations (not implemented yet), 17 November 2026; section 1.1 added
+18 November 2026.*
 
 ## 1. Context
 
-The geographic overlay decides all topology exactly on direction vectors, and its edges are great-circle arcs
-between them. It snaps its result onto the set of vectors that come from lon/lat values that are doubles (the
-"sites"), following S2's `S2Builder` design. `S2Builder` asks only one thing of the snap function:
+The geographic overlay decides all topology exactly on the surface normals of the CRS ellipsoid, written as vectors
+U(ℓ) (section 2). Its edges are great-circle arcs between these normals, which are exactly the great elliptic arcs
+on the ellipsoid (section 1.1). It snaps its result onto the set of normals that come from lon/lat values that are
+doubles (the "sites"), following S2's `S2Builder` design. `S2Builder` asks only one thing of the snap function:
 
 > `SnapPoint(p)` returns a site within the snap radius *r* of *p*.
 
@@ -22,6 +24,54 @@ is stored as lon/lat and read back.
 This note derives an upper bound δ on the displacement for which a `SnapPoint` can be given, and so a lower bound
 on *r*. It also describes how the bound is made unconditional with an exact runtime check.
 
+### 1.1 Edge model: great elliptic arcs on the ellipsoid, not a sphere
+
+S2 is designed for a sphere, but nothing here approximates the Earth by a sphere. For geodetic longitude λ and
+latitude φ, U(ℓ) = (cos φ cos λ, cos φ sin λ, sin φ) is the ellipsoid's surface normal at ℓ, and its position
+(ECEF, height 0) is
+
+  P(ℓ) = N(φ) · D · U(ℓ),  D = diag(1, 1, 1 − e²),  N(φ) = a / √(1 − e² sin²φ) > 0.
+
+D is linear with det D > 0, and N only scales by a positive factor. Hence:
+- **sign det(P₁, P₂, P₃) = sign det(U₁, U₂, U₃)** for any three points. The great circle through U₁ and U₂ is
+  therefore exactly the great elliptic arc through P₁ and P₂: the section of the ellipsoid by the plane through its
+  centre and both endpoints.
+- Every predicate made of such signs gives the same answer for the ellipsoid's great elliptic arcs: side of an
+  edge, crossing of edges, order of edges around a vertex, containment.
+- **Constructions carry over too.** D maps span(U₁, U₂) ∩ span(U₃, U₄) onto span(P₁, P₂) ∩ span(P₃, P₄), so the
+  normal of a constructed crossing is the normal of the true crossing on the ellipsoid, and its geodetic lon/lat is
+  the crossing's.
+
+Numerically (WGS84), D applied to the plane of two normals matches the plane of the two ECEF positions within
+rounding: sin ∠ ≤ 1.8·10⁻¹².
+
+This is the edge model SQL Server documents for `geography` ("a short great elliptic arc between the two
+vertices"). PostGIS geography and BigQuery feed geodetic lon/lat into spherical formulas, so by the same argument
+their edges are great elliptic arcs as well, although they describe them as great circles on a sphere.
+
+**Geodesic edges are not used.** A geodesic has no closed form; the side of a geodesic can only be decided within
+the accuracy of a series evaluation, and crossings need iteration. Exact predicates, and with them the `S2Builder`
+guarantees, are only available for great elliptic arcs. Lateral separation between the geodesic and the great
+elliptic arc with the same endpoints on WGS84 (2000 random edges per length):
+
+| Edge length | 1 km | 10 km | 100 km | 1 000 km | 10 000 km |
+|---|---|---|---|---|---|
+| Max separation | 66 µm | 6.6 mm | 0.66 m | 66 m | 8.4 km |
+| Mean separation | 28 µm | 2.8 mm | 0.28 m | 29 m | 3.7 km |
+
+The separation grows as the square of the edge length. Consequences:
+- **Length:** the geodesic length of an edge differs from the length of the great elliptic arc only to second
+  order (millimetres for a 1 000 km edge), so it can be computed with GeographicLib.
+- **Area must follow the edge model.** The area between the geodesic and the great elliptic arc is about
+  ⅔ · length · separation per edge: about 0.04 km² for a 100 km edge and 44 km² for a 1 000 km edge. A geodesic
+  polygon area (GeographicLib `PolygonArea`) is therefore not the area of the region the topology works with.
+- **Geodesic semantics on request:** a geodesic densification with a tolerance gives a provable maximum edge length
+  (separation ∝ length²), after which the overlay is exact again.
+
+**Angles and ground distances.** All angles in this note are angles between normals. A small displacement ds on the
+ellipsoid turns the normal by ds/ρ, with ρ the radius of curvature in that direction, between a(1 − e²) = 6 335 km
+and a²/b = 6 399.6 km on WGS84. So an angle α corresponds to a ground distance of at most α · a²/b.
+
 ## 2. Definitions and assumptions
 
 **Notation.**
@@ -32,7 +82,7 @@ on *r*. It also describes how the bound is made unconditional with an exact runt
 - ∠(a, b) is the angle between the directions of two non-zero vectors.
 
 **Grid and maps.** ℓ = (λ, φ) is a grid point: two doubles with |λ| ≤ 180 and |φ| ≤ 90, in degrees.
-- U(ℓ) = (cos φ cos λ, cos φ sin λ, sin φ) is the exact direction.
+- U(ℓ) = (cos φ cos λ, cos φ sin λ, sin φ) is the exact direction: the ellipsoid's surface normal at ℓ.
 - V(ℓ) = **toVector**(ℓ), computed as follows:
   ```
   (sλ, cλ) = sincosd(λ);  (sφ, cφ) = sincosd(φ)          // GeographicLib 2.1, StrictMath
@@ -65,11 +115,11 @@ range. Then
 
 where:
 
-| Constant | rad | u | nm on R = 6 371 008.8 m |
+| Constant | rad | u | nm on WGS84, at most (ρ ≤ a²/b) |
 |---|---|---|---|
-| c, covering radius of the grid | 2.4803·10⁻¹⁶ | 2.234 | 1.58 |
-| e_V, error of toVector | 4.9165·10⁻¹⁶ | 4.428 | 3.13 |
-| **δ** | **7.3968·10⁻¹⁶** | **6.662** | **4.71** |
+| c, covering radius of the grid | 2.4803·10⁻¹⁶ | 2.234 | 1.59 |
+| e_V, error of toVector | 4.9165·10⁻¹⁶ | 4.428 | 3.15 |
+| **δ** | **7.3968·10⁻¹⁶** | **6.662** | **4.73** |
 
 Measured maxima, for comparison: 3.18·10⁻¹⁶ for the window search, and 4.71·10⁻¹⁶ for the plain conversion with
 no search (section 7).
@@ -134,7 +184,7 @@ Write the computed pair as (Ĉ, Ŝ) = (1 + ρ)·(cos θ̃, sin θ̃). Then:
   the latitude by at most (√2u + u)·|sin φ cos φ|;
 - rounding x and y with relative errors δ_x and δ_y turns the longitude by |δ_y − δ_x|·|sin λ cos λ| ≤ u.
 
-So the displacement on the sphere has two components:
+So the displacement on the unit sphere of normals has two components:
 - east: E ≤ (A + u)·cos φ
 - north: N ≤ A + (√2 + 1)·u·|sin φ cos φ|
 
@@ -214,12 +264,14 @@ SnapPoint(p):
    - z = 0 exactly on the equator;
    - a smaller e_V.
 2. **Multiply by K and M explicitly** (A3), and use `StrictMath`.
-3. **Snap radius r ≥ 7.40·10⁻¹⁶ rad**, about 4.7 nm.
+3. **Snap radius r ≥ 7.40·10⁻¹⁶ rad**, at most 4.73 nm on the WGS84 ellipsoid.
    - It is separate from the error of intersection points. S2 uses kIntersectionError = 8u = 8.9·10⁻¹⁶ rad, which
      would dominate.
    - An exactly rounded crossing construction (expansions, one rounding) would bring that down to about u.
 4. **Sites carry their lon/lat** (section 5).
 5. **Predicates include |p|² exactly** instead of assuming unit length (section 4.2).
+6. **Document the edge model as great elliptic arcs on the CRS ellipsoid** (section 1.1), compute areas for that
+   model, and offer geodesic densification for users who need geodesic edges.
 
 ## 7. Verification
 
@@ -255,3 +307,8 @@ of about 2.3 of what is observed.
 A tighter analysis could lower δ towards the observed 3.2·10⁻¹⁶. It would need the error per argument instead of the
 global maxima A and ρ, and the actual errors of `StrictMath` instead of the 1 and 2 ulp of the specification. That
 is not needed for correctness, because the snap radius only has to be at least δ.
+
+The separations in section 1.1 come from a second scratch program, `GreatEllipse`. It samples each geodesic at 63
+interior points with GeographicLib and takes the largest distance to the plane through the centre and the ECEF
+endpoints. Because that plane cuts the surface almost at right angles, this distance equals the lateral separation
+on the surface to within a relative O(f).
