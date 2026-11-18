@@ -61,7 +61,8 @@ elliptic arc with the same endpoints on WGS84 (2000 random edges per length):
 
 The separation grows as the square of the edge length. Consequences:
 - **Length:** the geodesic length of an edge differs from the length of the great elliptic arc only to second
-  order (millimetres for a 1 000 km edge), so it can be computed with GeographicLib.
+  order (at most 1.8 cm for a 1 000 km edge, a relative 2·10⁻⁸; derived in `geographic-measures.md` §3.3), so it
+  can be computed with GeographicLib.
 - **Area must follow the edge model.** The area between the geodesic and the great elliptic arc is about
   ⅔ · length · separation per edge: about 0.04 km² for a 100 km edge and 44 km² for a 1 000 km edge. A geodesic
   polygon area (GeographicLib `PolygonArea`) is therefore not the area of the region the topology works with.

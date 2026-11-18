@@ -23,4 +23,14 @@ public class GeometryOperations {
         return MeasureGeometryOperations.Default;
     }
 
+    /**
+     * Returns the default instance of {@code GeographicGeometryOperations}, for geometries with a geographic
+     * (longitude/latitude) coordinate reference system.
+     *
+     * @return the default {@code GeographicGeometryOperations}
+     */
+    public static GeographicGeometryOperations geographicGeometryOperations() {
+        return GeographicGeometryOperations.Default;
+    }
+
 }

@@ -1,0 +1,170 @@
+package org.geolatte.geom;
+
+import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
+import org.geolatte.geom.GeographicGeometryOperations.EdgeModel;
+import org.geolatte.geom.GeographicGeometryOperations.Precision;
+import org.geolatte.geom.crs.*;
+import org.geolatte.geom.geodesic.Geodesic;
+import org.geolatte.geom.geodesic.GeodesicMask;
+import org.junit.Test;
+
+import static org.geolatte.geom.builder.DSL.*;
+import static org.geolatte.geom.crs.CoordinateReferenceSystems.WGS84;
+import static org.junit.Assert.*;
+
+public class GeographicGeometryOperationsTest {
+
+    private static final GeographicGeometryOperations ops = GeometryOperations.geographicGeometryOperations();
+
+    private static final double A = 6378137, F = 1 / 298.257223563, B = A * (1 - F);
+    private static final double MEAN_RADIUS = (2 * A + B) / 3;
+    /** The WGS 84 quarter meridian (Karney, GeographicLib). */
+    private static final double QUARTER_MERIDIAN = 10001965.7293127228;
+
+    @Test
+    public void defaultImplementation() {
+        assertSame(GeographicGeometryOperations.Default, ops);
+        assertEquals(EdgeModel.GREAT_ELLIPTIC, ops.getEdgeModel());
+        assertEquals(Precision.EXACT, ops.getPrecision());
+        assertTrue(ops.getPrecision().isExact());
+        assertEquals(0, ops.getPrecision().getTolerance(), 0);
+    }
+
+    @Test
+    public void tolerancePrecision() {
+        Precision p = Precision.tolerance(1e-3);
+        assertFalse(p.isExact());
+        assertEquals(1e-3, p.getTolerance(), 0);
+        assertEquals(p, Precision.tolerance(1e-3));
+        for (double bad : new double[]{0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
+            try {
+                Precision.tolerance(bad);
+                fail("accepted " + bad);
+            } catch (IllegalArgumentException expected) {
+            }
+        }
+    }
+
+    @Test
+    public void lengthAlongTheEquatorAndAMeridian() {
+        // along the equator, the geodesic is the equator for longitude differences up to (1 - f) 180°
+        assertEquals(A * Math.PI / 2, ops.length(linestring(WGS84, g(0, 0), g(90, 0))), 1e-8);
+        assertEquals(QUARTER_MERIDIAN, ops.length(linestring(WGS84, g(0, 0), g(0, 90))), 1e-6);
+        assertEquals(A * Math.PI / 2 + QUARTER_MERIDIAN,
+                ops.length(linestring(WGS84, g(0, 90), g(0, 0), g(90, 0))), 1e-6);
+        // across the antimeridian
+        assertEquals(A * 2 * Math.PI / 180, ops.length(linestring(WGS84, g(179, 0), g(-179, 0))), 1e-8);
+    }
+
+    @Test
+    public void lengthIsTheSumOfGeodesicDistances() {
+        LineString<G2D> line = linestring(WGS84, g(4.35, 50.85), g(2.35, 48.86), g(-0.13, 51.51), g(-73.94, 40.67));
+        double expected = 0;
+        for (int i = 1; i < line.getNumPositions(); i++) {
+            G2D p = line.getPositionN(i - 1), q = line.getPositionN(i);
+            expected += Geodesic.WGS84.Inverse(p.getLat(), p.getLon(), q.getLat(), q.getLon(), GeodesicMask.DISTANCE).s12;
+        }
+        assertEquals(expected, ops.length(line), 1e-8);
+        MultiLineString<G2D> multi = multilinestring(line, linestring(WGS84, g(0, 0), g(90, 0)));
+        assertEquals(expected + A * Math.PI / 2, ops.length(multi), 1e-8);
+    }
+
+    @Test
+    public void lengthOnTheSphere() {
+        assertEquals(6371008.771415059, MEAN_RADIUS, 1e-6);
+        assertEquals(MEAN_RADIUS * Math.PI / 2, ops.length(linestring(WGS84, g(0, 0), g(90, 0)), EarthModel.SPHERE),
+                1e-8);
+        assertEquals(MEAN_RADIUS * Math.PI / 2, ops.length(linestring(WGS84, g(10, 0), g(30, 90)), EarthModel.SPHERE),
+                1e-8);
+        assertEquals(MEAN_RADIUS * Math.PI, ops.length(linestring(WGS84, g(10, 20), g(-170, -20)), EarthModel.SPHERE),
+                1e-8);
+        assertEquals(0, ops.length(linestring(WGS84, g(10, 20), g(370, 20)), EarthModel.SPHERE), 0);
+        // a tiny distance is accurate (no cancellation in 1 - cos)
+        assertEquals(MEAN_RADIUS * 1e-9 * Math.PI / 180,
+                ops.length(linestring(WGS84, g(0, 0), g(1e-9, 0)), EarthModel.SPHERE), 1e-15);
+    }
+
+    @Test
+    public void perimeter() {
+        Polygon<G2D> square = polygon(WGS84, ring(g(0, 0), g(1, 0), g(1, 1), g(0, 1), g(0, 0)));
+        double expected = ops.length(linestring(WGS84, g(0, 0), g(1, 0), g(1, 1), g(0, 1), g(0, 0)));
+        assertEquals(expected, ops.perimeter(square), 0);
+        Polygon<G2D> withHole = polygon(WGS84, ring(g(0, 0), g(1, 0), g(1, 1), g(0, 1), g(0, 0)),
+                ring(g(0.2, 0.2), g(0.2, 0.4), g(0.4, 0.4), g(0.2, 0.2)));
+        double hole = ops.length(linestring(WGS84, g(0.2, 0.2), g(0.2, 0.4), g(0.4, 0.4), g(0.2, 0.2)));
+        assertEquals(expected + hole, ops.perimeter(withHole), 1e-8);
+        assertTrue(ops.perimeter(withHole, EarthModel.SPHERE) > 0);
+    }
+
+    @Test
+    public void distanceBetweenPoints() {
+        Point<G2D> brussels = point(WGS84, g(4.35, 50.85)), newYork = point(WGS84, g(-73.94, 40.67));
+        double expected = Geodesic.WGS84.Inverse(50.85, 4.35, 40.67, -73.94, GeodesicMask.DISTANCE).s12;
+        assertEquals(expected, ops.distance(brussels, newYork), 0);
+        assertEquals(expected, ops.distance(newYork, brussels), 1e-8);
+        assertEquals(0, ops.distance(brussels, brussels), 0);
+        assertEquals(QUARTER_MERIDIAN * 2, ops.distance(point(WGS84, g(0, 90)), point(WGS84, g(0, -90))), 1e-6);
+        assertEquals(MEAN_RADIUS * Math.PI / 2,
+                ops.distance(point(WGS84, g(0, 0)), point(WGS84, g(90, 0)), EarthModel.SPHERE), 1e-8);
+    }
+
+    @Test
+    public void emptyGeometries() {
+        assertEquals(0, ops.length(new LineString<>(WGS84)), 0);
+        assertTrue(Double.isNaN(ops.perimeter(new Polygon<>(WGS84))));
+        assertTrue(Double.isNaN(ops.distance(new Point<>(WGS84), point(WGS84, g(1, 1)))));
+        assertTrue(Double.isNaN(ops.distance(point(WGS84, g(1, 1)), new Point<>(WGS84))));
+    }
+
+    @Test
+    public void invalidCoordinates() {
+        assertInvalid(() -> ops.length(linestring(WGS84, g(0, 0), g(0, 90.000001))));
+        assertInvalid(() -> ops.length(linestring(WGS84, g(0, -91), g(0, 0))));
+        assertInvalid(() -> ops.length(linestring(WGS84, g(0, 0), g(Double.NaN, 0))));
+        assertInvalid(() -> ops.length(linestring(WGS84, g(Double.POSITIVE_INFINITY, 0), g(0, 0))));
+        assertInvalid(() -> ops.distance(point(WGS84, g(0, Double.NaN)), point(WGS84, g(0, 0))));
+        assertInvalid(() -> ops.distance(point(WGS84, g(0, 0)),
+                point(CoordinateReferenceSystems.ETRS89, g(0, 0))));
+    }
+
+    private static void assertInvalid(Runnable r) {
+        try {
+            r.run();
+            fail("no IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+        }
+    }
+
+    @Test
+    public void ellipsoidOfTheDatum() {
+        // NAD27 uses Clarke 1866
+        GeographicCoordinateReferenceSystem<G2D> nad27 = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4267);
+        double a = nad27.getDatum().getEllipsoid().getSemiMajorAxis();
+        assertEquals(6378206.4, a, 0);
+        assertEquals(a * Math.PI / 2, ops.length(linestring(nad27, g(0, 0), g(90, 0))), 1e-8);
+    }
+
+    @Test
+    public void crsWithoutDatumUsesWgs84() {
+        GeographicCoordinateReferenceSystem<G2D> generic = CoordinateReferenceSystems.mkGeographic(Unit.DEGREE);
+        assertNull(generic.getDatum());
+        assertEquals(QUARTER_MERIDIAN, ops.length(linestring(generic, g(0, 0), g(0, 90))), 1e-6);
+    }
+
+    @Test
+    public void coordinatesInGrads() {
+        // NTF (Paris): Clarke 1880 (IGN), coordinates in grads, prime meridian of Paris
+        GeographicCoordinateReferenceSystem<G2D> ntf = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4807);
+        double a = ntf.getDatum().getEllipsoid().getSemiMajorAxis();
+        assertEquals(a * Math.PI / 2, ops.length(linestring(ntf, g(0, 0), g(100, 0))), 1e-6);
+        // 99 grads is a valid latitude, 101 grads is not
+        assertTrue(ops.length(linestring(ntf, g(0, 0), g(0, 99))) > 0);
+        assertInvalid(() -> ops.length(linestring(ntf, g(0, 0), g(0, 101))));
+    }
+
+    @Test
+    public void heightsAreIgnored() {
+        CoordinateReferenceSystem<G3D> wgs84h = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
+        assertEquals(A * Math.PI / 2, ops.length(linestring(wgs84h, g(0, 0, 0), g(90, 0, 10_000))), 1e-8);
+    }
+}

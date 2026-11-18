@@ -171,7 +171,7 @@ Status values: done, in progress, open.
 |---|---|---|---|
 | G0 | Research: edge model, snap bound, evaluation of GeographicLib, S2 analysis | `geographic-snap-bound.md` (63fc589, 1e21721); this plan | done |
 | G1 | Vendor GeographicLib 2.1 | `org.geolatte.geom.geodesic` (internal; `Gnomonic` left out); `StrictMath` for the transcendental functions; explicit `DEGREES_TO_RADIANS`/`RADIANS_TO_DEGREES`; `GeoMath.hypot` (sqrt with a `StrictMath.hypot` fallback); static coefficient tables; temporaries reused per thread, results new per call. Tests: upstream's `GeodesicTest` and `SignTest`; `GeodTestRegressionTest` on a 5,000-line sample of `GeodTest.dat` (CC0; full set via `-Dgeodtest.file`), with a reproducibility hash checked on JDK 17, 25 and 27; `VendoringTest`. Licence: package documentation and resource `geographiclib_license` | done |
-| G2 | API skeleton and the first measures | `GeographicGeometryOperations` with the declared properties (§5.1); the earth model enum; factory method; geodesic length and perimeter; distance between points; `densifyGeodesic` | open |
+| G2 | API skeleton and the first measures | `GeographicGeometryOperations` with `getEdgeModel()`, `getPrecision()` and the nested `EarthModel`, `EdgeModel` and `Precision`; `DefaultGeographicGeometryOperations` (great elliptic, exact); `GeometryOperations.geographicGeometryOperations()`; `length`, `perimeter` and point `distance` per earth model (`GeodesicMeasures`); `densifyGeodesic` with a proven deviation bound (`GeodesicDensifier`). Ellipsoid from the datum (WGS 84 without one), angular units converted. Derivations: `geographic-measures.md`. Tests: `GeographicGeometryOperationsTest`, `GeodesicDensifierTest` | done |
 | G3 | Ellipsoid kernel | `toVector`, `toLatLon` and `SnapPoint`; `SnapBoundTest` moved into the suite; exact orientation of three normals (expansions, length not assumed 1); edge crossing; order of edges around a vertex; comparison of angles and distances; exactly rounded crossing construction, with the derivation of e_X added to the note | open |
 | G4 | Relate engine | point location with the reference point; relate and the named predicates; `isSimple`, `isValid` (rules of D3), `boundary`, `reverse`; PostGIS orientation helper | open |
 | G5 | Snap rounding | independent implementation on L1, modelled on S2Builder's design, with exact decisions throughout; derivation of the guarantees (vertex displacement, edge deviation, separation, topology); property tests | open |
@@ -200,8 +200,8 @@ depend on G3 and G6 respectively.
   needs the covering radius of that grid and its own window bound.
 - **R5: convex hull on the ellipsoid.** It is only defined for input within a hemisphere; the behaviour otherwise
   has to be decided.
-- **R6: `SPHERE` measures.** Which radius to use (authalic or mean), and how it relates to PostGIS's
-  `use_spheroid = false`.
+- **R6: `SPHERE` measures.** Resolved in G2: the mean radius (2a + b)/3 with geodetic latitudes, as PostGIS uses
+  for `use_spheroid = false` (`geographic-measures.md` §2).
 
 ## 8. References
 
