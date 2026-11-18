@@ -26,10 +26,10 @@ geocentric CRSs are not covered.
 | D1 | **Edge model: great elliptic arcs on the CRS ellipsoid.** An edge is the section of the ellipsoid by the plane through its centre and both endpoints. | 18 Nov 2026 | It is the only ellipsoidal edge model with exact predicates and constructions (D2). It is SQL Server's documented model, and in effect that of PostGIS geography and BigQuery. Proof: `geographic-snap-bound.md` §1.1. |
 | D2 | **Exact predicates.** All topological decisions are exact for the edge model. They are computed on the surface normals U(λ, φ) = (cos φ cos λ, cos φ sin λ, sin φ) with expansion arithmetic. | 17–18 Nov 2026 | Provable validity of the output on the stored lon/lat doubles, the same guarantee as the planar operations. Section 3 gives the impact on precision. |
 | D3 | **Polygon interior: S2's orientation rule.** The interior lies to the left of counter-clockwise rings, and regions larger than a hemisphere are allowed. | 17 Nov 2026 | Overlay results can be larger than a hemisphere. PostGIS's rule (the smaller region, ignoring orientation) cannot represent them. A helper converts PostGIS-convention input. |
-| D4 | **Snap rounding in the style of S2Builder** onto the lon/lat double grid, with sites that carry their lon/lat. | 17 Nov 2026 | It preserves topology, and its guarantees hold on the stored doubles. The snap bound δ is derived in `geographic-snap-bound.md`. |
+| D4 | **Snap rounding modelled on the design of S2Builder** (sites, snap radius, Voronoi-based edge snapping) onto the lon/lat double grid, with sites that carry their lon/lat. Implemented independently, with exact predicates throughout. | 17 Nov 2026 | It preserves topology, and its guarantees hold on the stored doubles. The snap bound δ is derived in `geographic-snap-bound.md`. |
 | D5 | **Labelling in our own `OverlayGraph`**, extended for the sphere of normals with a reference point R that carries the depth of each input. S2BooleanOperation is not used. | 17 Nov 2026 | S2BooleanOperation decides some cases heuristically: full versus empty, and its floating point `EdgeChainOnLeft`. The winding-number labelling of our planar overlay and buffer carries over. |
 | D6 | **Measures on the ellipsoid with GeographicLib-Java 2.1, vendored** into an internal package, plus an enum (`SPHEROID`, `SPHERE`) to select the earth model for measures. | Nov 2026 | Karney's algorithms are accurate to about 15 nm. Vendoring allows static tables, `StrictMath`, scratch objects without allocation, and the explicit conversion constants that the snap bound requires. The MIT notice is kept. |
-| D7 | **S2 code is adapted, not used as a dependency** (S2 Java port, Apache-2.0). | 17 Nov 2026 | Maven Central only has S2 2.0.0, and the current version needs Java 21. geolatte stays on Java 17. The NOTICE file records the adaptation. |
+| D7 | **An independent implementation, inspired by S2's design.** No S2 code is copied, translated or adapted, and S2 is not a dependency. S2 serves as a reference for ideas and published guarantees only; the algorithms, constants and proofs are our own. | 18 Nov 2026 (replaces "S2 code is adapted", 17 Nov) | A clean implementation that is built around exact predicates from the start, with our own correctness arguments where S2's are incomplete. It carries no Apache-2.0 obligations, and keeps the code base consistent with the planar exact-cga packages. S2 as a dependency was ruled out anyway: Maven Central only has S2 2.0.0, and the current version needs Java 21. |
 | D8 | **Pluggable implementations.** The interface fixes the semantics. Precision and edge model are properties of an implementation, so a tolerance-based implementation can be added later (section 5). | 18 Nov 2026 | Requested by the maintainer; this mirrors `JTSGeometryOperations` next to the default projected implementation. |
 
 Alternatives that were rejected:
@@ -62,7 +62,7 @@ WGS84, so they are upper bounds.
 | Snapping to the lon/lat double grid, δ | 7.40·10⁻¹⁶ | ≤ 4.73 nm | derived and tested |
 | Crossing point construction, e_X | ≈ 1.1·10⁻¹⁶ (exactly rounded, target); 8.9·10⁻¹⁶ with S2's construction | ≈ 0.7 nm; 5.7 nm | to derive (G3) |
 | Output vertex displacement, r ≥ e_X + δ | ≈ 8.5·10⁻¹⁶ | ≈ 5.4 nm (10.4 nm with S2's construction) | follows |
-| Output edge deviation | ≈ 1.1 r (S2Builder) | ≈ 6 nm | to verify for the adapted builder (G5) |
+| Output edge deviation | ≈ 1.1 r (S2Builder's bound) | ≈ 6 nm | to derive for our snap rounding (G5) |
 | Geodesic distance and length (GeographicLib) | — | ≈ 15 nm per geodesic | published by Karney |
 | Area of a polygon with great elliptic edges | — | — | method to choose (R1) |
 | Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) | — | ≤ 1.1 % of the distance | design choice, as in the planar buffer |
@@ -83,9 +83,10 @@ differences users will notice come from the model (D1) and from arc approximatio
   - The filters must use the actual length of the normals: |V| − 1 can reach 3.83 u.
   - Snapping occasionally needs the window search, a fallback of at most 13 × 17 candidates.
   - Expected cost is a small factor above floating point, as for the planar kernel. Benchmarks are part of G6.
-- **Implementation effort.** S2Builder's correctness argument has gaps, notably constructions of extra sites in
-  floating point and the unbounded `IsEdgeBNearEdgeA`. Each of them is replaced by an exact check, or the bound is
-  derived.
+- **Implementation effort.** The snap rounding is written from scratch. S2Builder's design is the model, but its
+  correctness argument has gaps, notably constructions of extra sites in floating point and the unbounded
+  `IsEdgeBNearEdgeA`. Our implementation needs its own argument for each of these: an exact check, or a derived
+  bound.
 - **Data whose edges were meant as geodesics** must be densified first (`densifyGeodesic`). The separation grows
   as the square of the edge length, so a separation tolerance gives a provable maximum edge length.
 
@@ -105,9 +106,9 @@ Package names are proposals.
 
 | Layer | Content | Proposed package |
 |---|---|---|
-| L0 | Vendored GeographicLib: `Geodesic`, `GeodesicLine`, `PolygonArea`, `GeoMath` (explicit K and M constants) | `org.geolatte.geom.geodesic` (internal, not exported) |
+| L0 | Vendored GeographicLib: `Geodesic`, `GeodesicLine`, `PolygonArea`, `GeoMath` (explicit K and M constants) | `org.geolatte.geom.geodesic` (internal; done in G1) |
 | L1 | Ellipsoid kernel: `toVector`, `toLatLon` and `SnapPoint`; exact predicates on normals; the exactly rounded crossing construction | `org.geolatte.geom.cga.geographic.exact` |
-| L2 | Algorithms: point location with the reference point, relate, validity, simplicity, boundary, snap rounding (adapted S2Builder), overlay graph on normals, overlay, buffer, distance | `org.geolatte.geom.cga.geographic` |
+| L2 | Algorithms: point location with the reference point, relate, validity, simplicity, boundary, snap rounding (independent, modelled on S2Builder's design), overlay graph on normals, overlay, buffer, distance | `org.geolatte.geom.cga.geographic` |
 | L3 | API: `GeographicGeometryOperations`, `DefaultGeographicGeometryOperations` (exact), and `GeometryOperations.geographicGeometryOperations()` | `org.geolatte.geom` |
 
 Notes for the kernel and algorithms:
@@ -169,11 +170,11 @@ Status values: done, in progress, open.
 | Phase | Content | Deliverables and tests | Status |
 |---|---|---|---|
 | G0 | Research: edge model, snap bound, evaluation of GeographicLib, S2 analysis | `geographic-snap-bound.md` (63fc589, 1e21721); this plan | done |
-| G1 | Vendor GeographicLib 2.1 | internal package; explicit K and M constants (no `toRadians`/`toDegrees`); static tables; `StrictMath`; scratch objects without allocation; regression test against `GeodTest.dat`; NOTICE | open |
+| G1 | Vendor GeographicLib 2.1 | `org.geolatte.geom.geodesic` (internal; `Gnomonic` left out); `StrictMath` for the transcendental functions; explicit `DEGREES_TO_RADIANS`/`RADIANS_TO_DEGREES`; `GeoMath.hypot` (sqrt with a `StrictMath.hypot` fallback); static coefficient tables; temporaries reused per thread, results new per call. Tests: upstream's `GeodesicTest` and `SignTest`; `GeodTestRegressionTest` on a 5,000-line sample of `GeodTest.dat` (CC0; full set via `-Dgeodtest.file`), with a reproducibility hash checked on JDK 17, 25 and 27; `VendoringTest`. Licence: package documentation and resource `geographiclib_license` | done |
 | G2 | API skeleton and the first measures | `GeographicGeometryOperations` with the declared properties (§5.1); the earth model enum; factory method; geodesic length and perimeter; distance between points; `densifyGeodesic` | open |
 | G3 | Ellipsoid kernel | `toVector`, `toLatLon` and `SnapPoint`; `SnapBoundTest` moved into the suite; exact orientation of three normals (expansions, length not assumed 1); edge crossing; order of edges around a vertex; comparison of angles and distances; exactly rounded crossing construction, with the derivation of e_X added to the note | open |
 | G4 | Relate engine | point location with the reference point; relate and the named predicates; `isSimple`, `isValid` (rules of D3), `boundary`, `reverse`; PostGIS orientation helper | open |
-| G5 | Snap rounding | S2Builder adapted to L1, with exact re-checks wherever S2 decides in floating point; derivation of the edge deviation; property tests | open |
+| G5 | Snap rounding | independent implementation on L1, modelled on S2Builder's design, with exact decisions throughout; derivation of the guarantees (vertex displacement, edge deviation, separation, topology); property tests | open |
 | G6 | Overlay | `OverlayGraph` on normals with reference point R; edges on the same great ellipse (equator, meridians); result assembly; intersection, union, difference, symmetric difference, `unaryUnion`; benchmarks | open |
 | G7 | Area and distance between geometries | area of polygons with great elliptic edges (R1); minimum distance between geometries, to its stated accuracy | open |
 | G8 | Buffer | offset vertices with GeographicLib `Direct` (true ellipsoidal circles), joined by great elliptic arcs, with the winding-number union as in the planar buffer; vertices placed slightly inside so the result stays within the true buffer | open |
@@ -191,7 +192,7 @@ depend on G3 and G6 respectively.
 
   Accuracy must be stated. The correction is about ⅔ · length · separation per edge: 44 km² for a 1 000 km edge.
 - **R2: e_X**, the error bound of the exactly rounded crossing construction (G3).
-- **R3: gaps in S2Builder's correctness argument.**
+- **R3: gaps in S2Builder's correctness argument** that our own snap rounding must close:
   - the `AddExtraSites` early return at r = 0 (fixed upstream in November 2021 with `check_all_site_crossings_`);
   - `IsEdgeBNearEdgeA`;
   - constants that are only verified in unit tests.
@@ -205,7 +206,7 @@ depend on G3 and G6 respectively.
 ## 8. References
 
 - C. F. F. Karney, *Algorithms for geodesics*, J. Geodesy 87 (2013); GeographicLib 2.1.
-- S2 Geometry Library: `S2Builder`, `s2predicates`, `S2WindingOperation`, `S2BufferOperation` (C++ and the Java
-  port), Apache-2.0.
+- S2 Geometry Library: the design and documentation of `S2Builder`, `s2predicates`, `S2WindingOperation` and
+  `S2BufferOperation`. Used as a reference for ideas only; no S2 code is included (D7).
 - Microsoft, *Spatial Data Types Overview* (SQL Server `geography`: great elliptic arcs).
 - `geographic-snap-bound.md`, `exact-cga.md`.
