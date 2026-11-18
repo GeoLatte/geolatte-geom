@@ -1,0 +1,211 @@
+# Geographic operations: design and plan
+
+*Plan for operations on geometries in a geographic CRS (`G2D` and subtypes). Written 18 November 2026; the status
+columns track the implementation.*
+
+Related documents:
+- [`geographic-snap-bound.md`](geographic-snap-bound.md): the edge model (section 1.1) and the snap bound.
+- [`exact-cga.md`](exact-cga.md): the exact planar foundation that this plan mirrors.
+
+## 1. Scope
+
+The goal is a `GeographicGeometryOperations` interface for `Geometry<P extends G2D>`, the counterpart of
+`ProjectedGeometryOperations`:
+- **measures:** length, perimeter, area and distance, in metres and square metres on the CRS ellipsoid;
+- **predicates:** the spatial relations, `relate`, `isSimple`, `isValid` and `boundary`;
+- **constructions:** intersection, union, difference, symmetric difference, `unaryUnion` and buffer;
+- **utilities:** geodesic densification, and a helper for polygons that follow the PostGIS orientation convention.
+
+Out of scope: heights and measures are carried as in the projected operations (2D results, Z and M NaN), and
+geocentric CRSs are not covered.
+
+## 2. Decisions
+
+| # | Decision | Date | Rationale |
+|---|---|---|---|
+| D1 | **Edge model: great elliptic arcs on the CRS ellipsoid.** An edge is the section of the ellipsoid by the plane through its centre and both endpoints. | 18 Nov 2026 | It is the only ellipsoidal edge model with exact predicates and constructions (D2). It is SQL Server's documented model, and in effect that of PostGIS geography and BigQuery. Proof: `geographic-snap-bound.md` §1.1. |
+| D2 | **Exact predicates.** All topological decisions are exact for the edge model. They are computed on the surface normals U(λ, φ) = (cos φ cos λ, cos φ sin λ, sin φ) with expansion arithmetic. | 17–18 Nov 2026 | Provable validity of the output on the stored lon/lat doubles, the same guarantee as the planar operations. Section 3 gives the impact on precision. |
+| D3 | **Polygon interior: S2's orientation rule.** The interior lies to the left of counter-clockwise rings, and regions larger than a hemisphere are allowed. | 17 Nov 2026 | Overlay results can be larger than a hemisphere. PostGIS's rule (the smaller region, ignoring orientation) cannot represent them. A helper converts PostGIS-convention input. |
+| D4 | **Snap rounding in the style of S2Builder** onto the lon/lat double grid, with sites that carry their lon/lat. | 17 Nov 2026 | It preserves topology, and its guarantees hold on the stored doubles. The snap bound δ is derived in `geographic-snap-bound.md`. |
+| D5 | **Labelling in our own `OverlayGraph`**, extended for the sphere of normals with a reference point R that carries the depth of each input. S2BooleanOperation is not used. | 17 Nov 2026 | S2BooleanOperation decides some cases heuristically: full versus empty, and its floating point `EdgeChainOnLeft`. The winding-number labelling of our planar overlay and buffer carries over. |
+| D6 | **Measures on the ellipsoid with GeographicLib-Java 2.1, vendored** into an internal package, plus an enum (`SPHEROID`, `SPHERE`) to select the earth model for measures. | Nov 2026 | Karney's algorithms are accurate to about 15 nm. Vendoring allows static tables, `StrictMath`, scratch objects without allocation, and the explicit conversion constants that the snap bound requires. The MIT notice is kept. |
+| D7 | **S2 code is adapted, not used as a dependency** (S2 Java port, Apache-2.0). | 17 Nov 2026 | Maven Central only has S2 2.0.0, and the current version needs Java 21. geolatte stays on Java 17. The NOTICE file records the adaptation. |
+| D8 | **Pluggable implementations.** The interface fixes the semantics. Precision and edge model are properties of an implementation, so a tolerance-based implementation can be added later (section 5). | 18 Nov 2026 | Requested by the maintainer; this mirrors `JTSGeometryOperations` next to the default projected implementation. |
+
+Alternatives that were rejected:
+- **Geodesic edges with tolerance predicates:** geodesics have no closed form, so no exact predicates exist for
+  them (D2).
+- **Gnomonic projection, and PostGIS's "best SRID" projection:** the result depends on the projection centre, and
+  projecting back loses the guarantees on the stored lon/lat.
+- **Spherical earth for topology:** not needed, because D1 is exact on the ellipsoid.
+
+## 3. Exact predicates: the impact on precision
+
+### 3.1 What is exact
+
+- **Side of an edge, edge crossing, order of edges around a vertex, containment, and coincidence of points.**
+  These are exact signs of polynomials in the normals of the input doubles. By §1.1 of the snap-bound note they
+  are also exact on the ellipsoid.
+- **Ordering of implicit crossing points.** As in the planar relate engine, this is decided without constructing
+  the points.
+- **Input vertices** are kept bit for bit. The only exception is a vertex that lies within the snap radius r of
+  another vertex or edge: then the snap rounding merges it, and it moves at most r.
+
+### 3.2 Error budget of the exact implementation
+
+Angles are between surface normals. Ground distances use the largest radius of curvature, a²/b = 6 399.6 km on
+WGS84, so they are upper bounds.
+
+| Source | Bound (rad) | Ground (WGS84) | Status |
+|---|---|---|---|
+| Topological decisions | 0 | 0 | by construction |
+| Snapping to the lon/lat double grid, δ | 7.40·10⁻¹⁶ | ≤ 4.73 nm | derived and tested |
+| Crossing point construction, e_X | ≈ 1.1·10⁻¹⁶ (exactly rounded, target); 8.9·10⁻¹⁶ with S2's construction | ≈ 0.7 nm; 5.7 nm | to derive (G3) |
+| Output vertex displacement, r ≥ e_X + δ | ≈ 8.5·10⁻¹⁶ | ≈ 5.4 nm (10.4 nm with S2's construction) | follows |
+| Output edge deviation | ≈ 1.1 r (S2Builder) | ≈ 6 nm | to verify for the adapted builder (G5) |
+| Geodesic distance and length (GeographicLib) | — | ≈ 15 nm per geodesic | published by Karney |
+| Area of a polygon with great elliptic edges | — | — | method to choose (R1) |
+| Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) | — | ≤ 1.1 % of the distance | design choice, as in the planar buffer |
+
+For comparison:
+- a coordinate rounded to 7 decimal digits of a degree is uncertain by about 1 cm, 10⁶ times more than the
+  bounds above;
+- the separation between a great elliptic arc and the geodesic with the same endpoints is the model difference
+  of D1: 6.6 mm at 10 km, 0.66 m at 100 km and 66 m at 1 000 km.
+
+**In practice, exactness costs no measurable precision.** All error terms are at the nanometre level. The
+differences users will notice come from the model (D1) and from arc approximation in buffers, not from arithmetic.
+
+### 3.3 What exactness costs
+
+- **Performance.** 3×3 determinants of normals in double arithmetic, with filters first and expansions as a
+  fallback.
+  - The filters must use the actual length of the normals: |V| − 1 can reach 3.83 u.
+  - Snapping occasionally needs the window search, a fallback of at most 13 × 17 candidates.
+  - Expected cost is a small factor above floating point, as for the planar kernel. Benchmarks are part of G6.
+- **Implementation effort.** S2Builder's correctness argument has gaps, notably constructions of extra sites in
+  floating point and the unbounded `IsEdgeBNearEdgeA`. Each of them is replaced by an exact check, or the bound is
+  derived.
+- **Data whose edges were meant as geodesics** must be densified first (`densifyGeodesic`). The separation grows
+  as the square of the edge length, so a separation tolerance gives a provable maximum edge length.
+
+### 3.4 Guarantees offered to users
+
+- Results of the constructions are valid, under the rules of `isValid` with the orientation rule D3, checked
+  exactly on the stored doubles.
+- Predicates are consistent with each other and with the constructions. For example, the intersection is empty
+  if and only if `intersects` is false, apart from parts that collapse in the snap rounding, which by definition
+  are smaller than r.
+- Every construction states its bound: vertices move at most r, and edges deviate at most 1.1 r from the exact
+  result.
+
+## 4. Architecture
+
+Package names are proposals.
+
+| Layer | Content | Proposed package |
+|---|---|---|
+| L0 | Vendored GeographicLib: `Geodesic`, `GeodesicLine`, `PolygonArea`, `GeoMath` (explicit K and M constants) | `org.geolatte.geom.geodesic` (internal, not exported) |
+| L1 | Ellipsoid kernel: `toVector`, `toLatLon` and `SnapPoint`; exact predicates on normals; the exactly rounded crossing construction | `org.geolatte.geom.cga.geographic.exact` |
+| L2 | Algorithms: point location with the reference point, relate, validity, simplicity, boundary, snap rounding (adapted S2Builder), overlay graph on normals, overlay, buffer, distance | `org.geolatte.geom.cga.geographic` |
+| L3 | API: `GeographicGeometryOperations`, `DefaultGeographicGeometryOperations` (exact), and `GeometryOperations.geographicGeometryOperations()` | `org.geolatte.geom` |
+
+Notes for the kernel and algorithms:
+- **Indexes cannot use lon/lat envelopes of the vertices.** A great elliptic arc can bulge towards a pole beyond
+  the latitudes of its endpoints, and edges cross the antimeridian. Indexes use padded bounds in 3D, or bounds
+  that are computed per edge.
+- **Antimeridian and poles.** The output normalises longitude to (−180, 180]. For a pole, the longitude is the one
+  the site carries.
+- **The `SPHEROID` / `SPHERE` enum only affects measures.** Topology is independent of the earth model (D1).
+
+## 5. Pluggable implementations and a future tolerance-based implementation
+
+The interface describes **what** each operation means. The implementation declares **how precisely** it computes
+it, so that an implementation based on tolerances can be added without changing the API or the meaning of the
+results.
+
+### 5.1 Contract split
+
+| Level | Applies to | Content |
+|---|---|---|
+| Semantics | every implementation | the CRS ellipsoid; the orientation rule D3; units (m, m²); handling of empty geometries and different CRSs; result types; exceptions |
+| Declared properties | every implementation | `EdgeModel edgeModel()`: `GREAT_ELLIPTIC` or `GEODESIC`. `Precision precision()`: `EXACT` (with its constants r and e_X) or `TOLERANCE` (with ε in metres or radians) |
+| Guarantees | per implementation | the exact implementation offers section 3.4. A tolerance implementation documents its own, typically: predicates are correct when features are more than ε apart, and validity holds after its own cleaning step |
+
+- `edgeModel()` matters for a tolerance implementation that uses geodesic edges. Its results then differ from the
+  exact implementation by up to the separation in D1, and the declared property makes that visible.
+- A method such as `densifyGeodesic` is in the interface and has a default in shared code, so both kinds of
+  implementation produce the same densification.
+
+### 5.2 Shared code
+
+The following must not depend on the exact kernel, so that a tolerance implementation can reuse it:
+- L0 (GeographicLib) and the measures built on it;
+- `toVector` and `toLatLon`;
+- geodesic densification;
+- conversion of the PostGIS orientation convention, and normalisation of the orientation rule;
+- the result assembly that turns labelled rings into `Polygon` and `MultiPolygon` objects, as far as it is
+  independent of exact predicates.
+
+The exact kernel (L1) and the exact algorithms (L2) stay internal. A tolerance implementation brings its own
+predicates.
+
+### 5.3 Tests
+
+- **Conformance suite.** An abstract test class holds the semantic test cases. It is instantiated for each
+  implementation, with that implementation's declared tolerance: zero for the exact one. Cases that depend on
+  exactness are tagged, for example a vertex at 10⁻¹² rad from an edge, or nearly collinear edges, and are skipped
+  for tolerance implementations whose ε is larger. This follows `TestDefaultProjectedGeometryOperations`, which
+  covers the default implementation and `JTSGeometryOperations`.
+- **Exact-only property tests.** These check validity of the output, the displacement bounds, and consistency
+  between predicates and overlay.
+- **Cross-validation.** Both implementations run on random data. Every difference must be explained by ε or by the
+  separation between the edge models.
+
+## 6. Roadmap
+
+Status values: done, in progress, open.
+
+| Phase | Content | Deliverables and tests | Status |
+|---|---|---|---|
+| G0 | Research: edge model, snap bound, evaluation of GeographicLib, S2 analysis | `geographic-snap-bound.md` (63fc589, 1e21721); this plan | done |
+| G1 | Vendor GeographicLib 2.1 | internal package; explicit K and M constants (no `toRadians`/`toDegrees`); static tables; `StrictMath`; scratch objects without allocation; regression test against `GeodTest.dat`; NOTICE | open |
+| G2 | API skeleton and the first measures | `GeographicGeometryOperations` with the declared properties (§5.1); the earth model enum; factory method; geodesic length and perimeter; distance between points; `densifyGeodesic` | open |
+| G3 | Ellipsoid kernel | `toVector`, `toLatLon` and `SnapPoint`; `SnapBoundTest` moved into the suite; exact orientation of three normals (expansions, length not assumed 1); edge crossing; order of edges around a vertex; comparison of angles and distances; exactly rounded crossing construction, with the derivation of e_X added to the note | open |
+| G4 | Relate engine | point location with the reference point; relate and the named predicates; `isSimple`, `isValid` (rules of D3), `boundary`, `reverse`; PostGIS orientation helper | open |
+| G5 | Snap rounding | S2Builder adapted to L1, with exact re-checks wherever S2 decides in floating point; derivation of the edge deviation; property tests | open |
+| G6 | Overlay | `OverlayGraph` on normals with reference point R; edges on the same great ellipse (equator, meridians); result assembly; intersection, union, difference, symmetric difference, `unaryUnion`; benchmarks | open |
+| G7 | Area and distance between geometries | area of polygons with great elliptic edges (R1); minimum distance between geometries, to its stated accuracy | open |
+| G8 | Buffer | offset vertices with GeographicLib `Direct` (true ellipsoidal circles), joined by great elliptic arcs, with the winding-number union as in the planar buffer; vertices placed slightly inside so the result stays within the true buffer | open |
+| G9 | Documentation | `manual.md`, `migration.md` (differences from PostGIS geography: orientation rule, edge model statement), README | open |
+
+Order: G1 → G2 makes the measures usable early. G3 → G4 → G5 → G6 is the critical path for topology. G7 and G8
+depend on G3 and G6 respectively.
+
+## 7. Open research items
+
+- **R1: area of polygons bounded by great elliptic arcs.** Options:
+  - an exact formulation on the auxiliary sphere;
+  - the geodesic polygon area corrected per edge by the area between the geodesic and the great elliptic arc;
+  - densification to a tolerance.
+
+  Accuracy must be stated. The correction is about ⅔ · length · separation per edge: 44 km² for a 1 000 km edge.
+- **R2: e_X**, the error bound of the exactly rounded crossing construction (G3).
+- **R3: gaps in S2Builder's correctness argument.**
+  - the `AddExtraSites` early return at r = 0 (fixed upstream in November 2021 with `check_all_site_crossings_`);
+  - `IsEdgeBNearEdgeA`;
+  - constants that are only verified in unit tests.
+- **R4: fixed grids in degrees** (for example 10⁻⁷°), analogous to `Grid.fixed` for the planar operations. This
+  needs the covering radius of that grid and its own window bound.
+- **R5: convex hull on the ellipsoid.** It is only defined for input within a hemisphere; the behaviour otherwise
+  has to be decided.
+- **R6: `SPHERE` measures.** Which radius to use (authalic or mean), and how it relates to PostGIS's
+  `use_spheroid = false`.
+
+## 8. References
+
+- C. F. F. Karney, *Algorithms for geodesics*, J. Geodesy 87 (2013); GeographicLib 2.1.
+- S2 Geometry Library: `S2Builder`, `s2predicates`, `S2WindingOperation`, `S2BufferOperation` (C++ and the Java
+  port), Apache-2.0.
+- Microsoft, *Spatial Data Types Overview* (SQL Server `geography`: great elliptic arcs).
+- `geographic-snap-bound.md`, `exact-cga.md`.
