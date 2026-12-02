@@ -246,8 +246,10 @@ SnapPoint(p):
 ```
 
 - **Exact distance test.** ∠(p, q) ≤ r is decided exactly on the doubles: p·q > 0 and
-  |p×q|² ≤ sin²r · |p|²|q|², with sin²r a double rounded up. This uses expansions, or the BigDecimal arithmetic of
-  the test.
+  |p×q|² ≤ sin²r · |p|²|q|², with sin²r a double rounded up. `EllipsoidPredicates.compareDistance` does this with an
+  interval filter and `Summation`.
+- **Implementation.** `LonLatGrid.snap` checks against sin²r = (7.397·10⁻¹⁶)², which is at least sin²δ, and
+  guarantees `SNAP_RADIUS` = 7.4·10⁻¹⁶ rad (`geographic-kernel.md` §5).
 - **The guarantee S2Builder needs** (the site is within r) is therefore always checked exactly, so the validity of
   the output never depends on A1–A3. The theorem only shows that the `throw` is unreachable, and it justifies
   choosing **r ≥ δ = 7.40·10⁻¹⁶ rad**.
@@ -268,7 +270,8 @@ SnapPoint(p):
 3. **Snap radius r ≥ 7.40·10⁻¹⁶ rad**, at most 4.73 nm on the WGS84 ellipsoid.
    - It is separate from the error of intersection points. S2 uses kIntersectionError = 8u = 8.9·10⁻¹⁶ rad, which
      would dominate.
-   - An exactly rounded crossing construction (expansions, one rounding) would bring that down to about u.
+   - An exactly rounded crossing construction (exact components, one rounding) brings that down to about u. It is
+     implemented in G3, with e_X = 1.1103·10⁻¹⁶ rad (section 8).
 4. **Sites carry their lon/lat** (section 5).
 5. **Predicates include |p|² exactly** instead of assuming unit length (section 4.2).
 6. **Document the edge model as great elliptic arcs on the CRS ellipsoid** (section 1.1), compute areas for that
@@ -276,8 +279,10 @@ SnapPoint(p):
 
 ## 7. Verification
 
-`SnapBoundTest` is a scratch program. It moves into the test suite once GeographicLib is vendored. It computes κ,
-μ, c, e_V, δ, k_λ and k_φ, and checks them against references computed with BigDecimal (70 digits):
+`SnapBoundTest` began as a scratch program and is now part of the test suite (G3), where it runs the production
+conversions of `NVector` and `LonLatGrid.snap`. It uses 1 500 samples per set by default; the run with
+`-Dsnapbound.samples=40000` passes as well (75 s). It computes κ, μ, c, e_V, δ, k_λ and k_φ, and checks them
+against references computed with BigDecimal (70 digits):
 - **T1:** toVector, on random grid points and on constructed worst cases: reduced arguments near ±45° and ±30°,
   longitude near 135° with latitude 20–40°, binade edges, and the arguments around π/6 where ulp(sin) changes.
 - **T2:** the window, on random directions and on adversarial ones:
@@ -289,7 +294,8 @@ SnapPoint(p):
 - **T3:** SnapPoint end to end, at grid cell centres in the worst regions: |λ| ∈ [128°, 180°] near the equator, and
   λ ≈ 135° with φ ≈ 20–40°.
 
-Results with 40 000 samples per set and seed 7 (`run-40000-seed7.txt`):
+Results of the scratch program with 40 000 samples per set and seed 7 (`run-40000-seed7.txt`). The vendored
+GeographicLib is bit-identical to the one it used (G1), so these hold for the production code:
 
 | Check | n | Max observed | Bound | % |
 |---|---|---|---|---|
@@ -313,3 +319,34 @@ The separations in section 1.1 come from a second scratch program, `GreatEllipse
 interior points with GeographicLib and takes the largest distance to the plane through the centre and the ECEF
 endpoints. Because that plane cuts the surface almost at right angles, this distance equals the lateral separation
 on the surface to within a relative O(f).
+
+## 8. Crossing points: the construction error e_X
+
+A site made from the crossing of two edges is displaced by the error of the crossing construction plus the snap
+displacement. `EllipsoidConstructions.crossing` (`geographic-kernel.md` §4) makes the first term as small as
+rounding allows.
+
+**Construction.** For a crossing of a–b and c–d, the exact crossing direction is X = s (a × b) × (c × d) with
+s = [cda]. Its components are polynomials of degree 4 in the input doubles and are computed exactly. With e the
+exponent of the largest |X_i|, let X′ = 2⁻ᵉ X; this scaling is exact, and the largest |X′_i| lies in [1, 2). The
+result is X̂_i = fl(X′_i), correctly rounded.
+
+**Bound.** For each component:
+- if |X′_i| ≥ 2⁻¹⁰²², then |X̂_i − X′_i| ≤ u |X′_i|;
+- otherwise X̂_i is subnormal or zero, and |X̂_i − X′_i| ≤ 2⁻¹⁰⁷⁵.
+
+So the error vector has length |X̂ − X′| ≤ u |X′| + √3 · 2⁻¹⁰⁷⁵. Every vector within a distance ε of X′ makes an
+angle of at most asin(ε / |X′|) with it, and |X′| ≥ 1, so
+
+  ∠(X̂, X) ≤ asin(u + 2⁻¹⁰⁷⁴) ≤ **e_X = 1.1103·10⁻¹⁶ rad** = 1.0001 u,
+
+at most 0.71 nm on the WGS 84 ellipsoid (ρ ≤ a²/b).
+
+**Comparison.** S2's `GetIntersection` has kIntersectionError = 8u = 8.9·10⁻¹⁶ rad. A site made from a crossing is
+within r = e_X + `SNAP_RADIUS` = 1.1103·10⁻¹⁶ + 7.4·10⁻¹⁶ = 8.51·10⁻¹⁶ rad of the exact crossing: at most 5.45 nm on
+WGS 84, against 10.4 nm with S2's construction.
+
+**Verification.** `EllipsoidConstructionsTest` constructs 5 000 random crossings of edges from 10⁻¹² to 30 degrees:
+- every component is bit-identical to the BigDecimal value, scaled and correctly rounded by an independent routine;
+- the largest observed error exceeds 0.5 e_X, so the bound is nearly tight;
+- every snapped crossing lies within e_X + `SNAP_RADIUS` of the exact crossing.

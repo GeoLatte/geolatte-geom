@@ -97,6 +97,71 @@ public class SummationTest {
         }
     }
 
+    @Test
+    public void productsOfFourFactorsAndOfSums() {
+        Random random = new Random(11);
+        for (int k = 0; k < 2000; k++) {
+            Summation x = new Summation(), y = new Summation();
+            BigDecimal ex = BigDecimal.ZERO, ey = BigDecimal.ZERO;
+            for (int t = 0; t < 1 + random.nextInt(6); t++) {
+                double a = smallDouble(random), b = smallDouble(random), c = smallDouble(random),
+                        d = smallDouble(random);
+                x.addProduct(a, b, c, d);
+                ex = ex.add(big(a).multiply(big(b)).multiply(big(c)).multiply(big(d)));
+                y.addProduct(c, d);
+                ey = ey.add(big(c).multiply(big(d)));
+            }
+            double f = smallDouble(random);
+            BigDecimal expected = ex.multiply(ey).subtract(ex.multiply(big(f)));
+            Summation product = new Summation().addProduct(x, y).add(-1, new Summation().addProduct(f, x));
+            assertEquals(expected.signum(), product.signum());
+            assertEquals(roundExactly(expected, BigDecimal.ONE), product.round(), 0);
+            // a sum multiplied by itself, and added to itself
+            Summation square = new Summation().add(1, x);
+            square.addProduct(square, square);
+            assertEquals(roundExactly(ex.multiply(ex).add(ex), BigDecimal.ONE), square.round(), 0);
+            if (ex.signum() != 0) {
+                assertEquals(exponent(ex), x.getExponent());
+            }
+        }
+    }
+
+    @Test
+    public void exponents() {
+        assertEquals(0, new Summation().add(1).getExponent());
+        assertEquals(-1, new Summation().add(1).add(-0x1p-60).getExponent());
+        assertEquals(-1074, new Summation().add(Double.MIN_VALUE).getExponent());
+        // below the range of doubles: a product of four tiny factors goes to the BigInteger part
+        assertEquals(-2400, new Summation().addProduct(0x1p-600, 0x1p-600, 0x1p-600, 0x1p-600).getExponent());
+        assertEquals(2000, new Summation().addProduct(0x1p500, 0x1p500, 0x1p500, 0x1p500).getExponent());
+        assertThrows(ArithmeticException.class, () -> new Summation().add(1).add(-1).getExponent());
+    }
+
+    // the exponent e with 2^e <= |v| < 2^(e+1)
+    private static int exponent(BigDecimal v) {
+        BigDecimal abs = v.abs();
+        // an estimate from the number of decimal digits, then corrected with exact powers of two
+        int e = (int) Math.floor((abs.precision() - abs.scale() - 1) * 3.321928094887362);
+        while (pow2(e).compareTo(abs) > 0) e--;
+        while (pow2(e + 1).compareTo(abs) <= 0) e++;
+        return e;
+    }
+
+    private static BigDecimal pow2(int e) {
+        return e >= 0 ? BigDecimal.valueOf(2).pow(e) : BigDecimal.ONE.divide(BigDecimal.valueOf(2).pow(-e));
+    }
+
+    private static BigDecimal big(double v) {
+        return new BigDecimal(v);
+    }
+
+    // a double with a random sign and significand, and an exponent that lets products of four underflow at times
+    private static double smallDouble(Random random) {
+        double v = (1 + random.nextDouble()) * Math.scalb(1.0, random.nextInt(520) - 400);
+        if (random.nextInt(10) == 0) v = Math.rint(v);
+        return random.nextBoolean() ? v : -v;
+    }
+
     // a double with a random sign, significand and exponent; products of three of them stay finite
     private static double randomDouble(Random random) {
         double v = (1 + random.nextDouble()) * Math.scalb(1.0, random.nextInt(600) - 300);
@@ -106,7 +171,7 @@ public class SummationTest {
     }
 
     // num / den, rounded to the nearest double (ties to even), independently of the implementation under test
-    static double roundExactly(BigDecimal num, BigDecimal den) {
+    public static double roundExactly(BigDecimal num, BigDecimal den) {
         if (num.signum() == 0) return 0;
         double c = num.divide(den, MathContext.DECIMAL128).doubleValue();
         if (Double.isInfinite(c)) return c;

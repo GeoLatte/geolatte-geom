@@ -59,9 +59,9 @@ WGS84, so they are upper bounds.
 | Source | Bound (rad) | Ground (WGS84) | Status |
 |---|---|---|---|
 | Topological decisions | 0 | 0 | by construction |
-| Snapping to the lon/lat double grid, δ | 7.40·10⁻¹⁶ | ≤ 4.73 nm | derived and tested |
-| Crossing point construction, e_X | ≈ 1.1·10⁻¹⁶ (exactly rounded, target); 8.9·10⁻¹⁶ with S2's construction | ≈ 0.7 nm; 5.7 nm | to derive (G3) |
-| Output vertex displacement, r ≥ e_X + δ | ≈ 8.5·10⁻¹⁶ | ≈ 5.4 nm (10.4 nm with S2's construction) | follows |
+| Snapping to the lon/lat double grid, δ | 7.40·10⁻¹⁶ (checked radius `SNAP_RADIUS` = 7.4·10⁻¹⁶) | ≤ 4.74 nm | derived and tested |
+| Crossing point construction, e_X | 1.1103·10⁻¹⁶ (exactly rounded); 8.9·10⁻¹⁶ with S2's construction | ≤ 0.71 nm; 5.7 nm | derived and tested (G3; snap note §8) |
+| Output vertex displacement, r ≥ e_X + δ | 8.51·10⁻¹⁶ | ≤ 5.45 nm (10.4 nm with S2's construction) | follows (G3) |
 | Output edge deviation | ≈ 1.1 r (S2Builder's bound) | ≈ 6 nm | to derive for our snap rounding (G5) |
 | Geodesic distance and length (GeographicLib) | — | ≈ 15 nm per geodesic | published by Karney |
 | Area of a polygon with great elliptic edges | — | — | method to choose (R1) |
@@ -102,12 +102,12 @@ differences users will notice come from the model (D1) and from arc approximatio
 
 ## 4. Architecture
 
-Package names are proposals.
+Package names are proposals, except for L0 (G1) and L1 (G3), which are implemented.
 
 | Layer | Content | Proposed package |
 |---|---|---|
 | L0 | Vendored GeographicLib: `Geodesic`, `GeodesicLine`, `PolygonArea`, `GeoMath` (explicit K and M constants) | `org.geolatte.geom.geodesic` (internal; done in G1) |
-| L1 | Ellipsoid kernel: `toVector`, `toLatLon` and `SnapPoint`; exact predicates on normals; the exactly rounded crossing construction | `org.geolatte.geom.cga.geographic.exact` |
+| L1 | Ellipsoid kernel: `toVector`, `toLatLon` and `SnapPoint`; exact predicates on normals; the exactly rounded crossing construction | `org.geolatte.geom.cga.geographic.exact` (`EllipsoidPredicates`, `EllipsoidConstructions`, `LonLatGrid`); `NVector` in `org.geolatte.geom.cga.geographic` (shared code, §5.2); done in G3 |
 | L2 | Algorithms: point location with the reference point, relate, validity, simplicity, boundary, snap rounding (independent, modelled on S2Builder's design), overlay graph on normals, overlay, buffer, distance | `org.geolatte.geom.cga.geographic` |
 | L3 | API: `GeographicGeometryOperations`, `DefaultGeographicGeometryOperations` (exact), and `GeometryOperations.geographicGeometryOperations()` | `org.geolatte.geom` |
 
@@ -118,6 +118,9 @@ Notes for the kernel and algorithms:
 - **Antimeridian and poles.** The output normalises longitude to (−180, 180]. For a pole, the longitude is the one
   the site carries.
 - **The `SPHEROID` / `SPHERE` enum only affects measures.** Topology is independent of the earth model (D1).
+- **Units.** The kernel works in degrees. Topological operations (G4 and later) will require a CRS in degrees,
+  because converting another angular unit is not exact and would change the input vertices. The measures (G2)
+  convert other units.
 
 ## 5. Pluggable implementations and a future tolerance-based implementation
 
@@ -172,7 +175,7 @@ Status values: done, in progress, open.
 | G0 | Research: edge model, snap bound, evaluation of GeographicLib, S2 analysis | `geographic-snap-bound.md` (63fc589, 1e21721); this plan | done |
 | G1 | Vendor GeographicLib 2.1 | `org.geolatte.geom.geodesic` (internal; `Gnomonic` left out); `StrictMath` for the transcendental functions; explicit `DEGREES_TO_RADIANS`/`RADIANS_TO_DEGREES`; `GeoMath.hypot` (sqrt with a `StrictMath.hypot` fallback); static coefficient tables; temporaries reused per thread, results new per call. Tests: upstream's `GeodesicTest` and `SignTest`; `GeodTestRegressionTest` on a 5,000-line sample of `GeodTest.dat` (CC0; full set via `-Dgeodtest.file`), with a reproducibility hash checked on JDK 17, 25 and 27; `VendoringTest`. Licence: package documentation and resource `geographiclib_license` | done |
 | G2 | API skeleton and the first measures | `GeographicGeometryOperations` with `getEdgeModel()`, `getPrecision()` and the nested `EarthModel`, `EdgeModel` and `Precision`; `DefaultGeographicGeometryOperations` (great elliptic, exact); `GeometryOperations.geographicGeometryOperations()`; `length`, `perimeter` and point `distance` per earth model (`GeodesicMeasures`); `densifyGeodesic` with a proven deviation bound (`GeodesicDensifier`). Ellipsoid from the datum (WGS 84 without one), angular units converted. Derivations: `geographic-measures.md`. Tests: `GeographicGeometryOperationsTest`, `GeodesicDensifierTest` | done |
-| G3 | Ellipsoid kernel | `toVector`, `toLatLon` and `SnapPoint`; `SnapBoundTest` moved into the suite; exact orientation of three normals (expansions, length not assumed 1); edge crossing; order of edges around a vertex; comparison of angles and distances; exactly rounded crossing construction, with the derivation of e_X added to the note | open |
+| G3 | Ellipsoid kernel | `NVector` (toVector, toLatLon, carried lon/lat, components in [1/4, 2]); `EllipsoidPredicates`: orientation (static filter, derived bound), same position, edge intersection (`SegmentIntersection`), position on an edge, order of directions around a position, order of positions and implicit crossings along an edge, comparison of distances, of a distance with a radius, and of an edge distance with a radius; `EllipsoidConstructions.crossing`, exactly rounded, e_X = 1.1103·10⁻¹⁶ (snap note §8); `LonLatGrid.snap` (SnapPoint, `SNAP_RADIUS` = 7.4·10⁻¹⁶). Exact stage: `Summation`, extended with 4-factor products, products of sums and `getExponent`. Derivations: `geographic-kernel.md`. Tests: `EllipsoidPredicatesTest`, `EllipsoidConstructionsTest`, `NVectorTest`, `SnapBoundTest` (moved into the suite, with the production code), `SummationTest` | done |
 | G4 | Relate engine | point location with the reference point; relate and the named predicates; `isSimple`, `isValid` (rules of D3), `boundary`, `reverse`; PostGIS orientation helper | open |
 | G5 | Snap rounding | independent implementation on L1, modelled on S2Builder's design, with exact decisions throughout; derivation of the guarantees (vertex displacement, edge deviation, separation, topology); property tests | open |
 | G6 | Overlay | `OverlayGraph` on normals with reference point R; edges on the same great ellipse (equator, meridians); result assembly; intersection, union, difference, symmetric difference, `unaryUnion`; benchmarks | open |
@@ -209,4 +212,4 @@ depend on G3 and G6 respectively.
 - S2 Geometry Library: the design and documentation of `S2Builder`, `s2predicates`, `S2WindingOperation` and
   `S2BufferOperation`. Used as a reference for ideas only; no S2 code is included (D7).
 - Microsoft, *Spatial Data Types Overview* (SQL Server `geography`: great elliptic arcs).
-- `geographic-snap-bound.md`, `exact-cga.md`.
+- `geographic-snap-bound.md`, `geographic-measures.md`, `geographic-kernel.md`, `exact-cga.md`.

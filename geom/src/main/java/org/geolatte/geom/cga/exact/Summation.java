@@ -94,6 +94,67 @@ public final class Summation {
     }
 
     /**
+     * Adds the exact product {@code a * b * c * d}
+     *
+     * @throws IllegalArgumentException if a factor is NaN or infinite
+     */
+    public Summation addProduct(double a, double b, double c, double d) {
+        checkFinite(a);
+        checkFinite(b);
+        checkFinite(c);
+        checkFinite(d);
+        if (a == 0 || b == 0 || c == 0 || d == 0) return this;
+        double p = a * b;
+        double abs = Math.abs(p);
+        if (abs >= MIN_PRODUCT && abs < MAX_TERM) {
+            double e = Math.fma(a, b, -p);
+            addProduct(p, c, d);
+            if (e != 0) addProduct(e, c, d);
+        } else {
+            addBig(significand(a).multiply(significand(b)).multiply(significand(c)).multiply(significand(d)),
+                    exponent(a) + exponent(b) + exponent(c) + exponent(d));
+        }
+        return this;
+    }
+
+    /**
+     * Adds the exact product of {@code a} and the value of the sum {@code x}
+     *
+     * @throws IllegalArgumentException if {@code a} is NaN or infinite
+     */
+    public Summation addProduct(double a, Summation x) {
+        checkFinite(a);
+        if (a == 0) return this;
+        double[] xs = Arrays.copyOf(x.partials, x.size);   // x may be this sum
+        BigInteger xBig = x.big;
+        int xBigExp = x.bigExp;
+        for (double xi : xs) addProduct(a, xi);
+        if (xBig.signum() != 0) addBig(xBig.multiply(significand(a)), xBigExp + exponent(a));
+        return this;
+    }
+
+    /**
+     * Adds the exact product of the values of the sums {@code x} and {@code y}
+     */
+    public Summation addProduct(Summation x, Summation y) {
+        // x or y may be this sum: take their state first
+        double[] xs = Arrays.copyOf(x.partials, x.size), ys = Arrays.copyOf(y.partials, y.size);
+        BigInteger xBig = x.big, yBig = y.big;
+        int xBigExp = x.bigExp, yBigExp = y.bigExp;
+        for (double xi : xs) {
+            for (double yj : ys) addProduct(xi, yj);
+        }
+        if (xBig.signum() != 0) {
+            for (double yj : ys) addBig(xBig.multiply(significand(yj)), xBigExp + exponent(yj));
+        }
+        if (yBig.signum() != 0) {
+            for (double xi : xs) addBig(yBig.multiply(significand(xi)), yBigExp + exponent(xi));
+            if (xBig.signum() != 0) addBig(xBig.multiply(yBig), xBigExp + yBigExp);
+        }
+        return this;
+    }
+
+    /**
      * Adds (sign &gt; 0) or subtracts (sign &lt; 0) the value of another sum
      */
     public Summation add(int sign, Summation other) {
@@ -111,6 +172,18 @@ public final class Summation {
             return size == 0 ? 0 : (int) Math.signum(partials[size - 1]);
         }
         return exactValue().v.signum();
+    }
+
+    /**
+     * Returns the unbiased exponent of the exact value, as {@link Math#getExponent(double)} does for a double: the
+     * integer e with 2^e &le; |sum| &lt; 2^(e+1). It is not limited to the range of doubles.
+     *
+     * @throws ArithmeticException if the sum is zero
+     */
+    public int getExponent() {
+        Dyadic value = exactValue();
+        if (value.v.signum() == 0) throw new ArithmeticException("The sum is zero");
+        return value.v.abs().bitLength() - 1 + value.exp;
     }
 
     /**
