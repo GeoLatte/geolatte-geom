@@ -49,6 +49,7 @@ final class EdgeContacts {
 
     private final List<NVector[]> chains;
     private final int[] offsets;
+    private final int[] itemChain;   // the chain of each edge
     private final BoxTree tree;
 
     /**
@@ -64,16 +65,17 @@ final class EdgeContacts {
             items += chains.get(k).length - 1;
         }
         double[] boxes = new double[6 * items];
+        this.itemChain = new int[items];
         for (int k = 0; k < chains.size(); k++) {
             NVector[] vs = chains.get(k);
+            Arrays.fill(itemChain, offsets[k], offsets[k] + vs.length - 1, k);
             for (int i = 0; i + 1 < vs.length; i++) BoxTree.edgeBox(vs[i], vs[i + 1], boxes, 6 * (offsets[k] + i));
         }
         this.tree = new BoxTree(boxes);
     }
 
     private int chainOf(int item) {
-        int i = Arrays.binarySearch(offsets, item);
-        return i >= 0 ? i : -i - 2;
+        return itemChain[item];
     }
 
     /**

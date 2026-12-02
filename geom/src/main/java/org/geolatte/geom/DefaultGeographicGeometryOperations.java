@@ -22,6 +22,7 @@ package org.geolatte.geom;
 
 import org.geolatte.geom.cga.IntersectionMatrix;
 import org.geolatte.geom.cga.geographic.GeographicBoundary;
+import org.geolatte.geom.cga.geographic.GeographicOverlay;
 import org.geolatte.geom.cga.geographic.GeographicRelate;
 import org.geolatte.geom.cga.geographic.GeographicSimplicity;
 import org.geolatte.geom.cga.geographic.GeographicValidity;
@@ -36,7 +37,8 @@ import org.geolatte.geom.cga.geographic.GeographicValidity;
  * <p>The topological operations use the exact predicates of the ellipsoid kernel
  * ({@link org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates}): {@link GeographicRelate},
  * {@link GeographicValidity}, {@link GeographicSimplicity} and {@link GeographicBoundary}. Their results are exact
- * for the given coordinates.</p>
+ * for the given coordinates. The overlay operations ({@link GeographicOverlay}) decide exactly, and snap round
+ * their results to positions with double longitudes and latitudes.</p>
  */
 public class DefaultGeographicGeometryOperations implements GeographicGeometryOperations {
 
@@ -119,6 +121,35 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
     @Override
     public <P extends G2D> boolean coveredBy(Geometry<P> geometry, Geometry<P> other) {
         return relate(geometry, other).isCoveredBy();
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> intersection(Geometry<P> geometry, Geometry<P> other) {
+        checkSameCrs(geometry, other);
+        return GeographicOverlay.intersection(geometry, other);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> union(Geometry<P> geometry, Geometry<P> other) {
+        checkSameCrs(geometry, other);
+        return GeographicOverlay.union(geometry, other);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> difference(Geometry<P> geometry, Geometry<P> other) {
+        checkSameCrs(geometry, other);
+        return GeographicOverlay.difference(geometry, other);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> symmetricDifference(Geometry<P> geometry, Geometry<P> other) {
+        checkSameCrs(geometry, other);
+        return GeographicOverlay.symDifference(geometry, other);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> unaryUnion(Geometry<P> geometry) {
+        return GeographicOverlay.unaryUnion(geometry);
     }
 
     private static void checkSameCrs(Geometry<?> geometry, Geometry<?> other) {

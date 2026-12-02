@@ -22,6 +22,7 @@ package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.*;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
+import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,17 +48,24 @@ final class GeographicElements {
 
     /**
      * A line or a ring: its positions, without repeated consecutive positions. A ring is closed:
-     * {@code vs[n] == vs[0]}.
+     * {@code vs[n] == vs[0]}. With measures, the Z and M of each position (NaN where there are none); null without.
      */
     static final class Chain {
         final int kind;
         final NVector[] vs;
         final int polygon;   // the polygon of a ring; -1 for a line
+        final double[] zs, ms;
 
         Chain(int kind, NVector[] vs, int polygon) {
+            this(kind, vs, polygon, null, null);
+        }
+
+        Chain(int kind, NVector[] vs, int polygon, double[] zs, double[] ms) {
             this.kind = kind;
             this.vs = vs;
             this.polygon = polygon;
+            this.zs = zs;
+            this.ms = ms;
         }
 
         int segments() {
@@ -66,10 +74,13 @@ final class GeographicElements {
     }
 
     final List<NVector> points = new ArrayList<>();
+    final List<double[]> pointMeasures = new ArrayList<>();   // {z, m} per point, with measures
     final List<Chain> chains = new ArrayList<>();
     final List<Integer> ringsPerPolygon = new ArrayList<>();
     int ringCount = 0;
     int dimension = -1;   // the highest dimension of an element; -1 if there are none
+    private boolean measures;
+    private int zIndex = -1, mIndex = -1;
 
     /**
      * @throws IllegalArgumentException if the CRS is not geographic or not in degrees, a coordinate is invalid (a
@@ -77,8 +88,25 @@ final class GeographicElements {
      *                                  positions are antipodal
      */
     static GeographicElements of(Geometry<?> geometry) {
+        return of(geometry, false);
+    }
+
+    /**
+     * As {@link #of(Geometry)}, keeping the Z and M coordinates of the positions (NaN where the CRS has none)
+     */
+    static GeographicElements withMeasures(Geometry<?> geometry) {
+        return of(geometry, true);
+    }
+
+    private static GeographicElements of(Geometry<?> geometry, boolean measures) {
         Frame frame = Frame.forTopology(geometry);
         GeographicElements elements = new GeographicElements();
+        if (measures) {
+            elements.measures = true;
+            CoordinateReferenceSystem<?> crs = geometry.getCoordinateReferenceSystem();
+            if (crs.hasZ()) elements.zIndex = 2;
+            if (crs.hasM()) elements.mIndex = crs.getCoordinateDimension() - 1;
+        }
         elements.collect(geometry, frame, new double[Math.max(2, geometry.getCoordinateDimension())]);
         return elements;
     }
@@ -94,9 +122,12 @@ final class GeographicElements {
     private void collect(Geometry<?> geometry, Frame frame, double[] c) {
         if (geometry.isEmpty()) return;
         if (geometry instanceof Point) {
-            addPoint(vectors(geometry.getPositions(), frame, c)[0]);
+            PositionSequence<?> positions = geometry.getPositions();
+            addPoint(vectors(positions, frame, c)[0], positions, 0, c);
         } else if (geometry instanceof LineString) {
-            addLine(distinct(vectors(geometry.getPositions(), frame, c), false));
+            PositionSequence<?> positions = geometry.getPositions();
+            NVector[] vs = vectors(positions, frame, c);
+            addLine(vs, distinctIndices(vs, false), positions, c);
         } else if (geometry instanceof Polygon) {
             addPolygon((Polygon<?>) geometry, frame, c);
         } else if (geometry instanceof AbstractGeometryCollection) {
@@ -109,38 +140,69 @@ final class GeographicElements {
         }
     }
 
-    private void addPoint(NVector p) {
+    private void addPoint(NVector p, PositionSequence<?> positions, int i, double[] c) {
         points.add(p);
+        if (measures) {
+            positions.getCoordinates(i, c);
+            pointMeasures.add(new double[]{measure(c, zIndex), measure(c, mIndex)});
+        }
         dimension = Math.max(dimension, 0);
     }
 
-    private void addLine(NVector[] vs) {
-        if (vs.length == 1) {
-            addPoint(vs[0]);
+    private static double measure(double[] c, int index) {
+        return index < 0 ? Double.NaN : c[index];
+    }
+
+    // the line through the positions vs[indices[0]], vs[indices[1]], ...
+    private void addLine(NVector[] vs, int[] indices, PositionSequence<?> positions, double[] c) {
+        if (indices.length == 1) {
+            addPoint(vs[indices[0]], positions, indices[0], c);
             return;
         }
-        chains.add(new Chain(LINE, vs, -1));
+        chains.add(chain(LINE, vs, indices, -1, positions, c));
         dimension = Math.max(dimension, 1);
+    }
+
+    private Chain chain(int kind, NVector[] vs, int[] indices, int polygon, PositionSequence<?> positions,
+                        double[] c) {
+        int n = indices.length;
+        NVector[] result = new NVector[n];
+        for (int j = 0; j < n; j++) result[j] = vs[indices[j]];
+        if (!measures) return new Chain(kind, result, polygon);
+        double[] zs = new double[n], ms = new double[n];
+        for (int j = 0; j < n; j++) {
+            positions.getCoordinates(indices[j], c);
+            zs[j] = measure(c, zIndex);
+            ms[j] = measure(c, mIndex);
+        }
+        return new Chain(kind, result, polygon, zs, ms);
     }
 
     private void addPolygon(Polygon<?> polygon, Frame frame, double[] c) {
         List<NVector[]> rings = new ArrayList<>();
+        List<int[]> indices = new ArrayList<>();
+        List<PositionSequence<?>> sequences = new ArrayList<>();
         for (int r = 0; r <= polygon.getNumInteriorRing(); r++) {
             LinearRing<?> ring = r == 0 ? polygon.getExteriorRing() : polygon.getInteriorRingN(r - 1);
             if (ring.isEmpty()) continue;
-            rings.add(distinct(vectors(ring.getPositions(), frame, c), true));
+            PositionSequence<?> positions = ring.getPositions();
+            NVector[] vs = vectors(positions, frame, c);
+            rings.add(vs);
+            indices.add(distinctIndices(vs, true));
+            sequences.add(positions);
         }
         if (rings.isEmpty()) return;
-        boolean area = rings.get(0).length >= 4;
+        boolean area = indices.get(0).length >= 4;
         int id = ringsPerPolygon.size();
         int count = 0;
-        for (NVector[] vs : rings) {
-            if (area && vs.length >= 4) {
-                chains.add(new Chain(RING, vs, id));
+        for (int r = 0; r < rings.size(); r++) {
+            int[] ix = indices.get(r);
+            if (area && ix.length >= 4) {
+                chains.add(chain(RING, rings.get(r), ix, id, sequences.get(r), c));
                 count++;
                 ringCount++;
             } else {
-                addLine(vs);
+                addLine(rings.get(r), ix, sequences.get(r), c);
             }
         }
         if (area) {
@@ -166,24 +228,34 @@ final class GeographicElements {
      * @throws IllegalArgumentException if two consecutive positions are antipodal
      */
     static NVector[] distinct(NVector[] vs, boolean ring) {
-        List<NVector> result = new ArrayList<>(vs.length + 1);
-        for (NVector v : vs) {
-            if (!result.isEmpty()) {
-                NVector last = result.get(result.size() - 1);
-                if (EllipsoidPredicates.samePosition(last, v)) continue;
-                checkNotAntipodal(last, v);
+        int[] indices = distinctIndices(vs, ring);
+        NVector[] result = new NVector[indices.length];
+        for (int j = 0; j < indices.length; j++) result[j] = vs[indices[j]];
+        return result;
+    }
+
+    /**
+     * The indices of the positions that {@link #distinct} keeps, in order
+     */
+    static int[] distinctIndices(NVector[] vs, boolean ring) {
+        int[] result = new int[vs.length + 1];
+        int n = 0;
+        for (int i = 0; i < vs.length; i++) {
+            if (n > 0) {
+                NVector last = vs[result[n - 1]];
+                if (EllipsoidPredicates.samePosition(last, vs[i])) continue;
+                checkNotAntipodal(last, vs[i]);
             }
-            result.add(v);
+            result[n++] = i;
         }
         if (ring) {
-            int n = result.size();
-            if (n > 1 && EllipsoidPredicates.samePosition(result.get(0), result.get(n - 1))) result.remove(n - 1);
-            if (result.size() > 1) {
-                checkNotAntipodal(result.get(result.size() - 1), result.get(0));
-                result.add(result.get(0));
+            if (n > 1 && EllipsoidPredicates.samePosition(vs[result[0]], vs[result[n - 1]])) n--;
+            if (n > 1) {
+                checkNotAntipodal(vs[result[n - 1]], vs[result[0]]);
+                result[n++] = result[0];
             }
         }
-        return result.toArray(new NVector[0]);
+        return java.util.Arrays.copyOf(result, n);
     }
 
     private static void checkNotAntipodal(NVector a, NVector b) {

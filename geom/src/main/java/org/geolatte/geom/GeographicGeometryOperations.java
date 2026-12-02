@@ -58,8 +58,8 @@ import java.util.Objects;
  *   than a hemisphere; a clockwise exterior ring encloses the complement of the region that it bounds
  *   counterclockwise. Data that follows the PostGIS convention (the smaller region, whatever the orientation) can be
  *   converted with {@link #fromPostGisOrientation(Geometry)}.</li>
- *   <li><b>Topological operations</b> (the predicates, {@code relate}, {@code isSimple}, {@code isValid} and
- *   {@code boundary}) require a CRS whose unit is the degree: converting another angular unit is not exact, and
+ *   <li><b>Topological operations</b> (the predicates, {@code relate}, {@code isSimple}, {@code isValid},
+ *   {@code boundary} and the overlay operations) require a CRS whose unit is the degree: converting another angular unit is not exact, and
  *   would move the vertices. Two positions are the same if their surface normals have the same direction: the poles
  *   at any longitude, and the longitudes &minus;180 and 180. Consecutive positions must not be antipodal (the edge
  *   between them is not defined); an {@code IllegalArgumentException} is thrown otherwise. The predicates have union
@@ -427,4 +427,69 @@ public interface GeographicGeometryOperations {
      * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
      */
     <P extends G2D> boolean coveredBy(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * Computes the point set intersection of two geometries.
+     *
+     * <p>The overlay operations ({@code intersection}, {@code union}, {@code difference}, {@code symmetricDifference}
+     * and {@code unaryUnion}) of {@link DefaultGeographicGeometryOperations} decide exactly, and snap round the result
+     * to positions with double longitudes and latitudes (see
+     * {@link org.geolatte.geom.cga.geographic.GeographicOverlay}): the result is valid, input vertices do not move,
+     * and edges deviate at most 1.1&middot;10<sup>&minus;15</sup> rad (7 nm) from the exact result. The result may
+     * mix dimensions (as a {@code GeometryCollection}), and the operands may be collections (with union semantics).
+     * Polygons of the result follow the orientation rule, and may be larger than a hemisphere; the exterior ring of
+     * each is its ring with the largest region on its right (for a polygon smaller than a hemisphere: its outer
+     * boundary).</p>
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @return the points common to both geometries
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}, or if the result is the whole
+     *                                  ellipsoid, which a {@code Polygon} cannot represent
+     */
+    <P extends G2D> Geometry<P> intersection(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * Computes the point set union of two geometries.
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @return the points of either geometry
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry)}
+     * @see #intersection(Geometry, Geometry)
+     */
+    <P extends G2D> Geometry<P> union(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * Computes the point set difference of two geometries.
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @return the points of the first geometry that are not points of the second
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry)}
+     * @see #intersection(Geometry, Geometry)
+     */
+    <P extends G2D> Geometry<P> difference(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * Computes the point set symmetric difference of two geometries.
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @return the points of exactly one of the geometries
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry)}
+     * @see #intersection(Geometry, Geometry)
+     */
+    <P extends G2D> Geometry<P> symmetricDifference(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * Computes the point set union of the elements of a geometry: the members of a {@code GeometryCollection} or a
+     * multi-geometry, which may overlap, are merged into a valid geometry.
+     *
+     * @param geometry the Geometry
+     * @return the union of its elements
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry)}
+     * @see #intersection(Geometry, Geometry)
+     */
+    <P extends G2D> Geometry<P> unaryUnion(final Geometry<P> geometry);
 }

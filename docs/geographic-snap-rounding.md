@@ -366,8 +366,13 @@ Without crossings or near-coincidences, every chain is {a, d}, nothing triggers,
 
 ## 13. Implementation
 
-`org.geolatte.geom.cga.geographic.GeographicSnapRounder` (internal, for G6) follows §10. Its input is a list of
-chains of `NVector`s; it returns per chain the snapped vertices and, per vertex, the input edge it lies on.
+`org.geolatte.geom.cga.geographic.GeographicSnapRounder` (internal, for G6) follows §10:
+- **Input:** a list of chains of `NVector`s and, for the overlay, a list of isolated points.
+- **Output:** per chain the snapped vertices, and per vertex the input edge it lies on and its site index.
+
+Isolated points are sites like input vertices: they never move, and edges snap onto them. The proofs are about the
+set of sites, whatever their origin, so the guarantees of §1 hold for points as well
+([`geographic-overlay.md`](geographic-overlay.md), §2).
 
 **Kernel.** The predicates of §9 are in `SnapPredicates`, the exact signs with square roots in `RootSigns`, and the
 anchor construction is `EllipsoidConstructions.bisector`.
@@ -384,6 +389,13 @@ anchor construction is `EllipsoidConstructions.bisector`.
   - When it is zero, y owns only the equidistant point, and it is popped unless it precedes x and z in the tie
     order.
   - The hot test then treats such a site as owning a single point.
+- **Distance filter.** Before the exact test of a site against the κρ band of an edge, a floating point filter
+  rejects sites that are certainly farther than κρ from the edge's great circle. The computed normal a × d has an
+  error below 2√2 u |a||d|, which tilts its plane by at most τ = 6·10⁻¹⁶ |a||d| / |n|. A computed sine above
+  τ + 2.1·10⁻¹⁵ therefore exceeds κρ.
+  - Checked against the exact predicate on 2·10⁶ random cases (edges of 10⁻¹² to 10 degrees, offsets of 10⁻¹⁶ to
+    10⁻¹³ rad): no wrong rejection.
+  - It saves about a quarter of the time when edges of different chains run close together.
 - **Hot test at an end of the interval.** At the distance ρ exactly, the site must own the end by the tie order.
 - **Anchors one at a time.** The worklist adds one anchor at a time, and re-queues the edges within κρ of it. So
   each anchor is computed from the current set of sites, as Lemma 6 assumes.

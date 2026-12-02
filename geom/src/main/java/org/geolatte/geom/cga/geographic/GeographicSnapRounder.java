@@ -77,10 +77,12 @@ final class GeographicSnapRounder {
     static final class Chain {
         final NVector[] vertices;
         final int[] origin;
+        final int[] sites;   // the index of the site of each vertex
 
-        Chain(NVector[] vertices, int[] origin) {
+        Chain(NVector[] vertices, int[] origin, int[] sites) {
             this.vertices = vertices;
             this.origin = origin;
+            this.sites = sites;
         }
 
         int size() {
@@ -88,7 +90,24 @@ final class GeographicSnapRounder {
         }
     }
 
+    /**
+     * The result of snapping chains and isolated points: the snapped chains, the site of each point, and the sites
+     * (a site index is an index into {@code sites})
+     */
+    static final class Snapped {
+        final List<Chain> chains;
+        final int[] pointSites;
+        final List<NVector> sites;
+
+        Snapped(List<Chain> chains, int[] pointSites, List<NVector> sites) {
+            this.chains = chains;
+            this.pointSites = pointSites;
+            this.sites = sites;
+        }
+    }
+
     private final List<NVector[]> chains;
+    private final List<NVector> points;
     private final int[] offsets;
     private final int[] edgeChain;
     private final EdgeContacts contacts;
@@ -105,8 +124,9 @@ final class GeographicSnapRounder {
     private final int[][] snapped;
     private int anchors = 0;
 
-    private GeographicSnapRounder(List<NVector[]> chains) {
+    private GeographicSnapRounder(List<NVector[]> chains, List<NVector> points) {
         this.chains = chains;
+        this.points = points;
         this.offsets = new int[chains.size() + 1];
         for (int k = 0; k < chains.size(); k++) offsets[k + 1] = offsets[k] + chains.get(k).length - 1;
         int edges = offsets[chains.size()];
@@ -128,14 +148,31 @@ final class GeographicSnapRounder {
      * @throws IllegalStateException if the output check fails, which the proof excludes
      */
     static List<Chain> snap(List<NVector[]> chains) {
-        return new GeographicSnapRounder(chains).run();
+        return snap(chains, Collections.emptyList()).chains;
+    }
+
+    /**
+     * Snap rounds the chains, with isolated points as additional sites: they do not move, edges snap onto them
+     * like onto vertices, and they keep their side relative to every input edge that does not snap onto them.
+     *
+     * @param chains as for {@link #snap(List)}
+     * @param points isolated positions
+     * @return the snapped chains, the site of each point, and the sites
+     * @throws IllegalStateException if the output check fails, which the proof excludes
+     */
+    static Snapped snap(List<NVector[]> chains, List<NVector> points) {
+        GeographicSnapRounder rounder = new GeographicSnapRounder(chains, points);
+        List<Chain> result = rounder.run();
+        int[] pointSites = new int[points.size()];
+        for (int i = 0; i < pointSites.length; i++) pointSites[i] = rounder.site(points.get(i));
+        return new Snapped(result, pointSites, rounder.sites);
     }
 
     /**
      * @return the number of anchors that snapping the chains adds
      */
     static int anchorCount(List<NVector[]> chains) {
-        GeographicSnapRounder rounder = new GeographicSnapRounder(chains);
+        GeographicSnapRounder rounder = new GeographicSnapRounder(chains, Collections.emptyList());
         rounder.run();
         return rounder.anchors;
     }
@@ -146,6 +183,7 @@ final class GeographicSnapRounder {
             vertexSites[k] = new int[vs.length];
             for (int i = 0; i < vs.length; i++) vertexSites[k][i] = site(vs[i]);
         }
+        for (NVector p : points) site(p);
         contacts.find((a, i, b, j, kind) -> {
             if (kind == SegmentIntersection.CROSSING) {
                 NVector[] ca = chains.get(a), cb = chains.get(b);
@@ -239,6 +277,7 @@ final class GeographicSnapRounder {
             }
             NVector[] vs = chains.get(k);
             NVector a = vs[i], d = vs[i + 1];
+            if (farFromGreatCircle(p, a, d)) return;
             if (EllipsoidPredicates.compareEdgeDistance(p, a, d, SIN2_DEVIATION) > 0) return;
             boolean hot = EllipsoidPredicates.compareEdgeDistance(p, a, d, SIN2_RHO) <= 0;
             addNear(e, s, hot);
@@ -247,6 +286,25 @@ final class GeographicSnapRounder {
                 work.add(e);
             }
         });
+    }
+
+    /**
+     * A floating point filter: whether p lies certainly farther than &kappa;&rho; from the great circle of a and d,
+     * and so from the edge. The computed normal n = a &times; d has an error below 2&radic;2 u |a| |d| (u =
+     * 2<sup>&minus;53</sup>), which tilts its plane by at most &tau; = 6&middot;10<sup>&minus;16</sup> |a| |d| /
+     * |n|; the sine of the distance is computed within 4&middot;10<sup>&minus;16</sup> + &tau;. A sine above &tau; +
+     * 2.1&middot;10<sup>&minus;15</sup> thus exceeds &kappa;&rho; = 1.1&middot;10<sup>&minus;15</sup>.
+     */
+    private static boolean farFromGreatCircle(NVector p, NVector a, NVector d) {
+        double ax = a.getX(), ay = a.getY(), az = a.getZ(), dx = d.getX(), dy = d.getY(), dz = d.getZ();
+        double nx = ay * dz - az * dy, ny = az * dx - ax * dz, nz = ax * dy - ay * dx;
+        double nn = nx * nx + ny * ny + nz * nz;
+        if (!(nn > 0)) return false;
+        double aa = ax * ax + ay * ay + az * az, dd = dx * dx + dy * dy + dz * dz;
+        double px = p.getX(), py = p.getY(), pz = p.getZ();
+        double pn = px * nx + py * ny + pz * nz, pp = px * px + py * py + pz * pz;
+        double threshold = 6e-16 * Math.sqrt(aa * dd / nn) + 2.1e-15;
+        return pn * pn > threshold * threshold * pp * nn * (1 + 1e-9);
     }
 
     private void addNear(int e, int s, boolean hot) {
@@ -389,19 +447,23 @@ final class GeographicSnapRounder {
         for (int k = 0; k < chains.size(); k++) {
             NVector[] vs = chains.get(k);
             List<NVector> vertices = new ArrayList<>();
-            IntList origin = new IntList();
+            IntList origin = new IntList(), ids = new IntList();
             for (int i = 0; i + 1 < vs.length; i++) {
                 int[] chain = snapped[offsets[k] + i];
                 vertices.add(vs[i]);
                 origin.add(i);
+                ids.add(vertexSites[k][i]);
                 for (int j = 1; j + 1 < chain.length; j++) {
                     vertices.add(sites.get(chain[j]));
                     origin.add(i);
+                    ids.add(chain[j]);
                 }
             }
             vertices.add(vs[vs.length - 1]);
             origin.add(vs.length - 2);
-            result.add(new Chain(vertices.toArray(new NVector[0]), Arrays.copyOf(origin.values, origin.size)));
+            ids.add(vertexSites[k][vs.length - 1]);
+            result.add(new Chain(vertices.toArray(new NVector[0]), Arrays.copyOf(origin.values, origin.size),
+                    Arrays.copyOf(ids.values, ids.size)));
         }
         return result;
     }

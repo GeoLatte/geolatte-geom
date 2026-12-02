@@ -225,4 +225,41 @@ public class GeographicGeometryOperationsTest {
         // other datums in degrees are fine
         assertTrue(ops.intersects(point(nad27, g(5, 5)), polygon(nad27, ring(g(0, 0), g(10, 0), g(10, 10), g(0, 0)))));
     }
+
+    @Test
+    public void overlay() {
+        Polygon<G2D> other = polygon(WGS84, ring(g(5, 0), g(15, 0), g(15, 10), g(5, 10), g(5, 0)));
+        Geometry<G2D> intersection = ops.intersection(SQUARE, other);
+        assertTrue(ops.isValid(intersection));
+        assertTrue(ops.contains(intersection, point(WGS84, g(7, 5))));
+        assertFalse(ops.intersects(intersection, point(WGS84, g(2, 5))));
+        Geometry<G2D> union = ops.union(SQUARE, other);
+        assertTrue(ops.contains(union, point(WGS84, g(2, 5))));
+        assertTrue(ops.contains(union, point(WGS84, g(12, 5))));
+        Geometry<G2D> difference = ops.difference(SQUARE, other);
+        assertTrue(ops.contains(difference, point(WGS84, g(2, 5))));
+        assertFalse(ops.intersects(difference, point(WGS84, g(7, 5))));
+        Geometry<G2D> symDifference = ops.symmetricDifference(SQUARE, other);
+        assertTrue(symDifference instanceof MultiPolygon);
+        assertTrue(ops.equalsTopologically(union, ops.unaryUnion(geometrycollection(SQUARE, other))));
+        // the difference with the complement of the other square is the intersection
+        assertTrue(ops.equalsTopologically(intersection, ops.difference(SQUARE, ops.reverse(other))));
+        assertInvalid(() -> ops.union(SQUARE, ops.reverse(SQUARE)));
+        GeographicCoordinateReferenceSystem<G2D> nad27 = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4267);
+        assertInvalid(() -> ops.intersection(SQUARE, polygon(nad27, ring(g(0, 0), g(10, 0), g(10, 10), g(0, 0)))));
+    }
+
+    @Test
+    public void overlayKeepsHeights() {
+        CoordinateReferenceSystem<G3D> wgs84h = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
+        LineString<G3D> line = linestring(wgs84h, g(-10, 5, 100), g(10, 5, 300));
+        Polygon<G3D> square = polygon(wgs84h, ring(g(0, 0, 0), g(20, 0, 0), g(20, 10, 0), g(0, 10, 0), g(0, 0, 0)));
+        Geometry<G3D> inside = ops.intersection(line, square);
+        assertTrue(inside instanceof LineString);
+        // the new vertex at the crossing with the meridian 0 gets the height interpolated along the line
+        G3D start = inside.getPositionN(0), end = inside.getPositionN(1);
+        assertEquals(0, start.getLon(), 1e-12);
+        assertEquals(200, start.getHeight(), 1e-6);
+        assertEquals(300, end.getHeight(), 0);
+    }
 }
