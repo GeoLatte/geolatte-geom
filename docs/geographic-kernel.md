@@ -9,7 +9,8 @@ edges, the exactly rounded crossing construction, and the snapping of vectors to
 |---|---|---|
 | `NVector` | `org.geolatte.geom.cga.geographic` (shared) | toVector, toLatLon, the carried lon/lat |
 | `EllipsoidPredicates` | `org.geolatte.geom.cga.geographic.exact` | orientation, equality, edge intersection, order around a position, order along an edge, distance comparisons |
-| `EllipsoidConstructions` | same | the exactly rounded crossing point |
+| `EllipsoidConstructions` | same | the exactly rounded crossing point; the anchor point of the snap rounding (G5) |
+| `SnapPredicates`, `RootSigns` | same | the predicates of the snap rounding, and exact signs of sums with square roots (G5) |
 | `LonLatGrid` | same | SnapPoint |
 | `Summation` (extended) | `org.geolatte.geom.cga.exact` | exact sums of products of up to four doubles, products of sums, the exponent of the exact value |
 
@@ -147,6 +148,33 @@ normal u = p × q, and it leaves X in the tangent direction t(u) = u × X. With
 All factors are dot products of cross products (degree 4 each), so the expressions have degree 8. They are filtered
 with `Interval` and decided with `Summation`. The half turns are those of the planar `compareDirections`.
 
+### 2.7 Predicates of the snap rounding (added in G5)
+
+The snap rounding ([`geographic-snap-rounding.md`](geographic-snap-rounding.md)) decides which sites near an edge
+a–d are nearest to its points. With n = a × d, a site s has a height above the plane of the edge and a foot F_s
+(the point of the great ellipse at its azimuth). `SnapPredicates` provides:
+- **`envelopeOrientation(a, d, x, y, z)`:** whether y beats x and z at their equidistant point, the sign of
+  |x|[y z n] + |y|[z x n] + |z|[x y n]. This is the orientation of the projections of the unit vectors onto the
+  plane of the edge.
+- **`compareHeight`, `compareHeights`:** (s·n)² against sin²r |s|²|n|², and the heights of two sites.
+- **`compareFootDistances(a, d, s, t)`:** whether s is nearer to F_s than t, the sign of (F·s)|t| − (F·t)|s|.
+- **`compareBisectorDistance(a, d, x, y, sin²r)`:** the distance from x to the point n × (x̂ − ŷ) against r. With
+  g = [n x y], S = |x|², U = |y|², it is within r iff g > 0 and g² ≥ (1 − sin²r)(X + √(SU)·Y), where
+  X = 2|n|²SU − U(n·x)² − S(n·y)² and Y = 2(n·x)(n·y) − 2|n|²(x·y).
+- **`belowChord(a, d, b, c, q)`:** whether q lies on the chord b–c, or between the edge and the chord, at its
+  azimuth (the empty-sliver test; polynomial, degree 7).
+- **`chordExceeds(a, d, b, c, sin²r)`:** whether the chord leaves the band of half-width r around the great
+  ellipse of the edge. The height along the chord has an interior extremum iff [m b n] and [m c n] (m = b × c)
+  have opposite signs; its square is then |m × n|²/(|m|²|n|²).
+
+The norms make some of these signs of sums with square roots. `RootSigns` decides A + B√C, α√X + β√Y and
+α√X + β√Y + γ√Z exactly:
+- from the signs of the terms where they agree;
+- otherwise from the sign of a difference of squares, A² − B²C;
+- a sum of three roots is first reduced to the form A + B√C by squaring once more.
+
+The interval filters bound the square roots with a correctly rounded `Math.sqrt`, widened by one ulp.
+
 ## 3. Arithmetic
 
 Each predicate evaluates its polynomial with a floating point filter, and only when the filter cannot decide
@@ -193,6 +221,17 @@ Two additions from the G4 benchmarks, where edges that share a vertex are compar
 
 Together these made relate about three times faster.
 
+One more from the G5 benchmarks: **cross products of nearby vectors.** The normal n = a × d of a short edge is much
+smaller than its terms. Subtracting two product intervals leaves an absolute width of about one ulp of 1, which for
+a 0.01° edge is a relative error of 10⁻¹². No height of order 10⁻¹⁵ could then be decided by the filter.
+- `crossI` now writes each product as p q = x + e, with the exact error e = fma(p, q, −x).
+- It encloses (x − y) + (e_x − e_y) with two narrowest differences, which is accurate to about one ulp of the
+  result.
+- Products below 2⁻⁹⁶⁸, whose fma error may be inexact, keep the plain interval product.
+
+Together with a better hash set in the snap rounder, this halved the time of the snap rounding on 100 000-vertex
+rings with many crossings. Relate was unaffected.
+
 ### 3.3 Degrees
 
 | Predicate | Degree | Exact stage |
@@ -206,6 +245,10 @@ Together these made relate about three times faster.
 | two distances | 6 | (x·a)²|b|² − (x·b)²|a|² |
 | distance against a radius | 4 (+ s) | |x × y|² − s|x|²|y|² |
 | distance to an edge against a radius | 6 (+ s) | (x·n)² − s|x|²|n|² |
+| envelope test (snap rounding) | 4 per term, with √ of degree 2 | three roots; 20 after squaring |
+| foot comparison | 6, with √ of degree 2 | two roots; 14 after squaring |
+| distance of an equidistant point against a radius | 8, with √ of degree 4 | A + B√C; 16 after squaring |
+| below a chord, chord against a band | 7, 8 | polynomial |
 | crossing point (construction) | 4 per component | correctly rounded, §4 |
 
 ## 4. The crossing construction
@@ -221,6 +264,11 @@ exponent e of the largest component, and returns the components multiplied by 2�
 
 Snapping the result moves it by at most `SNAP_RADIUS` = 7.4·10⁻¹⁶ more. A site made from a crossing is therefore
 within r = e_X + 7.4·10⁻¹⁶ = 8.51·10⁻¹⁶ rad of the exact crossing, at most 5.45 nm on WGS 84.
+
+**The anchor point** of the snap rounding, `EllipsoidConstructions.bisector(a, d, b, c)`, is the point of the edge
+a–d equidistant from b and c: ±n × (b̂ − ĉ). For nearby b and c, b̂ − ĉ cancels to the size of their distance, so
+it is computed with `BigDecimal` at 80 digits (anchors are rare), normalised, and rounded to doubles once. The
+result is within `BISECTOR_ERROR` = 1.12·10⁻¹⁶ of the exact point.
 
 The rounding uses BigInteger arithmetic. That is simple and provably correct, but not fast. A first rough timing
 (a plain loop, no JMH, one machine) gives 2.2 µs per crossing and 0.4 µs more for snapping it, against 3 ns for an
@@ -255,6 +303,13 @@ normalised to (−180, 180] afterwards, which does not change the vector.
     nearly coplanar edges. The four ends must sort to a→b, the end to its left, b→a, and the end to its right.
   - **Distances against BigDecimal** on near ties: mirrored positions, and radii within 10⁻¹⁵ of the distance.
     Edge distances are also checked against a golden-section search along the edge.
+- **`SnapPredicatesTest`:** each snap predicate against a BigDecimal reference at 300 digits that uses the geometric
+  definition (unit vectors, projections, azimuths, angles), not the polynomial. The inputs are near ties: sites
+  about ρ apart for the envelope test, equidistant points at the radius, sites at the height of the chord. The
+  reference is checked on the exact planes (equator, meridian 90, plane x = y) and on random edges.
+  - Most cases reach the exact stage of `RootSigns`: about 1 500 of the 2 000 envelope tests (three roots), all
+    4 000 foot comparisons (two roots), and 3 960 of the 4 000 distances of equidistant points (A + B√C).
+  - The bisector construction is checked to be on the edge and within `BISECTOR_ERROR` of the exact point.
 - **`EllipsoidConstructionsTest`:**
   - 5 000 random crossings, from edges of 10⁻¹² to 30 degrees, are bit-identical to the BigDecimal reference
     scaled and correctly rounded by an independent routine.

@@ -48,8 +48,8 @@ Alternatives that were rejected:
   are also exact on the ellipsoid.
 - **Ordering of implicit crossing points.** As in the planar relate engine, this is decided without constructing
   the points.
-- **Input vertices** are kept bit for bit. The only exception is a vertex that lies within the snap radius r of
-  another vertex or edge: then the snap rounding merges it, and it moves at most r.
+- **Input vertices** are kept bit for bit, always. An edge that passes within the snap radius ρ of a vertex is
+  rerouted through the vertex instead (G5).
 
 ### 3.2 Error budget of the exact implementation
 
@@ -61,8 +61,9 @@ WGS84, so they are upper bounds.
 | Topological decisions | 0 | 0 | by construction |
 | Snapping to the lon/lat double grid, δ | 7.40·10⁻¹⁶ (checked radius `SNAP_RADIUS` = 7.4·10⁻¹⁶) | ≤ 4.74 nm | derived and tested |
 | Crossing point construction, e_X | 1.1103·10⁻¹⁶ (exactly rounded); 8.9·10⁻¹⁶ with S2's construction | ≤ 0.71 nm; 5.7 nm | derived and tested (G3; snap note §8) |
-| Output vertex displacement, r ≥ e_X + δ | 8.51·10⁻¹⁶ | ≤ 5.45 nm (10.4 nm with S2's construction) | follows (G3) |
-| Output edge deviation | ≈ 1.1 r (S2Builder's bound) | ≈ 6 nm | to derive for our snap rounding (G5) |
+| Displacement of a crossing point to its site, r_X ≥ e_X + δ | 8.51·10⁻¹⁶ | ≤ 5.45 nm (10.4 nm with S2's construction) | follows (G3) |
+| Snap radius ρ: edges are rerouted through the sites within ρ | 1.0·10⁻¹⁵ | ≤ 6.4 nm | G5 (`geographic-snap-rounding.md`) |
+| Output edge deviation, κρ | 1.1·10⁻¹⁵ | ≤ 7.0 nm | derived and enforced (G5) |
 | Geodesic distance and length (GeographicLib) | — | ≈ 15 nm per geodesic | published by Karney |
 | Area of a polygon with great elliptic edges | — | — | method to choose (R1) |
 | Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) | — | ≤ 1.1 % of the distance | design choice, as in the planar buffer |
@@ -85,8 +86,8 @@ differences users will notice come from the model (D1) and from arc approximatio
   - Expected cost is a small factor above floating point, as for the planar kernel. Benchmarks are part of G6.
 - **Implementation effort.** The snap rounding is written from scratch. S2Builder's design is the model, but its
   correctness argument has gaps, notably constructions of extra sites in floating point and the unbounded
-  `IsEdgeBNearEdgeA`. Our implementation needs its own argument for each of these: an exact check, or a derived
-  bound.
+  `IsEdgeBNearEdgeA`. G5 closes them with its own argument: fixed hot regions, an exact empty-sliver test, and
+  anchors that provably terminate (`geographic-snap-rounding.md`).
 - **Data whose edges were meant as geodesics** must be densified first (`densifyGeodesic`). The separation grows
   as the square of the edge length, so a separation tolerance gives a provable maximum edge length.
 
@@ -97,8 +98,8 @@ differences users will notice come from the model (D1) and from arc approximatio
 - Predicates are consistent with each other and with the constructions. For example, the intersection is empty
   if and only if `intersects` is false, apart from parts that collapse in the snap rounding, which by definition
   are smaller than r.
-- Every construction states its bound: vertices move at most r, and edges deviate at most 1.1 r from the exact
-  result.
+- Every construction states its bound: input vertices never move, crossing points move at most r_X, and edges
+  deviate at most κρ = 1.1·10⁻¹⁵ (7 nm) from the exact result.
 
 ## 4. Architecture
 
@@ -177,7 +178,7 @@ Status values: done, in progress, open.
 | G2 | API skeleton and the first measures | `GeographicGeometryOperations` with `getEdgeModel()`, `getPrecision()` and the nested `EarthModel`, `EdgeModel` and `Precision`; `DefaultGeographicGeometryOperations` (great elliptic, exact); `GeometryOperations.geographicGeometryOperations()`; `length`, `perimeter` and point `distance` per earth model (`GeodesicMeasures`); `densifyGeodesic` with a proven deviation bound (`GeodesicDensifier`). Ellipsoid from the datum (WGS 84 without one), angular units converted. Derivations: `geographic-measures.md`. Tests: `GeographicGeometryOperationsTest`, `GeodesicDensifierTest` | done |
 | G3 | Ellipsoid kernel | `NVector` (toVector, toLatLon, carried lon/lat, components in [1/4, 2]); `EllipsoidPredicates`: orientation (static filter, derived bound), same position, edge intersection (`SegmentIntersection`), position on an edge, order of directions around a position, order of positions and implicit crossings along an edge, comparison of distances, of a distance with a radius, and of an edge distance with a radius; `EllipsoidConstructions.crossing`, exactly rounded, e_X = 1.1103·10⁻¹⁶ (snap note §8); `LonLatGrid.snap` (SnapPoint, `SNAP_RADIUS` = 7.4·10⁻¹⁶). Exact stage: `Summation`, extended with 4-factor products, products of sums and `getExponent`. Derivations: `geographic-kernel.md`. Tests: `EllipsoidPredicatesTest`, `EllipsoidConstructionsTest`, `NVectorTest`, `SnapBoundTest` (moved into the suite, with the production code), `SummationTest` | done |
 | G4 | Relate engine | `GeographicRelate` (DE-9IM, patterns, named predicates) on `GeographicRelateComputer`: contacts from a 3D box tree (`BoxTree`), nodes merged by exact order along edges, stars sorted around vertices and implicit crossings (new kernel predicate `compareDirectionsAtCrossing`), labelling by walks between components and from per-operand reference positions; `GeographicValidity` (rules of D3, with nesting checked by walks over one site per ring), `GeographicSimplicity`, `GeographicBoundary` (Mod-2 on exact positions); `reverse` (the complement, documented); `PostGisOrientation` (shared, Gauss–Bonnet in doubles). API: abstract topological methods on `GeographicGeometryOperations`, implemented in `DefaultGeographicGeometryOperations`; different CRSs and non-degree units throw. Kernel: shortcuts for identical coordinates and a static filter for the 2×2 minors, about 3× faster. Design: `geographic-relate.md`. Tests: `GeographicRelateTest` (including convex-polygon and complement-permutation properties), `GeographicValidityTest`, `GeographicSimplicityAndBoundaryTest`, `GeographicGeometryOperationsTest`, `EllipsoidPredicatesTest`. Follow-up: monotone chains for large polygons | done |
-| G5 | Snap rounding | independent implementation on L1, modelled on S2Builder's design, with exact decisions throughout; derivation of the guarantees (vertex displacement, edge deviation, separation, topology); property tests | open |
+| G5 | Snap rounding | `GeographicSnapRounder` (internal, for G6): fixed hot regions (Voronoi cell ∩ cap of radius ρ = 10⁻¹⁵) over input vertices, which never move, and snapped crossings; edges rerouted through the sites whose hot regions they meet, found with a hull scan; an exact empty-sliver test and a deviation bound κρ, both enforced with anchors on the edge that provably terminate; exact output check. Kernel: `SnapPredicates`, `RootSigns` (signs with square roots), `EllipsoidConstructions.bisector`, tighter `crossI` filter. Design and proofs (topology theorem, termination): `geographic-snap-rounding.md`. Tests: `SnapPredicatesTest` (against 300-digit references on near ties), `GeographicSnapRounderTest` (exact property checks; bulge and deviation anchors; poles, antimeridian, pencils, near-parallel edges) | done |
 | G6 | Overlay | `OverlayGraph` on normals with reference point R; edges on the same great ellipse (equator, meridians); result assembly; intersection, union, difference, symmetric difference, `unaryUnion`; benchmarks | open |
 | G7 | Area and distance between geometries | area of polygons with great elliptic edges (R1); minimum distance between geometries, to its stated accuracy | open |
 | G8 | Buffer | offset vertices with GeographicLib `Direct` (true ellipsoidal circles), joined by great elliptic arcs, with the winding-number union as in the planar buffer; vertices placed slightly inside so the result stays within the true buffer | open |
@@ -199,6 +200,12 @@ depend on G3 and G6 respectively.
   - the `AddExtraSites` early return at r = 0 (fixed upstream in November 2021 with `check_all_site_crossings_`);
   - `IsEdgeBNearEdgeA`;
   - constants that are only verified in unit tests.
+
+  Resolved in G5 (`geographic-snap-rounding.md` §11):
+  - hot regions are fixed, not per edge;
+  - every decision is exact;
+  - anchors are placed only at points that are not hot, which proves termination;
+  - the deviation bound is enforced, not assumed.
 - **R4: fixed grids in degrees** (for example 10⁻⁷°), analogous to `Grid.fixed` for the planar operations. This
   needs the covering radius of that grid and its own window bound.
 - **R5: convex hull on the ellipsoid.** It is only defined for input within a hemisphere; the behaviour otherwise

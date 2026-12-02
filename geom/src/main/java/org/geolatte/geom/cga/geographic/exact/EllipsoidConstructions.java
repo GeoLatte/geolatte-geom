@@ -23,6 +23,9 @@ import org.geolatte.geom.SegmentIntersection;
 import org.geolatte.geom.cga.exact.Summation;
 import org.geolatte.geom.cga.geographic.NVector;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+
 /**
  * Constructions on positions of the ellipsoid with exactly rounded results.
  *
@@ -36,6 +39,14 @@ public final class EllipsoidConstructions {
      * ({@code docs/geographic-snap-bound.md}, &sect;8).
      */
     public static final double CROSSING_ERROR = 1.1103e-16;
+
+    /**
+     * The largest angle between a result of {@link #bisector} and the exact point: 1.12&middot;10<sup>&minus;16</sup>
+     * (a unit vector computed to 80 digits, rounded componentwise to doubles).
+     */
+    public static final double BISECTOR_ERROR = 1.12e-16;
+
+    private static final MathContext MC = new MathContext(80);
 
     private EllipsoidConstructions() {
     }
@@ -70,5 +81,57 @@ public final class EllipsoidConstructions {
             r[i] = signs[i] == 0 ? 0 : s * x[i].round(-exponent);
         }
         return new NVector(r[0], r[1], r[2]);
+    }
+
+    /**
+     * Returns the point of the edge a-d that is equidistant from the positions b and c, as a unit vector within
+     * {@link #BISECTOR_ERROR} of it.
+     *
+     * <p>The points of the great ellipse of the edge that are equidistant from b and c are &plusmn;n &times;
+     * (b&#770; &minus; c&#770;), with n = a &times; d; the result is the one on the edge. For nearby b and c, the
+     * difference of the unit vectors cancels to a size comparable to their distance, so it is computed in
+     * {@code BigDecimal} with 80 digits and the result is rounded to doubles once.</p>
+     *
+     * @return the equidistant point; it carries no longitude and latitude
+     * @throws IllegalArgumentException if a and d coincide or are antipodal, b and c have the same unit vector, or
+     *                                  no point of the edge is equidistant from b and c
+     */
+    public static NVector bisector(NVector a, NVector d, NVector b, NVector c) {
+        EllipsoidPredicates.checkEdge(a, d);
+        BigDecimal[] av = big(a), dv = big(d), bv = big(b), cv = big(c);
+        BigDecimal[] n = cross(av, dv);
+        BigDecimal lb = dot(bv, bv).sqrt(MC), lc = dot(cv, cv).sqrt(MC);
+        BigDecimal[] w = new BigDecimal[3];
+        for (int i = 0; i < 3; i++) w[i] = bv[i].multiply(lc, MC).subtract(cv[i].multiply(lb, MC), MC);
+        BigDecimal[] v = cross(n, w);
+        BigDecimal len = dot(v, v).sqrt(MC);
+        if (len.signum() == 0) throw new IllegalArgumentException("b and c are equidistant from all points of the edge");
+        // v lies on the edge iff (a x v).n >= 0 and (v x d).n >= 0
+        int s;
+        if (dot(cross(av, v), n).signum() >= 0 && dot(cross(v, dv), n).signum() >= 0) {
+            s = 1;
+        } else if (dot(cross(av, v), n).signum() <= 0 && dot(cross(v, dv), n).signum() <= 0) {
+            s = -1;
+        } else {
+            throw new IllegalArgumentException("No point of the edge is equidistant from b and c");
+        }
+        double[] r = new double[3];
+        for (int i = 0; i < 3; i++) r[i] = s * v[i].divide(len, MC).doubleValue();
+        return new NVector(r[0], r[1], r[2]);
+    }
+
+    private static BigDecimal[] big(NVector v) {
+        return new BigDecimal[]{new BigDecimal(v.getX()), new BigDecimal(v.getY()), new BigDecimal(v.getZ())};
+    }
+
+    private static BigDecimal dot(BigDecimal[] u, BigDecimal[] v) {
+        return u[0].multiply(v[0], MC).add(u[1].multiply(v[1], MC), MC).add(u[2].multiply(v[2], MC), MC);
+    }
+
+    private static BigDecimal[] cross(BigDecimal[] u, BigDecimal[] v) {
+        return new BigDecimal[]{
+                u[1].multiply(v[2], MC).subtract(u[2].multiply(v[1], MC), MC),
+                u[2].multiply(v[0], MC).subtract(u[0].multiply(v[2], MC), MC),
+                u[0].multiply(v[1], MC).subtract(u[1].multiply(v[0], MC), MC)};
     }
 }

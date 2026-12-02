@@ -495,10 +495,22 @@ public final class EllipsoidPredicates {
 
     static Interval[] crossI(NVector a, NVector b) {
         double ax = a.getX(), ay = a.getY(), az = a.getZ(), bx = b.getX(), by = b.getY(), bz = b.getZ();
-        return new Interval[]{
-                Interval.product(ay, bz).sub(Interval.product(az, by)),
-                Interval.product(az, bx).sub(Interval.product(ax, bz)),
-                Interval.product(ax, by).sub(Interval.product(ay, bx))};
+        return new Interval[]{minorI(ay, bz, az, by), minorI(az, bx, ax, bz), minorI(ax, by, ay, bx)};
+    }
+
+    // products below this magnitude may have inexact fma errors
+    private static final double MINOR_UNDERFLOW_GUARD = 0x1p-968;
+
+    // an interval of width about one ulp of the result that contains p q - r s: the products are p q = x + ex and
+    // r s = y + ey with the exact errors ex and ey of fma, so p q - r s = (x - y) + (ex - ey). The cross products
+    // of nearby vectors cancel; this keeps their relative error small
+    static Interval minorI(double p, double q, double r, double s) {
+        double x = p * q, y = r * s;
+        if (Math.abs(x) < MINOR_UNDERFLOW_GUARD || Math.abs(y) < MINOR_UNDERFLOW_GUARD) {
+            return Interval.product(p, q).sub(Interval.product(r, s));
+        }
+        double ex = Math.fma(p, q, -x), ey = Math.fma(r, s, -y);
+        return Interval.difference(x, y).add(Interval.difference(ex, ey));
     }
 
     static Interval[] crossI(Interval[] u, Interval[] v) {
