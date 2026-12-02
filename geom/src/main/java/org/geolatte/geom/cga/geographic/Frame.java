@@ -75,6 +75,21 @@ final class Frame {
     }
 
     /**
+     * Returns the frame of a geometry for a topological operation, which requires a CRS in degrees: converting
+     * another angular unit is not exact, and would move the vertices.
+     *
+     * @throws IllegalArgumentException if the CRS is not geographic, or its unit is not the degree
+     */
+    static Frame forTopology(Geometry<?> geometry) {
+        Frame frame = of(geometry);
+        if (frame.toDegrees != 1) {
+            throw new IllegalArgumentException("Topological operations require a geographic CRS in degrees: "
+                    + geometry.getCoordinateReferenceSystem());
+        }
+        return frame;
+    }
+
+    /**
      * Converts a latitude in CRS units to degrees, and checks it.
      *
      * @throws IllegalArgumentException if the latitude is not finite or not in [-90°, 90°]

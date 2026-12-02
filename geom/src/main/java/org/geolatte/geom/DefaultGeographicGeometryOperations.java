@@ -20,12 +20,23 @@
 
 package org.geolatte.geom;
 
+import org.geolatte.geom.cga.IntersectionMatrix;
+import org.geolatte.geom.cga.geographic.GeographicBoundary;
+import org.geolatte.geom.cga.geographic.GeographicRelate;
+import org.geolatte.geom.cga.geographic.GeographicSimplicity;
+import org.geolatte.geom.cga.geographic.GeographicValidity;
+
 /**
  * The default implementation of {@code GeographicGeometryOperations}.
  *
  * <p>Edges are great elliptic arcs ({@link GeographicGeometryOperations.EdgeModel#GREAT_ELLIPTIC}), and topological
  * decisions are exact ({@link GeographicGeometryOperations.Precision#EXACT}). The measures and
  * {@code densifyGeodesic} are the default methods of the interface, computed with the vendored GeographicLib.</p>
+ *
+ * <p>The topological operations use the exact predicates of the ellipsoid kernel
+ * ({@link org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates}): {@link GeographicRelate},
+ * {@link GeographicValidity}, {@link GeographicSimplicity} and {@link GeographicBoundary}. Their results are exact
+ * for the given coordinates.</p>
  */
 public class DefaultGeographicGeometryOperations implements GeographicGeometryOperations {
 
@@ -37,5 +48,82 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
     @Override
     public Precision getPrecision() {
         return Precision.EXACT;
+    }
+
+    @Override
+    public <P extends G2D> boolean isSimple(Geometry<P> geometry) {
+        return GeographicSimplicity.isSimple(geometry);
+    }
+
+    @Override
+    public <P extends G2D> boolean isValid(Geometry<P> geometry) {
+        return GeographicValidity.isValid(geometry);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> boundary(Geometry<P> geometry) {
+        return GeographicBoundary.of(geometry);
+    }
+
+    @Override
+    public <P extends G2D> IntersectionMatrix relate(Geometry<P> geometry, Geometry<P> other) {
+        checkSameCrs(geometry, other);
+        return GeographicRelate.relate(geometry, other);
+    }
+
+    @Override
+    public <P extends G2D> boolean intersects(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isIntersects();
+    }
+
+    @Override
+    public <P extends G2D> boolean touches(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isTouches();
+    }
+
+    @Override
+    public <P extends G2D> boolean crosses(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isCrosses();
+    }
+
+    @Override
+    public <P extends G2D> boolean contains(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isContains();
+    }
+
+    @Override
+    public <P extends G2D> boolean overlaps(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isOverlaps();
+    }
+
+    @Override
+    public <P extends G2D> boolean within(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isWithin();
+    }
+
+    @Override
+    public <P extends G2D> boolean disjoint(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isDisjoint();
+    }
+
+    @Override
+    public <P extends G2D> boolean equalsTopologically(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isEquals();
+    }
+
+    @Override
+    public <P extends G2D> boolean covers(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isCovers();
+    }
+
+    @Override
+    public <P extends G2D> boolean coveredBy(Geometry<P> geometry, Geometry<P> other) {
+        return relate(geometry, other).isCoveredBy();
+    }
+
+    private static void checkSameCrs(Geometry<?> geometry, Geometry<?> other) {
+        if (!geometry.getCoordinateReferenceSystem().equals(other.getCoordinateReferenceSystem())) {
+            throw new IllegalArgumentException("Geometries have different CRS's");
+        }
     }
 }

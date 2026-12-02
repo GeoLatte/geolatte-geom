@@ -167,4 +167,62 @@ public class GeographicGeometryOperationsTest {
         CoordinateReferenceSystem<G3D> wgs84h = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
         assertEquals(A * Math.PI / 2, ops.length(linestring(wgs84h, g(0, 0, 0), g(90, 0, 10_000))), 1e-8);
     }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // topology
+
+    private static final Polygon<G2D> SQUARE = polygon(WGS84, ring(g(0, 0), g(10, 0), g(10, 10), g(0, 10), g(0, 0)));
+
+    @Test
+    public void predicatesAndRelate() {
+        Point<G2D> inside = point(WGS84, g(5, 5)), outside = point(WGS84, g(-5, 5));
+        assertTrue(ops.contains(SQUARE, inside));
+        assertTrue(ops.within(inside, SQUARE));
+        assertTrue(ops.covers(SQUARE, inside));
+        assertTrue(ops.coveredBy(inside, SQUARE));
+        assertTrue(ops.intersects(SQUARE, inside));
+        assertTrue(ops.disjoint(SQUARE, outside));
+        assertTrue(ops.touches(SQUARE, point(WGS84, g(0, 5))));
+        assertTrue(ops.crosses(linestring(WGS84, g(-5, 5), g(5, 5)), SQUARE));
+        assertTrue(ops.overlaps(SQUARE, polygon(WGS84, ring(g(5, 5), g(15, 5), g(15, 15), g(5, 15), g(5, 5)))));
+        assertTrue(ops.equalsTopologically(SQUARE, polygon(WGS84, ring(g(10, 10), g(0, 10), g(0, 0), g(10, 0),
+                g(10, 10)))));
+        assertEquals("0FFFFF212", ops.relate(inside, SQUARE).toString());
+        assertTrue(ops.relates(inside, SQUARE, "T*F**F***"));
+        // the reverse is the complement
+        assertTrue(ops.within(outside, ops.reverse(SQUARE)));
+    }
+
+    @Test
+    public void validitySimplicityBoundary() {
+        assertTrue(ops.isValid(SQUARE));
+        assertTrue(ops.isValid(ops.reverse(SQUARE)));
+        assertFalse(ops.isValid(polygon(WGS84, ring(g(0, 0), g(10, 10), g(10, 0), g(0, 10), g(0, 0)))));
+        assertTrue(ops.isSimple(linestring(WGS84, g(0, 0), g(10, 0))));
+        assertFalse(ops.isSimple(linestring(WGS84, g(0, 0), g(10, 10), g(10, 0), g(0, 10))));
+        assertEquals(multipoint(point(WGS84, g(0, 0)), point(WGS84, g(10, 0))),
+                ops.boundary(linestring(WGS84, g(0, 0), g(5, 0), g(10, 0))));
+    }
+
+    @Test
+    public void postGisOrientation() {
+        Polygon<G2D> clockwise = polygon(WGS84, ring(g(0, 0), g(0, 10), g(10, 10), g(10, 0), g(0, 0)));
+        assertTrue(ops.disjoint(point(WGS84, g(5, 5)), clockwise));
+        assertEquals(SQUARE, ops.fromPostGisOrientation(clockwise));
+        assertSame(SQUARE, ops.fromPostGisOrientation(SQUARE));
+    }
+
+    @Test
+    public void topologyRequiresTheSameCrsInDegrees() {
+        GeographicCoordinateReferenceSystem<G2D> nad27 = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4267);
+        assertInvalid(() -> ops.intersects(SQUARE, point(nad27, g(5, 5))));
+        GeographicCoordinateReferenceSystem<G2D> ntf = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4807);
+        assertInvalid(() -> ops.isValid(point(ntf, g(5, 5))));
+        assertInvalid(() -> ops.intersects(point(ntf, g(5, 5)), point(ntf, g(5, 5))));
+        // antipodal consecutive positions
+        assertInvalid(() -> ops.intersects(linestring(WGS84, g(0, 0), g(180, 0)), SQUARE));
+        assertFalse(ops.isValid(linestring(WGS84, g(0, 0), g(180, 0))));
+        // other datums in degrees are fine
+        assertTrue(ops.intersects(point(nad27, g(5, 5)), polygon(nad27, ring(g(0, 0), g(10, 0), g(10, 10), g(0, 0)))));
+    }
 }

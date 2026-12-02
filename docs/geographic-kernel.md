@@ -133,6 +133,20 @@ Distances are angles between normals. They are compared, never computed:
   the plane, with sin² = (x·n)² / (|x|²|n|²) (degree 6). Otherwise the nearest point of the edge is an endpoint,
   because the distance from x to the points of a great circle grows with their angle from the projection.
 
+### 2.6 Directions at a crossing point (added in G4)
+
+Where two edges a–b and c–d cross at X = s (n × m), with n = a × b, m = c × d and s = [cda], the relate engine
+orders the four ends without constructing X (`compareDirectionsAtCrossing`). An end lies on a great ellipse with
+normal u = p × q, and it leaves X in the tangent direction t(u) = u × X. With
+(A × X) × (B × X) = [A B X] X and n · X = 0:
+- **Side of the reference** t(n), the direction a→b: X · (t(n) × t(u)) = |X|² s ((n·n)(u·m) − (n·m)(u·n)).
+- **Same or opposite direction as the reference:** t(n) · t(u) = |X|² (n·u).
+- **Two ends in the same half turn:** X · (t(u₁) × t(u₂)) = |X|² s ((u₁·n)(u₂·m) − (u₁·m)(u₂·n)), positive if
+  u₂ is counterclockwise from u₁.
+
+All factors are dot products of cross products (degree 4 each), so the expressions have degree 8. They are filtered
+with `Interval` and decided with `Summation`. The half turns are those of the planar `compareDirections`.
+
 ## 3. Arithmetic
 
 Each predicate evaluates its polynomial with a floating point filter, and only when the filter cannot decide
@@ -166,6 +180,18 @@ never decides a determinant that is zero or tiny; those go to the exact stage.
 The other predicates use machine interval arithmetic (`Interval`), which needs no derivation: each operation
 encloses the exact result. They are called less often. G6 benchmarks will show whether a static bound is worth
 deriving for any of them.
+
+Two additions from the G4 benchmarks, where edges that share a vertex are compared all the time:
+- **Equal coordinates.** When the filter does not decide, and two of the vectors have identical coordinates (a
+  shared vertex), the result is exact without the exact stage. A determinant with two equal rows is 0, as is a cross
+  product of equal vectors, and an endpoint lies on its closed edge. Before this, every pair of consecutive edges went
+  to `Summation`, because a filter cannot certify an exact zero.
+- **The 2×2 minors** of the same-position test: with p = aᵢbⱼ and q = aⱼbᵢ rounded,
+  |fl(p − q) − (p − q)| ≤ (2u + u²)(|p| + |q|) + 3·2⁻¹⁰⁷⁵. A minor whose computed value exceeds
+  3u(|p̂| + |q̂|) + 2⁻¹⁰⁶⁰ is not zero. For distinct positions, one minor nearly always passes this test, so the
+  interval stage is skipped.
+
+Together these made relate about three times faster.
 
 ### 3.3 Degrees
 
@@ -225,6 +251,8 @@ normalised to (−180, 180] afterwards, which does not change the vector.
     the endpoints of both edges. Tested on 20 000 configurations, including shared endpoints, near-coplanar
     positions and overlapping edges on the equator.
   - **Directions** against tangent angles computed in doubles, and the order along an edge against BigDecimal.
+  - **Directions at a crossing:** exact planes through (1, 0, 0), and 2 000 random crossings, half of them between
+    nearly coplanar edges. The four ends must sort to a→b, the end to its left, b→a, and the end to its right.
   - **Distances against BigDecimal** on near ties: mirrored positions, and radii within 10⁻¹⁵ of the distance.
     Edge distances are also checked against a golden-section search along the edge.
 - **`EllipsoidConstructionsTest`:**

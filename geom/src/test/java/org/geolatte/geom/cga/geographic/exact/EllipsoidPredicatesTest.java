@@ -370,6 +370,58 @@ public class EllipsoidPredicatesTest {
     // Random input
 
     // a position on the grid, or a constructed vector
+    // ------------------------------------------------------------------------------------------------------------
+    // Directions at a crossing point
+
+    @Test
+    public void directionsAtACrossingOfExactPlanes() {
+        // the planes z = 0, y = 0 and y = z meet in (1, 0, 0); seen from outside, the direction of a-b (east, +y) has
+        // angle 0, and north (+z) has angle 90 degrees
+        NVector a = new NVector(1, -0.5, 0), b = new NVector(1, 0.5, 0);
+        NVector c = new NVector(1, 0, -0.5), d = new NVector(1, 0, 0.5);
+        NVector e = new NVector(1, -0.5, -0.5), f = new NVector(1, 0.5, 0.5);
+        // at 0, 45, 90, 180, 225 and 270 degrees
+        NVector[][] ends = {{a, b}, {e, f}, {c, d}, {b, a}, {f, e}, {d, c}};
+        for (int i = 0; i < 6; i++) {
+            for (int j = 0; j < 6; j++) {
+                NVector[] p = ends[i], q = ends[j];
+                assertEquals(Integer.compare(i, j),
+                        Integer.signum(compareDirectionsAtCrossing(a, b, c, d, p[0], p[1], q[0], q[1])));
+                // from the direction of e-f, at 45 degrees
+                assertEquals(Integer.compare((i + 5) % 6, (j + 5) % 6),
+                        Integer.signum(compareDirectionsAtCrossing(e, f, c, d, p[0], p[1], q[0], q[1])));
+                // at the vertex (1, 0, 0): from north, at 90 degrees
+                NVector x = new NVector(1, 0, 0);
+                assertEquals(Integer.compare((i + 4) % 6, (j + 4) % 6), Integer.signum(compareDirections(x, p[1], q[1])));
+            }
+        }
+    }
+
+    @Test
+    public void directionsAtRandomCrossings() {
+        SplittableRandom rnd = new SplittableRandom(11);
+        int tested = 0;
+        while (tested < 2000) {
+            NVector a = randomVector(rnd), b = randomVector(rnd), c = randomVector(rnd), d = randomVector(rnd);
+            if (rnd.nextBoolean()) {
+                // nearly the same great ellipse
+                c = nearby(rnd, a);
+                d = nearby(rnd, b);
+            }
+            if (samePosition(a, b) || antipodal(a, b) || samePosition(c, d) || antipodal(c, d)) continue;
+            if (edgeIntersection(a, b, c, d) != CROSSING) continue;
+            tested++;
+            boolean dLeft = orientation(a, b, d) > 0;
+            NVector[][] expected = {{a, b}, dLeft ? new NVector[]{c, d} : new NVector[]{d, c}, {b, a},
+                    dLeft ? new NVector[]{d, c} : new NVector[]{c, d}};
+            List<NVector[]> ends = new ArrayList<>(Arrays.asList(expected[3], expected[1], expected[2], expected[0]));
+            NVector fa = a, fb = b, fc = c, fd = d;
+            ends.sort((p, q) -> compareDirectionsAtCrossing(fa, fb, fc, fd, p[0], p[1], q[0], q[1]));
+            for (int i = 0; i < 4; i++) assertSame(expected[i], ends.get(i));
+            assertEquals(0, compareDirectionsAtCrossing(a, b, c, d, c, d, c, d));
+        }
+    }
+
     static NVector randomVector(SplittableRandom rnd) {
         switch (rnd.nextInt(6)) {
             case 0:

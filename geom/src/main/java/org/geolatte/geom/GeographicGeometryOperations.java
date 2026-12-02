@@ -20,8 +20,11 @@
 
 package org.geolatte.geom;
 
+import org.geolatte.geom.cga.IntersectionMatrix;
+import org.geolatte.geom.cga.Reverse;
 import org.geolatte.geom.cga.geographic.GeodesicDensifier;
 import org.geolatte.geom.cga.geographic.GeodesicMeasures;
+import org.geolatte.geom.cga.geographic.PostGisOrientation;
 
 import java.util.Objects;
 
@@ -50,10 +53,24 @@ import java.util.Objects;
  *   <li><b>Invalid coordinates.</b> A latitude outside [&minus;90&deg;, 90&deg;], or a coordinate that is NaN or
  *   infinite, makes a measure throw an {@code IllegalArgumentException}. Longitudes outside [&minus;180&deg;,
  *   180&deg;] wrap around.</li>
+ *   <li><b>Polygons</b> follow the orientation rule: the interior lies to the left of each ring, so the exterior
+ *   ring is counterclockwise and the holes are clockwise, seen from outside the ellipsoid. A polygon may be larger
+ *   than a hemisphere; a clockwise exterior ring encloses the complement of the region that it bounds
+ *   counterclockwise. Data that follows the PostGIS convention (the smaller region, whatever the orientation) can be
+ *   converted with {@link #fromPostGisOrientation(Geometry)}.</li>
+ *   <li><b>Topological operations</b> (the predicates, {@code relate}, {@code isSimple}, {@code isValid} and
+ *   {@code boundary}) require a CRS whose unit is the degree: converting another angular unit is not exact, and
+ *   would move the vertices. Two positions are the same if their surface normals have the same direction: the poles
+ *   at any longitude, and the longitudes &minus;180 and 180. Consecutive positions must not be antipodal (the edge
+ *   between them is not defined); an {@code IllegalArgumentException} is thrown otherwise. The predicates have union
+ *   semantics, as for the projected operations: a geometry is the union of its elements, and line boundaries follow
+ *   the Mod-2 rule. The individual polygons must be valid.</li>
+ *   <li><b>Different CRSs.</b> Operations on two geometries throw an {@code IllegalArgumentException} if their
+ *   coordinate reference systems differ.</li>
  * </ul>
  *
- * <p>The measures and {@code densifyGeodesic} have default implementations, shared by all implementations of this
- * interface.</p>
+ * <p>The measures, {@code densifyGeodesic}, {@code reverse} and {@code fromPostGisOrientation} have default
+ * implementations, shared by all implementations of this interface.</p>
  */
 public interface GeographicGeometryOperations {
 
@@ -265,4 +282,149 @@ public interface GeographicGeometryOperations {
         Objects.requireNonNull(geometry);
         return GeodesicDensifier.densify(geometry, maxDeviation);
     }
+
+    /**
+     * Tests whether the {@code Geometry} is simple: it does not pass through the same position twice, apart from the
+     * endpoints of a closed line string (see {@link org.geolatte.geom.cga.geographic.GeographicSimplicity}).
+     *
+     * @param geometry the Geometry
+     * @return true if the geometry is simple
+     * @throws IllegalArgumentException for an invalid coordinate or a CRS that is not in degrees
+     */
+    <P extends G2D> boolean isSimple(final Geometry<P> geometry);
+
+    /**
+     * Tests whether the {@code Geometry} is valid, with the orientation rule (see
+     * {@link org.geolatte.geom.cga.geographic.GeographicValidity}).
+     *
+     * @param geometry the Geometry
+     * @return true if the geometry is valid
+     * @throws IllegalArgumentException if the CRS is not in degrees
+     */
+    <P extends G2D> boolean isValid(final Geometry<P> geometry);
+
+    /**
+     * Returns the boundary of the {@code Geometry}: the rings of a polygon, the Mod-2 endpoints of lines, and an empty
+     * geometry for points (see {@link org.geolatte.geom.cga.geographic.GeographicBoundary}).
+     *
+     * @param geometry the Geometry
+     * @return the boundary
+     * @throws IllegalArgumentException for an invalid coordinate, a CRS that is not in degrees, or a
+     *                                  {@code GeometryCollection} that is not a multipoint, multi line string or
+     *                                  multipolygon
+     */
+    <P extends G2D> Geometry<P> boundary(final Geometry<P> geometry);
+
+    /**
+     * Returns the {@code Geometry} with its positions in reverse order. Note that, by the orientation rule, the
+     * reverse of a polygon is a different polygon: the closure of its complement.
+     *
+     * @param geometry the Geometry
+     * @return a geometry of the same type and coordinate reference system
+     */
+    default <P extends G2D, G extends Geometry<P>> G reverse(final G geometry) {
+        return Reverse.of(geometry);
+    }
+
+    /**
+     * Orients the rings of the polygons of the {@code Geometry} as PostGIS {@code geography} interprets them: the
+     * interior of each ring is the smaller of the two regions it bounds (see
+     * {@link org.geolatte.geom.cga.geographic.PostGisOrientation}). Rings that already have this orientation are
+     * kept.
+     *
+     * @param geometry the Geometry
+     * @return a geometry of the same type and coordinate reference system
+     * @throws IllegalArgumentException if a coordinate of a ring is invalid
+     */
+    default <P extends G2D, G extends Geometry<P>> G fromPostGisOrientation(final G geometry) {
+        return PostGisOrientation.apply(geometry);
+    }
+
+    /**
+     * Computes the DE-9IM intersection matrix of two geometries (see
+     * {@link org.geolatte.geom.cga.geographic.GeographicRelate}).
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @return the intersection matrix
+     * @throws IllegalArgumentException if the geometries have different CRSs, or for an invalid coordinate or a CRS
+     *                                  that is not in degrees
+     */
+    <P extends G2D> IntersectionMatrix relate(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * Tests whether the intersection matrix of two geometries matches a DE-9IM pattern.
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @param matrix the pattern, see {@link IntersectionMatrix#matches(String)}
+     * @return true if the matrix matches the pattern
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    default <P extends G2D> boolean relates(final Geometry<P> geometry, final Geometry<P> other,
+                                            final String matrix) {
+        return relate(geometry, other).matches(matrix);
+    }
+
+    /**
+     * @return true if the geometries have at least one point in common
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean intersects(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if the geometries have a point in common, but their interiors do not intersect
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean touches(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if the geometries cross (see {@link IntersectionMatrix#isCrosses()})
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean crosses(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if no point of the other geometry lies in the exterior of the geometry, and their interiors
+     * intersect
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean contains(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if the geometries have the same dimension, their interiors intersect, and each has a point outside
+     * the other
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean overlaps(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if the other geometry contains the geometry
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean within(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if the geometries have no point in common
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean disjoint(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if the geometries are the same point set; two empty geometries are equal
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean equalsTopologically(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if no point of the other geometry lies in the exterior of the geometry
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean covers(final Geometry<P> geometry, final Geometry<P> other);
+
+    /**
+     * @return true if the other geometry covers the geometry
+     * @throws IllegalArgumentException as {@link #relate(Geometry, Geometry)}
+     */
+    <P extends G2D> boolean coveredBy(final Geometry<P> geometry, final Geometry<P> other);
 }

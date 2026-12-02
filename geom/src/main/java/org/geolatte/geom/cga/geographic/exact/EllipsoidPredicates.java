@@ -82,6 +82,8 @@ public final class EllipsoidPredicates {
         double err = ORIENTATION_ERRBOUND * perm + UNDERFLOW_MARGIN;
         if (det > err) return 1;
         if (det < -err) return -1;
+        // two equal rows (a shared vertex): exactly zero, without the exact evaluation
+        if (identical(c, a) || identical(c, b) || identical(a, b)) return 0;
         return det(a, b, c).signum();
     }
 
@@ -151,6 +153,7 @@ public final class EllipsoidPredicates {
     // p lies in the plane of a and b: p = alpha a + beta b, and p lies on the closed edge if alpha, beta >= 0, with
     // sign(alpha) = sign((p x b).(a x b)) and sign(beta) = sign((a x p).(a x b)); they are not both zero
     private static boolean onEdgeCoplanar(NVector a, NVector b, NVector p) {
+        if (identical(p, a) || identical(p, b)) return true;
         return crossDotSign(p, b, a, b) >= 0 && crossDotSign(a, p, a, b) >= 0;
     }
 
@@ -188,6 +191,49 @@ public final class EllipsoidPredicates {
         int ha = half(o, a), hb = half(o, b);
         if (ha != hb) return ha - hb;
         return -orientation(o, a, b);
+    }
+
+    /**
+     * Compares the directions in which the edges p1-q1 and p2-q2 leave the crossing point X of the edges a-b and c-d,
+     * towards q1 and q2, without constructing X.
+     *
+     * <p>Directions are ordered by their angle, measured counterclockwise in [0, 2&pi;) from the direction of the edge
+     * a-b towards b. Both edges must pass through X, and X must not be q1 or q2; the result is unspecified
+     * otherwise.</p>
+     *
+     * <p>With X = s (n &times; m), n = a &times; b, m = c &times; d and s = [cda], the direction leaving X along p-q
+     * is t = (p &times; q) &times; X. For two such directions with normals u and v, det(X, t<sub>u</sub>,
+     * t<sub>v</sub>) = |X|&sup2; det(u, v, X) and t<sub>u</sub> &middot; t<sub>v</sub> = |X|&sup2; (u &middot; v), and
+     * det(u, v, n &times; m) = (u &middot; n)(v &middot; m) &minus; (u &middot; m)(v &middot; n).</p>
+     *
+     * @return a negative number, zero or a positive number if the direction of p1-q1 has a smaller, the same or a
+     * larger angle than the direction of p2-q2
+     * @throws IllegalArgumentException if an edge is degenerate, or a-b and c-d do not cross
+     */
+    public static int compareDirectionsAtCrossing(NVector a, NVector b, NVector c, NVector d,
+                                                  NVector p1, NVector q1, NVector p2, NVector q2) {
+        int s = crossingSign(a, b, c, d);
+        checkEdge(p1, q1);
+        checkEdge(p2, q2);
+        int h1 = halfAtCrossing(s, a, b, c, d, p1, q1), h2 = halfAtCrossing(s, a, b, c, d, p2, q2);
+        if (h1 != h2) return h1 - h2;
+        return -s * detCrossSign(p1, q1, p2, q2, a, b, c, d);
+    }
+
+    // 0 if the direction of p-q at the crossing point has an angle in [0, pi) from the direction of a-b, 1 otherwise
+    private static int halfAtCrossing(int s, NVector a, NVector b, NVector c, NVector d, NVector p, NVector q) {
+        int side = s * detCrossSign(a, b, p, q, a, b, c, d);
+        return side > 0 || (side == 0 && crossDotSign(a, b, p, q) > 0) ? 0 : 1;
+    }
+
+    // the sign of det(xa x xb, ya x yb, (a x b) x (c x d)) = (x.n)(y.m) - (x.m)(y.n)
+    private static int detCrossSign(NVector xa, NVector xb, NVector ya, NVector yb,
+                                    NVector a, NVector b, NVector c, NVector d) {
+        Interval[] x = crossI(xa, xb), y = crossI(ya, yb), n = crossI(a, b), m = crossI(c, d);
+        int sign = dotI(x, n).mul(dotI(y, m)).sub(dotI(x, m).mul(dotI(y, n))).signum();
+        if (sign != Interval.UNDECIDED) return sign;
+        Summation[] xe = cross(xa, xb), ye = cross(ya, yb), ne = cross(a, b), me = cross(c, d);
+        return diff(mul(dot(xe, ne), dot(ye, me)), mul(dot(xe, me), dot(ye, ne))).signum();
     }
 
     // 0 if the direction of o-a has an angle in [0, pi) from the reference direction r, 1 if in [pi, 2 pi): with
@@ -372,13 +418,20 @@ public final class EllipsoidPredicates {
 
     // is a x b exactly zero?
     private static boolean crossIsZero(NVector a, NVector b) {
+        if (identical(a, b)) return true;
         return minorIsZero(a.getY(), a.getZ(), b.getY(), b.getZ())
                 && minorIsZero(a.getZ(), a.getX(), b.getZ(), b.getX())
                 && minorIsZero(a.getX(), a.getY(), b.getX(), b.getY());
     }
 
+    // |fl(fl(p) - fl(q)) - (p - q)| <= (2u + u^2)(|p| + |q|) + 3 * 2^-1075 for products p and q of doubles; 3u on
+    // the rounded products covers the rounding of the bound itself
+    private static final double MINOR_ERRBOUND = 3.0 * U;
+
     // is ai bj - aj bi exactly zero?
     private static boolean minorIsZero(double ai, double aj, double bi, double bj) {
+        double p = ai * bj, q = aj * bi;
+        if (Math.abs(p - q) > MINOR_ERRBOUND * (Math.abs(p) + Math.abs(q)) + UNDERFLOW_MARGIN) return false;
         int s = Interval.product(ai, bj).sub(Interval.product(aj, bi)).signum();
         if (s == Interval.UNDECIDED) s = new Summation().addProduct(ai, bj).addProduct(-aj, bi).signum();
         return s == 0;
@@ -396,7 +449,13 @@ public final class EllipsoidPredicates {
     private static int crossDotSign(NVector p, NVector q, NVector r, NVector s) {
         int sign = dotI(p, r).mul(dotI(q, s)).sub(dotI(p, s).mul(dotI(q, r))).signum();
         if (sign != Interval.UNDECIDED) return sign;
+        if (identical(p, q) || identical(r, s)) return 0;
         return diff(mul(dot(p, r), dot(q, s)), mul(dot(p, s), dot(q, r))).signum();
+    }
+
+    // the same coordinates: then a x b is exactly zero
+    private static boolean identical(NVector a, NVector b) {
+        return a == b || (a.getX() == b.getX() && a.getY() == b.getY() && a.getZ() == b.getZ());
     }
 
     private interface ExactValue {

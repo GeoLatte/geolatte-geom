@@ -1,10 +1,15 @@
 /**
- * Algorithms for geometries with a geographic (longitude/latitude) coordinate reference system: the measures and the
- * geodesic densification behind {@link org.geolatte.geom.GeographicGeometryOperations}, and the representation of
- * positions as {@link org.geolatte.geom.cga.geographic.NVector}s. The exact kernel is in
+ * Algorithms for geometries with a geographic (longitude/latitude) coordinate reference system, behind
+ * {@link org.geolatte.geom.GeographicGeometryOperations}: the measures and the geodesic densification, the
+ * representation of positions as {@link org.geolatte.geom.cga.geographic.NVector}s, and the exact topological
+ * operations {@link org.geolatte.geom.cga.geographic.GeographicRelate},
+ * {@link org.geolatte.geom.cga.geographic.GeographicValidity},
+ * {@link org.geolatte.geom.cga.geographic.GeographicSimplicity} and
+ * {@link org.geolatte.geom.cga.geographic.GeographicBoundary}. The exact kernel is in
  * {@link org.geolatte.geom.cga.geographic.exact}.
  *
- * <p>The design is described in {@code docs/geographic-operations.md}, the derivations of the bounds in
- * {@code docs/geographic-measures.md}, {@code docs/geographic-kernel.md} and {@code docs/geographic-snap-bound.md}.</p>
+ * <p>The design is described in {@code docs/geographic-operations.md}, the relate engine and validity in
+ * {@code docs/geographic-relate.md}, and the derivations of the bounds in {@code docs/geographic-measures.md},
+ * {@code docs/geographic-kernel.md} and {@code docs/geographic-snap-bound.md}.</p>
  */
 package org.geolatte.geom.cga.geographic;
