@@ -79,6 +79,13 @@ final class GeographicElements {
     final List<Integer> ringsPerPolygon = new ArrayList<>();
     int ringCount = 0;
     int dimension = -1;   // the highest dimension of an element; -1 if there are none
+    /**
+     * For closed curves with winding numbers (the buffer): the depth at a position that lies on none of the curves
+     * nor near the {@link #avoid} chains, instead of the number of polygons that contain it; null otherwise.
+     */
+    java.util.function.ToIntFunction<NVector> depth;
+    /** Further chains that a reference position must not lie near (see {@link #depth}); null if none. */
+    List<NVector[]> avoid;
     private boolean measures;
     private int zIndex = -1, mIndex = -1;
 
@@ -108,6 +115,27 @@ final class GeographicElements {
             if (crs.hasM()) elements.mIndex = crs.getCoordinateDimension() - 1;
         }
         elements.collect(geometry, frame, new double[Math.max(2, geometry.getCoordinateDimension())]);
+        return elements;
+    }
+
+    /**
+     * Elements made of closed curves, as rings whose winding numbers add up, with the depth given by a function.
+     *
+     * @param curves the closed curves (first position repeated at the end), without repeated consecutive positions
+     * @param depth  the depth at a position on none of the curves, nor near the chains to avoid
+     * @param avoid  chains whose edges a reference position must not lie near
+     */
+    static GeographicElements curves(List<NVector[]> curves, java.util.function.ToIntFunction<NVector> depth,
+                                     List<NVector[]> avoid) {
+        GeographicElements elements = new GeographicElements();
+        int polygon = 0;
+        for (NVector[] c : curves) {
+            elements.chains.add(new Chain(RING, c, polygon++));
+            elements.ringCount++;
+        }
+        elements.depth = depth;
+        elements.avoid = avoid;
+        if (!curves.isEmpty()) elements.dimension = 2;
         return elements;
     }
 

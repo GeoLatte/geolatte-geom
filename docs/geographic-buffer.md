@@ -1,0 +1,262 @@
+# Geographic buffer
+
+*Design note for phase G8 of [`geographic-operations.md`](geographic-operations.md), 3 December 2026. Status:
+implemented.*
+
+This note covers the buffer of geographic geometries. It follows the planar `Buffer`
+([`exact-cga.md`](exact-cga.md), §`Buffer`) on the ellipsoid:
+- the offset points come from GeographicLib's `Direct`, so round joins and caps lie on true geodesic circles;
+- the pieces are joined by great elliptic arcs (decision D1);
+- the union is formed by winding number in the overlay graph of G6 ([`geographic-overlay.md`](geographic-overlay.md)).
+
+Two things have no planar counterpart:
+- **a margin**: the pieces are built slightly inside, so that the result provably stays within the true buffer;
+- **the winding number at the reference position**: the sphere has no point at infinity, so it is computed exactly
+  from the pieces.
+
+| Class | Package `org.geolatte.geom.cga.geographic` | Content |
+|---|---|---|
+| `GeographicBuffer` | public | the operation, simplification, chunk unions, the depth at the reference |
+| `GeographicOffsetCurve` | internal | the raw offset curve and its pieces (port of `OffsetCurve`) |
+| `GeographicOffsets` | internal | `Direct`, azimuths of great elliptic arcs, subdivision, the margins |
+| `GeographicSimplifier` | internal | exact Douglas–Peucker on normals |
+
+**Changes elsewhere**
+- `GeographicElements` can carry closed curves with a depth function, and chains for the reference to avoid.
+- `GeographicOverlay.positive` returns the faces of positive depth.
+- `GeographicGeometryOperations.buffer` has three overloads, and `DefaultGeographicGeometryOperations` implements
+  them.
+
+## 1. Semantics and guarantees
+
+**Semantics**, as in the plane:
+- d > 0: the points within distance d of the geometry.
+- d < 0: the points of its polygons farther than |d| from their boundary. Lines and points then give nothing.
+  Overlapping polygons of a collection are united first.
+- d = 0: the union of its polygons.
+
+**The distance**
+- `SPHEROID`: the geodesic distance on the ellipsoid of the CRS.
+- `SPHERE`: the distance on the sphere of radius R₁ = (2a + b)/3, with the geodetic latitude as the spherical
+  latitude. `Direct` is computed with GeographicLib for f = 0.
+
+**The result** is a valid `Polygon` or `MultiPolygon`, possibly empty, without Z or M.
+- |d| is at most 5,000 km.
+- A buffer that is the whole ellipsoid throws, as in G6.
+- The CRS must be in degrees, as for the other topological operations.
+
+**The styles** are those of `BufferParameters`: segments per quadrant q, round, flat or square caps, round, mitre or
+bevel joins, the mitre limit, and the simplify factor. Their ellipsoidal definitions are in §3.
+
+**Guarantees**
+
+| | Statement | Status |
+|---|---|---|
+| Containment | with round joins and caps, every point of the result lies within distance d of the geometry; for d < 0, every point of the result lies in a polygon at distance at least d_in from its boundary | proven (§2), up to GeographicLib's 15 nm, which the margin covers |
+| Coverage | the result contains every point within d_in = (1 − 10⁻³) d cos(3π/8q) − 2h of the geometry, with h the simplification tolerance; for d < 0, every point of the polygons farther than d from their boundary | derived as in the plane, and tested with the certified distance of G7 |
+| Topology | the result is valid, every decision is exact, and the output is snap rounded (G5, G6) | by construction |
+
+Mitres and square caps reach beyond d by their definition, as in the plane.
+
+## 2. The pieces lie inside the buffer
+
+### 2.1 The margin
+
+The pieces are built at the distance r = d − ε, with ε = max(10⁻³ d, k d²/8) + 10⁻⁷ m + 10⁻¹⁵ d.
+- **k** is the largest geodesic curvature of a great ellipse: k ≤ e²/(2√(1 − e²))/(a(1 − e²)) ≈ 5.3·10⁻¹⁰ m⁻¹
+  (`geographic-measures.md` §3.1). It is 0 on the sphere.
+- **10⁻⁷ m** covers GeographicLib (15 nm), the rounding of constructed positions to longitude and latitude, and the
+  snap rounding (κρ ≤ 7 nm).
+
+**The allowance for chords** is 10⁻³ d. The constants also use:
+- K = 1/b², the largest Gaussian curvature of the ellipsoid (at the equator);
+- ρ = a²/b, an upper bound of the length of a great elliptic arc per radian of the angle between its normals.
+
+### 2.2 Lemma (corresponding points)
+
+Let:
+- C be a great elliptic arc (a *chord*) of length |C|, and E a great elliptic arc of length |E|. E may be a single
+  point, with |E| = 0.
+- γ(t) and e(t), t ∈ [0, 1], be their points parametrized proportionally to arc length;
+- h(t) be the geodesic distance from γ(t) to e(t).
+
+If h ≤ d on [0, 1], with d ≤ 5,000 km, then
+
+  h(t) ≤ max(h(0), h(1)) + Λ/8,  with  Λ = 2 |C| |E| √K tan(√K d/2) + k (|C|² + |E|²).
+
+**Proof.**
+1. **Smoothness.** For h below the distance to the cut locus (about πb²/a ≈ 19,900 km on WGS 84), the minimizing
+   geodesic from γ(t) to e(t) is unique and depends smoothly on t. So h is smooth, and h″ is the second variation
+   of length:
+
+   h″ = ∫₀^h (|J′|² − K |J|²) ds + ⟨γ″, T⟩ − ⟨e″, T⟩.
+
+   Here J is the perpendicular part of the Jacobi field with end values p (the perpendicular component of γ′) and
+   q (that of e′), and T is the unit tangent of the geodesic at its ends.
+2. **The integral** is at least its value with K replaced by its maximum. By the comparison of index forms, that is
+   at least the minimum over fields with the same end values on the sphere of curvature K, namely the Jacobi field
+   there:
+
+   (√K / sin(√K h)) · ((p² + q²) cos(√K h) − 2pq) ≥ −2|p||q| √K tan(√K h/2) ≥ −2 |C| |E| √K tan(√K d/2).
+
+   The middle inequality is (p² + q²)c − 2pq ≥ −2|pq|(1 − c) for c = cos(√K h) ≥ 0.
+3. **The end terms.** The curves are parametrized proportionally to arc length, so their accelerations are their
+   normal curvature, which is perpendicular to the surface and to T, plus their geodesic curvature (≤ k) times the
+   squared speed. So |⟨γ″, T⟩| ≤ k|C|², and the same holds for e.
+4. **Conclusion.** Hence h″ ≥ −Λ, so h(t) ≤ (1 − t) h(0) + t h(1) + Λ t(1 − t)/2. □
+
+The assumption h ≤ d holds by continuity: h starts at most r, and where the bound applies it stays at most
+r + Λ/8 < d.
+
+### 2.3 Application to the pieces
+
+**Offset chords.** The quadrilateral of an arc E has offset points P₀ = Direct(E(0), azimuth + 90°, r) and
+P₁ = Direct(E(1), …).
+- The arc is subdivided at the points of E with fractions tᵢ of the normal angle, with offset points in between,
+  until each chord satisfies Λ/8 ≤ 10⁻³ d (`GeographicOffsets.offset`).
+- |E| ≤ ρ · angle and |C| ≤ ρ · angle are computed from the constructed points.
+- By the lemma with e(t) on the sub-arc, every point of a chord is within r + 10⁻³ d ≤ d of E.
+
+**The chords of round joins and caps** connect two points at distance r from the vertex v. Take E = v, so
+Λ = k|C|². The arc is divided further if k|C|²/8 exceeds the allowance (`GeographicOffsets.arc`); this never happens
+for d ≤ 5,000 km with q ≥ 1.
+
+**The spokes**, from a vertex to its offset point, are great elliptic arcs of length at most about r. Take E = v
+again: their points are within r + k d²/8 ≤ d.
+
+**The interior.** The distance f to the arc E of a piece has no local maximum within the distances of interest.
+- A local maximum needs feet on E in directions that do not lie in an open half-plane at the point: two opposite
+  directions, or three.
+- A geodesic that leaves E perpendicularly, or at an endpoint away from E, does not come back to E within about
+  πb²/a ≈ 19,900 km. With |d| ≤ 5,000 km and sub-arcs of at most about 600 km, such feet do not exist.
+- So the maximum of f over a piece lies on its boundary, which is within d.
+
+**Rounding.** The constructed positions are rounded to longitude and latitude in degrees, and the snap rounding
+moves the output edges by at most 7 nm. Both are within the 10⁻⁷ m of the margin.
+
+**Remark (cost).** The k(|C|² + |E|²) term ignores that the geodesic curvatures of two nearly parallel great ellipses
+almost cancel. It forces sub-arcs of a few kilometres for distances of a few metres (for example about 9 km for
+d = 10 m). A sharper bound on the difference of the curvatures would remove that subdivision. Correctness does not
+depend on it.
+
+## 3. The offset curve
+
+`GeographicOffsetCurve` ports `OffsetCurve`. Its decisions are exact on the normals:
+- **The kind of turn** at a vertex comes from `EllipsoidPredicates.orientation`. A zero orientation is straight if
+  the vertex lies on the arc between its neighbours (`onEdge`, or the neighbours are antipodal), and a reversal
+  otherwise; at the ends of a line, a reversal is a cap.
+- **The shortcut** at an inside turn passes through the crossing point of the offset chords (`EllipsoidConstructions
+  .crossing`, rounded to longitude and latitude). It is taken only if:
+  - both arcs have a single chord;
+  - the chords cross;
+  - each offset end lies in the other quadrilateral (four exact orientations).
+
+  As in the plane, it is never taken at every vertex.
+- **Long spikes** are inside turns whose spoke is longer than 4 times an adjacent arc, or whose box meets more than 8
+  arcs of the path. They are handled per chunk, as in the plane: the chunks of a group are united by the overlay,
+  pairwise, level by level. This brings a 1,000-vertex noisy line from 1.7 s to 0.14 s.
+
+**The azimuth of a great elliptic arc** at an end is that of the tangent n × N, where:
+- N is the surface normal;
+- n = (m_x/a², m_y/a², m_z/b²) is the normal of the plane of the section;
+- m is the normal of the great circle of the normals, computed as u × (v − u) for accuracy.
+
+The azimuth is measured in the local east/north frame. At a pole, the north is that of the meridian of the vertex's
+longitude, as in GeographicLib.
+
+**Styles on the ellipsoid**
+- **Round:** offsets at r along azimuth + 90°. Arcs at azimuths decreasing (counterclockwise) in round(angle/quantum)
+  equal steps, with Direct at distance r. A chord that cut off vertices on the far side is offset by r − h, and the
+  arc steps out along the normal, as in the plane.
+- **Mitre:** the position along the bisector azimuth at r/cos(β/2), where β is the turn, if that is at most
+  min(limit · d, 9,000 km). Otherwise a cut perpendicular to the bisector at that distance, through the two
+  positions Direct(c, azimuth at c ± 90°, w) with w = (r − L cos(β/2))/sin(β/2). If the bevel lies beyond the
+  limit, a bevel.
+- **Bevel:** the two offset ends.
+- **Flat cap:** through the two offset ends.
+- **Square cap:** from the vertex forward by r, then ±90° by r.
+- **Points:** the circle of 4q positions at radius r. The square cap gives the square of the four positions north
+  and south by r, then east and west by r.
+
+## 4. The union by winding number on the sphere
+
+**The planar argument.** A closed offset curve is the path plus the boundaries of its pieces, as chains:
+- per arc, the quadrilateral (start, offset points, end);
+- per vertex, the chain from the vertex through the positions of the curve there and back. At an inside turn that
+  chain goes there and back, so it is 0 and is not recorded.
+
+The curves enter the overlay graph as rings of one operand: a curve counts +1 per crossing for d > 0, and is
+reversed for d < 0.
+
+**On the sphere** a winding number is defined only up to a constant. So the graph needs the depth at its reference
+position R:
+
+  D(R) = (number of input polygons containing R) + sign(d) · Σ_pieces w_piece(R).
+
+- **w_piece(R)** is the number of signed crossings of the walk from the antipode of the piece's first position to R
+  (`Walks.crossing`, exact). A piece lies within a hemisphere around its first position, because every point is
+  within 9,000 km of it. So w is its winding number, 0 far from it.
+- **Filtering.** A box tree of the pieces skips those whose box does not contain R.
+- **Where R lies.** R is chosen more than 10⁻¹³ rad from every curve and every piece edge. That makes the walks
+  well-defined, and lets the G6 homotopy argument carry D(R) to the snapped curves.
+
+**With chunks**, a group of spikes is replaced by the union of its chunks. Its contribution is the number of union
+polygons that contain R, computed from the union's rings with `depthAt`. The unions themselves use the same rule:
+- the sum of the chunk pieces for the first level;
+- the sum of the two operands' polygon depths for the pairwise merges.
+
+For d < 0 the path is the reversed ring, counted with −1: as a chain it is the ring again, so the polygon depth term
+is unchanged.
+
+## 5. Simplification
+
+With round joins the input is first simplified with the tolerance h = simplify factor · |d|.
+- **The test.** The exact Douglas–Peucker keeps a chord if every dropped vertex lies within the normal angle h/ρ of
+  it, by `compareEdgeDistance`. Then the vertex lies within the geodesic distance h of the chord.
+- **Far-side chords.** A chord that cut off vertices on the side away from the buffer (by an exact orientation) is
+  offset by r − h, as in the plane.
+- **Validity.** The simplified polygons must be valid: per polygon for d > 0, all together for d < 0, checked with
+  `GeographicValidity`. As a guard, each simplified ring must bound the same side as its ring: the areas of the two
+  must differ by at most 4 · perimeter · h. Otherwise the input is used as it is.
+
+## 6. Verification
+
+**`GeographicBufferTest`** (21 tests)
+- Point buffers from 1 m to 5,000 km lie inside the geodesic circle, against a 4,096-vertex GeographicLib polygon,
+  within 1 % of its area.
+- The pole and the antimeridian; flat and square caps of points.
+- Every join and cap on a line; the mitre corner.
+- Self-crossing and closed lines.
+- Lines across the antimeridian and near a pole.
+- Edges of thousands of kilometres with d up to 3,000 km.
+- A dense noisy line with long spikes, for simplify factors 0, 0.01 and 0.1.
+- A polygon with a hole: grown, eroded, and the hole closing.
+- Erosion of a square until it vanishes, and of an L shape.
+- d = 0 as the union of the polygons; a collection united before erosion; a polygon larger than a hemisphere.
+- The sphere model; arguments, empty input and the API.
+
+**The oracle.** The containment and coverage of §1 are checked on samples, with the certified distance of G7
+(`GeographicDistance`) and exact point location.
+
+**Scratch stress.** 10,500 random cases, each checked on 30 samples, half of them within 2 % of d:
+- random stars with holes, random-walk lines, closed lines and multipoints, plus dense noisy lines and rings of 50
+  to 300 vertices;
+- d from 10 m to 3,160 km, of both signs;
+- q from 1 to 8, all joins and caps, random simplify factors, both earth models.
+
+The only points outside the stated bounds were the mitre joins of erosions, which remove more than d by definition.
+
+**Performance**, after warm up, against the planar `Buffer` on the same shapes in metres:
+
+| Input | Geographic | Planar |
+|---|---|---|
+| point, d 1 km | 0.70 ms | 0.26 ms |
+| 1k-vertex line, 10 m spacing, d 100 m | 4.8 ms | 1.5 ms |
+| 1k-vertex noisy line, d 1 km | 37 ms | 13 ms |
+| the same, no simplification | 126 ms | 38 ms |
+| 10k-vertex noisy line, d 1 km | 383 ms | 107 ms |
+| the same, no simplification | 1.39 s | 0.41 s |
+| 2k-vertex noisy ring, d 1 km | 117 ms | 35 ms |
+| 2k-vertex noisy ring, d −500 m | 128 ms | 38 ms |
+
+That is about 3× the planar buffer, the same ratio as the overlay.

@@ -331,6 +331,7 @@ final class GeographicOverlayGraph {
         for (GeographicElements e : elements) {
             items += e.points.size();
             for (GeographicElements.Chain c : e.chains) items += c.segments();
+            if (e.avoid != null) for (NVector[] c : e.avoid) items += c.length - 1;
         }
         List<NVector[]> segments = new ArrayList<>(items);
         double[] boxes = new double[6 * items];
@@ -344,6 +345,14 @@ final class GeographicOverlayGraph {
                 for (int j = 0; j < c.segments(); j++) {
                     BoxTree.edgeBox(c.vs[j], c.vs[j + 1], boxes, 6 * i++);
                     segments.add(new NVector[]{c.vs[j], c.vs[j + 1]});
+                }
+            }
+            if (e.avoid != null) {
+                for (NVector[] c : e.avoid) {
+                    for (int j = 0; j + 1 < c.length; j++) {
+                        BoxTree.edgeBox(c[j], c[j + 1], boxes, 6 * i++);
+                        segments.add(new NVector[]{c[j], c[j + 1]});
+                    }
                 }
             }
         }
@@ -375,7 +384,8 @@ final class GeographicOverlayGraph {
     }
 
     // the number of polygons of the geometry that contain p, which lies on none of its rings
-    private static int depthAt(GeographicElements e, NVector p) {
+    static int depthAt(GeographicElements e, NVector p) {
+        if (e.depth != null) return e.depth.applyAsInt(p);
         int depth = 0;
         for (GeographicElements.Chain c : e.chains) {
             if (c.kind == GeographicElements.RING) depth += GeographicRelateComputer.leftOf(c.vs, p);

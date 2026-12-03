@@ -20,6 +20,7 @@
 
 package org.geolatte.geom;
 
+import org.geolatte.geom.cga.BufferParameters;
 import org.geolatte.geom.cga.IntersectionMatrix;
 import org.geolatte.geom.cga.Reverse;
 import org.geolatte.geom.cga.geographic.GeodesicDensifier;
@@ -553,4 +554,50 @@ public interface GeographicGeometryOperations {
      * @see #intersection(Geometry, Geometry)
      */
     <P extends G2D> Geometry<P> unaryUnion(final Geometry<P> geometry);
+
+    /**
+     * Computes the buffer of a geometry with the default parameters ({@link BufferParameters#DEFAULT}) on the
+     * ellipsoid.
+     *
+     * @see #buffer(Geometry, double, BufferParameters, EarthModel)
+     */
+    default <P extends G2D> Geometry<P> buffer(final Geometry<P> geometry, final double distance) {
+        return buffer(geometry, distance, BufferParameters.DEFAULT, EarthModel.SPHEROID);
+    }
+
+    /**
+     * Computes the buffer of a geometry with the given parameters on the ellipsoid.
+     *
+     * @see #buffer(Geometry, double, BufferParameters, EarthModel)
+     */
+    default <P extends G2D> Geometry<P> buffer(final Geometry<P> geometry, final double distance,
+                                               final BufferParameters parameters) {
+        return buffer(geometry, distance, parameters, EarthModel.SPHEROID);
+    }
+
+    /**
+     * Computes the buffer of a geometry: for a positive distance the points within that distance of it, for a
+     * negative distance the points of its polygons farther than the absolute distance from their boundary (lines and
+     * points then give nothing), and for 0 the union of its polygons. The distance is the geodesic distance in metres
+     * on the ellipsoid ({@link EarthModel#SPHEROID}), or the distance on the sphere ({@link EarthModel#SPHERE}).
+     *
+     * <p>The parameters set the style, as for the projected buffer: segments per quadrant, round, flat or square end
+     * caps, round, mitre or bevel joins, the mitre limit and the simplify factor. In
+     * {@link DefaultGeographicGeometryOperations} ({@link org.geolatte.geom.cga.geographic.GeographicBuffer}), the
+     * round parts are chords of true geodesic circles, built slightly inside, so that with round joins and caps the
+     * result lies within the distance of the geometry; it contains the points within about (1 &minus;
+     * 10<sup>&minus;3</sup>) d cos(3&pi;/8q) &minus; 2h of it, with q the segments per quadrant and h the
+     * simplification tolerance. The result is valid; it is decided exactly and snap rounded as the overlay
+     * operations.</p>
+     *
+     * @param geometry the Geometry
+     * @param distance the distance in metres, at most 5 000 km in absolute value
+     * @param parameters the style
+     * @param model the model of the earth
+     * @return a Polygon or MultiPolygon, possibly empty, without Z or M
+     * @throws IllegalArgumentException if the distance is NaN or too large; if the unit of the CRS is not the degree
+     *                                  or a coordinate is invalid; or if the buffer is the whole ellipsoid
+     */
+    <P extends G2D> Geometry<P> buffer(final Geometry<P> geometry, final double distance,
+                                       final BufferParameters parameters, final EarthModel model);
 }

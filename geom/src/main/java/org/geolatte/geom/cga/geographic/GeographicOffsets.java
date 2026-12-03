@@ -1,0 +1,254 @@
+/*
+ * This file is part of the GeoLatte project.
+ *
+ *     GeoLatte is free software: you can redistribute it and/or modify
+ *     it under the terms of the GNU Lesser General Public License as published by
+ *     the Free Software Foundation, either version 3 of the License, or
+ *     (at your option) any later version.
+ *
+ *     GeoLatte is distributed in the hope that it will be useful,
+ *     but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *     GNU Lesser General Public License for more details.
+ *
+ *     You should have received a copy of the GNU Lesser General Public License
+ *     along with GeoLatte.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * Copyright (C) 2010 - 2026 and Ownership of code is shared by:
+ * Qmino bvba - Romeinsestraat 18 - 3001 Heverlee  (http://www.qmino.com)
+ * Geovise bvba - Generaal Eisenhowerlei 9 - 2140 Antwerpen (http://www.geovise.com)
+ */
+
+package org.geolatte.geom.cga.geographic;
+
+import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
+import org.geolatte.geom.geodesic.Geodesic;
+import org.geolatte.geom.geodesic.GeodesicData;
+import org.geolatte.geom.geodesic.GeodesicMask;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The constructions of the geographic buffer: points at a distance and azimuth from a position, the azimuths of great
+ * elliptic arcs at their ends, and the subdivision of an arc so that the chords between its offset points stay within
+ * the buffer.
+ *
+ * <p>Distances are geodesic distances on the ellipsoid ({@link EarthModel#SPHEROID}), or on the sphere of radius
+ * R&#8321; with the geodetic latitude as spherical latitude ({@link EarthModel#SPHERE}). Both are computed with
+ * GeographicLib's {@code Direct}, which is exact for a sphere (f = 0).</p>
+ *
+ * <p><b>Margins.</b> The pieces of the buffer are built at the distance d&prime; = d &minus; &epsilon;. A chord
+ * (great elliptic arc) whose ends lie at distance at most d&prime; from corresponding points of the input arc E stays
+ * within d&prime; + &Lambda;/8 of E, with (see {@code docs/geographic-buffer.md})</p>
+ * <pre>
+ *   &Lambda; = 2 |E| |C| &radic;K tan(&radic;K d / 2) + k(|E|&sup2; + |C|&sup2;)
+ * </pre>
+ * <p>where |E| and |C| are the lengths of the arc and the chord, K the largest Gaussian curvature and k the largest
+ * geodesic curvature of a great ellipse. The arcs are subdivided until &Lambda;/8 &le; &epsilon;&#8320; =
+ * 10<sup>&minus;3</sup> d. The margin &epsilon; also covers the chords of round joins and the spokes
+ * (k d&sup2;/8), the accuracy of {@code Direct} (15 nm), the rounding of the constructed positions and the snap
+ * rounding (7 nm).</p>
+ */
+final class GeographicOffsets {
+
+    /** The largest buffer distance in metres. */
+    static final double MAX_DISTANCE = 5e6;
+    /** The largest distance of a mitre or square corner from its vertex, in metres. */
+    static final double MAX_EXTENT = 9e6;
+    /** The relative allowance for the bulge of the chords. */
+    static final double BULGE = 1e-3;
+    /** The absolute margin for the geodesic computations, rounding and snap rounding, in metres. */
+    private static final double MARGIN = 1e-7;
+
+    private final Geodesic geodesic;
+    private final boolean sphere;
+    /** the squared semi-axes of the surface (1 for the sphere) */
+    private final double a2, b2;
+    /** the square root of the largest Gaussian curvature, the largest geodesic curvature of a great ellipse */
+    private final double sqrtK, k;
+    /** an upper bound of the length per radian of normal angle */
+    private final double rho;
+    /** the distance, its reduced value at which the pieces are built, and the allowance for chords */
+    final double d, reduced, allowance;
+
+    GeographicOffsets(Frame frame, EarthModel model, double distance) {
+        this.d = distance;
+        this.sphere = model == EarthModel.SPHERE;
+        if (sphere) {
+            double r = frame.sphereRadius;
+            this.geodesic = new Geodesic(r, 0);
+            this.a2 = this.b2 = 1;
+            this.sqrtK = 1 / r;
+            this.k = 0;
+            this.rho = r;
+        } else {
+            double a = frame.a, b = frame.a * (1 - frame.f), e2 = frame.f * (2 - frame.f);
+            this.geodesic = frame.geodesic;
+            this.a2 = a * a;
+            this.b2 = b * b;
+            this.sqrtK = 1 / Math.min(a, b);
+            this.k = e2 / (2 * Math.sqrt(1 - e2)) / (a * (1 - e2));
+            this.rho = a * a / b;
+        }
+        this.allowance = BULGE * distance;
+        double epsilon = Math.max(allowance, k * distance * distance / 8) + MARGIN + 1e-15 * distance;
+        this.reduced = distance - epsilon;
+    }
+
+    /**
+     * An upper bound of the length of a great elliptic arc per radian of the angle between the normals of its ends.
+     */
+    double rho() {
+        return rho;
+    }
+
+    /**
+     * The position at the distance and azimuth from p, rounded to longitude and latitude in degrees.
+     */
+    NVector direct(NVector p, double azimuth, double distance) {
+        GeodesicData g = geodesic.Direct(p.getLat(), p.getLon(), azimuth, distance);
+        return NVector.of(g.lon2, Math.max(-90, Math.min(90, g.lat2)));
+    }
+
+    /**
+     * The position at the distance and azimuth from p, and the azimuth of the geodesic there: {lon, lat, azimuth}.
+     */
+    double[] directWithAzimuth(NVector p, double azimuth, double distance) {
+        GeodesicData g = geodesic.Direct(p.getLat(), p.getLon(), azimuth, distance);
+        return new double[]{g.lon2, Math.max(-90, Math.min(90, g.lat2)), g.azi2};
+    }
+
+    /**
+     * The azimuth in degrees of the great elliptic arc from a to b, at a ({@code atEnd} false) or at b, in the
+     * direction from a to b.
+     */
+    double azimuth(NVector a, NVector b, boolean atEnd) {
+        double[] u = BoxTree.unit(a), v = BoxTree.unit(b);
+        // the normal of the great circle of normals, from the difference vector for accuracy on short arcs
+        double dx = v[0] - u[0], dy = v[1] - u[1], dz = v[2] - u[2];
+        double mx = u[1] * dz - u[2] * dy, my = u[2] * dx - u[0] * dz, mz = u[0] * dy - u[1] * dx;
+        // the normal of the plane of the section: m = (a^2 n_x, a^2 n_y, b^2 n_z)
+        double nx = mx / a2, ny = my / a2, nz = mz / b2;
+        NVector p = atEnd ? b : a;
+        double[] w = atEnd ? v : u;
+        // the tangent n x N, which points from a to b
+        double tx = ny * w[2] - nz * w[1], ty = nz * w[0] - nx * w[2], tz = nx * w[1] - ny * w[0];
+        return azimuth(p, tx, ty, tz);
+    }
+
+    /**
+     * The azimuth in degrees of the direction t (a vector in space) at position p: from the north, clockwise. At a
+     * pole, the north is that of the meridian of the longitude of p, as in GeographicLib.
+     */
+    static double azimuth(NVector p, double tx, double ty, double tz) {
+        double lon = Math.toRadians(p.getLon()), lat = Math.toRadians(p.getLat());
+        double sinLon = Math.sin(lon), cosLon = Math.cos(lon), sinLat = Math.sin(lat), cosLat = Math.cos(lat);
+        double east = -sinLon * tx + cosLon * ty;
+        double north = -sinLat * cosLon * tx - sinLat * sinLon * ty + cosLat * tz;
+        return Math.toDegrees(Math.atan2(east, north));
+    }
+
+    /**
+     * The angle between the normals of two positions, in radians.
+     */
+    static double angle(NVector a, NVector b) {
+        double[] u = BoxTree.unit(a), v = BoxTree.unit(b);
+        double dx = v[0] - u[0], dy = v[1] - u[1], dz = v[2] - u[2];
+        double cx = u[1] * dz - u[2] * dy, cy = u[2] * dx - u[0] * dz, cz = u[0] * dy - u[1] * dx;
+        return Math.atan2(Math.sqrt(cx * cx + cy * cy + cz * cz), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]);
+    }
+
+    /**
+     * An upper bound of the length of the great elliptic arc between two positions.
+     */
+    double length(NVector a, NVector b) {
+        return rho * angle(a, b) * (1 + 1e-14) + 1e-9;
+    }
+
+    /**
+     * Whether the chord from p to q, whose ends lie at most the reduced distance from the ends of the arc of length
+     * at most e, stays within the allowance of it.
+     */
+    boolean chordFits(double e, NVector p, NVector q) {
+        double c = length(p, q);
+        double t = sqrtK * d / 2;
+        double lambda = 2 * e * c * sqrtK * Math.tan(t) + k * (e * e + c * c);
+        return lambda / 8 <= allowance;
+    }
+
+    /**
+     * Whether a chord of length at most c between two points of a circle around a position stays within the
+     * allowance: with the arc E reduced to a point, &Lambda; = k c&sup2;.
+     */
+    boolean circleChordFits(double c) {
+        return k * c * c / 8 <= allowance;
+    }
+
+    /**
+     * The offset of the arc from a to b at the given distance to its right: the positions at that distance from a and
+     * b, perpendicular to the arc, and between them from points of the arc as needed, so that each chord stays within
+     * the allowance. The first and last positions are the offsets of a and b.
+     */
+    NVector[] offset(NVector a, NVector b, double distance) {
+        NVector start = direct(a, azimuth(a, b, false) + 90, distance);
+        NVector end = direct(b, azimuth(a, b, true) + 90, distance);
+        double e = length(a, b);
+        if (chordFits(e, start, end)) return new NVector[]{start, end};
+        List<NVector> result = new ArrayList<>();
+        result.add(start);
+        subdivide(a, b, 0, 1, start, end, distance, result, 0);
+        result.add(end);
+        return result.toArray(new NVector[0]);
+    }
+
+    // adds the interior offset points of the part [t0, t1] of the arc from a to b (by the fraction of the angle)
+    private void subdivide(NVector a, NVector b, double t0, double t1, NVector p0, NVector p1, double distance,
+                           List<NVector> out, int depth) {
+        NVector m0 = t0 == 0 ? a : at(a, b, t0), m1 = t1 == 1 ? b : at(a, b, t1);
+        if (depth > 40 || chordFits(length(m0, m1), p0, p1)) return;
+        double t = 0.5 * (t0 + t1);
+        NVector m = at(a, b, t);
+        NVector pm = direct(m, azimuth(a, m, true) + 90, distance);
+        subdivide(a, b, t0, t, p0, pm, distance, out, depth + 1);
+        out.add(pm);
+        subdivide(a, b, t, t1, pm, p1, distance, out, depth + 1);
+    }
+
+    /**
+     * The position at the fraction t of the angle along the great elliptic arc from a to b, rounded to longitude and
+     * latitude.
+     */
+    static NVector at(NVector a, NVector b, double t) {
+        double[] u = BoxTree.unit(a), v = BoxTree.unit(b);
+        double angle = angle(a, b);
+        double s = Math.sin(angle);
+        double wa = Math.sin((1 - t) * angle) / s, wb = Math.sin(t * angle) / s;
+        double x = wa * u[0] + wb * v[0], y = wa * u[1] + wb * v[1], z = wa * u[2] + wb * v[2];
+        return NVector.of(NVector.toLongitude(x, y), NVector.toLatitude(x, y, z));
+    }
+
+    /**
+     * The interior positions of a circle arc of radius r around p, from the position {@code first} at azimuth
+     * {@code from} counterclockwise (decreasing azimuth) over the angle {@code total} in degrees to the position
+     * {@code last}: divided as in JTS into round(total / quantum) equal parts, and more if a chord would leave the
+     * allowance.
+     */
+    List<NVector> arc(NVector p, NVector first, NVector last, double from, double total, double quantum, double r) {
+        int segments = Math.max(1, (int) (total / quantum + 0.5));
+        while (true) {
+            List<NVector> out = new ArrayList<>(segments);
+            double increment = total / segments;
+            NVector previous = first;
+            boolean fits = true;
+            for (int s = 1; s <= segments; s++) {
+                NVector q = s == segments ? last : direct(p, from - s * increment, r);
+                fits &= circleChordFits(length(previous, q));
+                if (s < segments) out.add(q);
+                previous = q;
+            }
+            if (fits || segments >= 1 << 12) return out;
+            segments *= 2;
+        }
+    }
+}

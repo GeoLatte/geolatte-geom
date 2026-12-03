@@ -124,6 +124,20 @@ public final class GeographicOverlay {
         return build(GeographicOverlayResult.of(graph, op), dimension, crs);
     }
 
+    /**
+     * The union of the regions where the depth of the elements is positive, as a Polygon or MultiPolygon (empty if
+     * there are none).
+     *
+     * @throws IllegalArgumentException if the result is the whole ellipsoid
+     */
+    static <P extends Position> Geometry<P> positive(GeographicElements elements, CoordinateReferenceSystem<P> crs) {
+        if (elements.isEmpty()) return empty(2, crs);
+        GeographicOverlayGraph graph = new GeographicOverlayGraph(elements, new GeographicElements());
+        graph.label();
+        graph.select(Overlay.Operation.UNION);
+        return build(GeographicOverlayResult.of(graph, Overlay.Operation.UNION), 2, crs);
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // the result geometry
     // ---------------------------------------------------------------------------------------------------------

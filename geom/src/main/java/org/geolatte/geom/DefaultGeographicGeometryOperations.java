@@ -21,7 +21,9 @@
 package org.geolatte.geom;
 
 import org.geolatte.geom.cga.IntersectionMatrix;
+import org.geolatte.geom.cga.BufferParameters;
 import org.geolatte.geom.cga.geographic.GeographicArea;
+import org.geolatte.geom.cga.geographic.GeographicBuffer;
 import org.geolatte.geom.cga.geographic.GeographicBoundary;
 import org.geolatte.geom.cga.geographic.GeographicDistance;
 import org.geolatte.geom.cga.geographic.GeographicOverlay;
@@ -163,6 +165,12 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
     @Override
     public <P extends G2D> Geometry<P> unaryUnion(Geometry<P> geometry) {
         return GeographicOverlay.unaryUnion(geometry);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> buffer(Geometry<P> geometry, double distance, BufferParameters parameters,
+                                              EarthModel model) {
+        return GeographicBuffer.buffer(geometry, distance, parameters, model);
     }
 
     private static void checkSameCrs(Geometry<?> geometry, Geometry<?> other) {
