@@ -4,14 +4,16 @@
  * representation of positions as {@link org.geolatte.geom.cga.geographic.NVector}s, and the exact topological
  * operations {@link org.geolatte.geom.cga.geographic.GeographicRelate},
  * {@link org.geolatte.geom.cga.geographic.GeographicValidity},
- * {@link org.geolatte.geom.cga.geographic.GeographicSimplicity} and
+ * {@link org.geolatte.geom.cga.geographic.GeographicSimplicity},
  * {@link org.geolatte.geom.cga.geographic.GeographicBoundary} and
  * {@link org.geolatte.geom.cga.geographic.GeographicOverlay}, with the snap rounding that the overlay builds on
- * (internal). The exact kernel is in {@link org.geolatte.geom.cga.geographic.exact}.
+ * (internal), and the area and distance of polygons and geometries with great elliptic edges,
+ * {@link org.geolatte.geom.cga.geographic.GeographicArea} and
+ * {@link org.geolatte.geom.cga.geographic.GeographicDistance}. The exact kernel is in {@link org.geolatte.geom.cga.geographic.exact}.
  *
  * <p>The design is described in {@code docs/geographic-operations.md}, the relate engine and validity in
  * {@code docs/geographic-relate.md}, the snap rounding and its proofs in {@code docs/geographic-snap-rounding.md}, the
- * overlay in {@code docs/geographic-overlay.md},
+ * overlay in {@code docs/geographic-overlay.md}, the area and distance in {@code docs/geographic-area-distance.md},
  * and the derivations of the bounds in {@code docs/geographic-measures.md},
  * {@code docs/geographic-kernel.md} and {@code docs/geographic-snap-bound.md}.</p>
  */

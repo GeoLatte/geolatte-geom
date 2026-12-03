@@ -166,6 +166,45 @@ final class BoxTree {
         return ids.length;
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // traversal, for best-first searches: level height() is the root (one node), level 0 the items
+    // ---------------------------------------------------------------------------------------------------------
+
+    int height() {
+        return levels.length;
+    }
+
+    /** The boxes of the nodes at a level, 6 values per node. */
+    double[] boxes(int level) {
+        return level == levels.length ? root : levels[level];
+    }
+
+    /** The first child (at level &minus; 1) of node i at a level &gt; 0. */
+    int childFrom(int level, int i) {
+        return level == levels.length ? 0 : i * NODE_CAPACITY;
+    }
+
+    /** One past the last child (at level &minus; 1) of node i at a level &gt; 0. */
+    int childTo(int level, int i) {
+        int count = levels[level - 1].length / 6;
+        return level == levels.length ? count : Math.min(i * NODE_CAPACITY + NODE_CAPACITY, count);
+    }
+
+    /** The original index of item i at level 0. */
+    int id(int i) {
+        return ids[i];
+    }
+
+    /** The Euclidean distance between box i of a and box j of b (0 if they meet). */
+    static double distance(double[] a, int i, double[] b, int j) {
+        double sum = 0;
+        for (int k = 0; k < 3; k++) {
+            double gap = Math.max(a[i + k] - b[j + 3 + k], b[j + k] - a[i + 3 + k]);
+            if (gap > 0) sum += gap * gap;
+        }
+        return Math.sqrt(sum);
+    }
+
     /**
      * Calls the action once for each (unordered) pair of different items whose boxes meet, until it returns true
      */

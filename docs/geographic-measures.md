@@ -39,6 +39,9 @@ Notation: b = a(1 − f) and e² = f(2 − f). For WGS 84, a = 6 378 137 m, b = 
 
 The earth model affects only measures. Topology is the same for both (`geographic-snap-bound.md` §1.1).
 
+The area of polygons and the distance between geometries other than two points are in
+[`geographic-area-distance.md`](geographic-area-distance.md) (G7).
+
 ## 3. Great elliptic arcs and geodesics
 
 Edges are great elliptic arcs (D1), but the measures and densification work with geodesics. This section bounds the

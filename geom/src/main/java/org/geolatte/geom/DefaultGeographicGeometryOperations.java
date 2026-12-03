@@ -21,7 +21,9 @@
 package org.geolatte.geom;
 
 import org.geolatte.geom.cga.IntersectionMatrix;
+import org.geolatte.geom.cga.geographic.GeographicArea;
 import org.geolatte.geom.cga.geographic.GeographicBoundary;
+import org.geolatte.geom.cga.geographic.GeographicDistance;
 import org.geolatte.geom.cga.geographic.GeographicOverlay;
 import org.geolatte.geom.cga.geographic.GeographicRelate;
 import org.geolatte.geom.cga.geographic.GeographicSimplicity;
@@ -121,6 +123,17 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
     @Override
     public <P extends G2D> boolean coveredBy(Geometry<P> geometry, Geometry<P> other) {
         return relate(geometry, other).isCoveredBy();
+    }
+
+    @Override
+    public <P extends G2D, G extends Geometry<P> & Polygonal<P>> double area(G geometry, EarthModel model) {
+        return GeographicArea.of(geometry, model);
+    }
+
+    @Override
+    public <P extends G2D> double distance(Geometry<P> geometry, Geometry<P> other, EarthModel model) {
+        checkSameCrs(geometry, other);
+        return GeographicDistance.of(geometry, other, model);
     }
 
     @Override

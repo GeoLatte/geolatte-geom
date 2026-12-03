@@ -48,8 +48,8 @@ import java.util.Objects;
  *   elliptic arc is at most 1.8 cm longer than the geodesic for a 1 000 km edge on WGS 84; see
  *   {@code docs/geographic-measures.md}). With {@link EarthModel#SPHERE} the measures are computed on a sphere
  *   instead.</li>
- *   <li><b>Empty geometries.</b> The length of an empty geometry is 0; its perimeter, and the distance to or from
- *   it, are NaN.</li>
+ *   <li><b>Empty geometries.</b> The length and area of an empty geometry are 0; its perimeter, and the distance
+ *   to or from it, are NaN.</li>
  *   <li><b>Invalid coordinates.</b> A latitude outside [&minus;90&deg;, 90&deg;], or a coordinate that is NaN or
  *   infinite, makes a measure throw an {@code IllegalArgumentException}. Longitudes outside [&minus;180&deg;,
  *   180&deg;] wrap around.</li>
@@ -59,7 +59,7 @@ import java.util.Objects;
  *   counterclockwise. Data that follows the PostGIS convention (the smaller region, whatever the orientation) can be
  *   converted with {@link #fromPostGisOrientation(Geometry)}.</li>
  *   <li><b>Topological operations</b> (the predicates, {@code relate}, {@code isSimple}, {@code isValid},
- *   {@code boundary} and the overlay operations) require a CRS whose unit is the degree: converting another angular unit is not exact, and
+ *   {@code boundary}, the overlay operations, and the distance between geometries other than two points) require a CRS whose unit is the degree: converting another angular unit is not exact, and
  *   would move the vertices. Two positions are the same if their surface normals have the same direction: the poles
  *   at any longitude, and the longitudes &minus;180 and 180. Consecutive positions must not be antipodal (the edge
  *   between them is not defined); an {@code IllegalArgumentException} is thrown otherwise. The predicates have union
@@ -230,6 +230,67 @@ public interface GeographicGeometryOperations {
                                                                                  final EarthModel model) {
         return geometry.isEmpty() ? Double.NaN : GeodesicMeasures.length(geometry, model);
     }
+
+    /**
+     * Calculates the area of the specified {@code Geometry} on the ellipsoid: for each polygon, the area of the region
+     * to the left of all its rings, bounded by edges in the edge model of this implementation; summed over the
+     * polygons of a multipolygon.
+     *
+     * @param geometry the Geometry
+     * @return the area in square metres; 0 if the geometry is empty
+     * @throws IllegalArgumentException if a coordinate is invalid (see the class documentation)
+     */
+    default <P extends G2D, G extends Geometry<P> & Polygonal<P>> double area(final G geometry) {
+        return area(geometry, EarthModel.SPHEROID);
+    }
+
+    /**
+     * Calculates the area of the specified {@code Geometry} with the specified model of the earth.
+     *
+     * <p>The default implementation computes the area of polygons with great elliptic edges exactly up to rounding
+     * ({@link org.geolatte.geom.cga.geographic.GeographicArea}): its error is at most about 10<sup>&minus;8</sup> m
+     * times the perimeter, plus a relative 10<sup>&minus;15</sup>, and measures about a tenth of that.</p>
+     *
+     * @param geometry the Geometry
+     * @param model the model of the earth
+     * @return the area in square metres; 0 if the geometry is empty
+     * @throws IllegalArgumentException if a coordinate is invalid (see the class documentation)
+     */
+    <P extends G2D, G extends Geometry<P> & Polygonal<P>> double area(final G geometry, final EarthModel model);
+
+    /**
+     * Calculates the shortest distance on the ellipsoid between a point of one geometry and a point of the other:
+     * 0 if they intersect.
+     *
+     * @param geometry the first geometry
+     * @param other the second geometry
+     * @return the distance in metres, or NaN if a geometry is empty
+     * @throws IllegalArgumentException if the geometries have different coordinate reference systems, or a
+     *                                  coordinate is invalid; unless both are points, if the unit of the CRS is
+     *                                  not the degree (see the class documentation)
+     */
+    default <P extends G2D> double distance(final Geometry<P> geometry, final Geometry<P> other) {
+        return distance(geometry, other, EarthModel.SPHEROID);
+    }
+
+    /**
+     * Calculates the shortest distance between a point of one geometry and a point of the other with the specified
+     * model of the earth: 0 if they intersect.
+     *
+     * <p>The default implementation ({@link org.geolatte.geom.cga.geographic.GeographicDistance}) decides
+     * intersection exactly. On the sphere the distance is a closed form; on the ellipsoid it is found by a certified
+     * search, to within 1 &micro;m or a relative 10<sup>&minus;9</sup>, whichever is larger, plus the 15 nm of the
+     * geodesic computation.</p>
+     *
+     * @param geometry the first geometry
+     * @param other the second geometry
+     * @param model the model of the earth
+     * @return the distance in metres, or NaN if a geometry is empty
+     * @throws IllegalArgumentException if the geometries have different coordinate reference systems, or a
+     *                                  coordinate is invalid; unless both are points, if the unit of the CRS is
+     *                                  not the degree (see the class documentation)
+     */
+    <P extends G2D> double distance(final Geometry<P> geometry, final Geometry<P> other, final EarthModel model);
 
     /**
      * Calculates the geodesic distance between two points on the ellipsoid.
