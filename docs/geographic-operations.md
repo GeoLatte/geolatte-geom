@@ -1,7 +1,8 @@
 # Geographic operations: design and plan
 
 *Plan for operations on geometries in a geographic CRS (`G2D` and subtypes). Written 18 November 2026; the status
-columns track the implementation.*
+columns track the implementation. All phases are done (3 December 2026); the research items R4 and R5 (§7) remain
+open. For users, the [manual](manual.md#operations-on-geographic-geometries) describes the operations.*
 
 Related documents:
 - [`geographic-snap-bound.md`](geographic-snap-bound.md): the edge model (section 1.1) and the snap bound.
@@ -107,9 +108,7 @@ differences users will notice come from the model (D1) and from arc approximatio
 
 ## 4. Architecture
 
-Package names are proposals, except for L0 (G1) and L1 (G3), which are implemented.
-
-| Layer | Content | Proposed package |
+| Layer | Content | Package |
 |---|---|---|
 | L0 | Vendored GeographicLib: `Geodesic`, `GeodesicLine`, `PolygonArea`, `GeoMath` (explicit K and M constants) | `org.geolatte.geom.geodesic` (internal; done in G1) |
 | L1 | Ellipsoid kernel: `toVector`, `toLatLon` and `SnapPoint`; exact predicates on normals; the exactly rounded crossing construction | `org.geolatte.geom.cga.geographic.exact` (`EllipsoidPredicates`, `EllipsoidConstructions`, `LonLatGrid`); `NVector` in `org.geolatte.geom.cga.geographic` (shared code, §5.2); done in G3 |
@@ -186,7 +185,7 @@ Status values: done, in progress, open.
 | G6 | Overlay | `GeographicOverlay` (intersection, union, difference, symmetric difference, `unaryUnion`, also on `GeographicGeometryOperations`) on `GeographicOverlayGraph`: G5 snap rounding of lines, rings and isolated points (sites); nodes are sites, so edges on the same great ellipse (equator, meridians) are merged; depths anchored at a reference position R (more than 10⁻¹³ rad from the input, depth from the input rings, valid for the snapped rings by a homotopy argument), propagated by walks across the snapped edges; `GeographicOverlayResult`: boundary cycles grouped into polygons with R as the point at infinity (exact `leftOf`, cap filter), exterior ring = the cycle with the largest region on its right; a whole-ellipsoid result throws. Snap rounder: distance pre-filter, point sites, site indices. Design and proofs: `geographic-overlay.md`. Tests: `GeographicOverlayTest` (exact validity and area identities: squares on the equator and meridians, complements and results larger than a hemisphere, poles and antimeridian, lines and points, nearly coincident copies, random stars), `GeographicGeometryOperationsTest`; scratch stress of 240,000 overlays; benchmarks against the planar overlay (1.3–3×) | done |
 | G7 | Area and distance between geometries | `GeographicArea`: Stokes on the sphere of normals, Area = R_q²(Ω − Σ n_z ∫ G(s) dθ) with a cancellation-free series for the authalic correction and Gauss–Legendre quadrature with a proven bound; Ω from apex triangles on difference vectors in double-double, with an exact branch decision near 0 and 4π (reference position, `leftOf`). `GeographicDistance`: 0 on exact intersection; best-first search over pairs of `BoxTree` nodes; closed form on the sphere; on the ellipsoid a certified branch-and-bound over cells of pairs of arcs, with a chord bound (Schur, slope of the geodesic excess) for near cells and a semi-concavity bound for far cells. API: `area` and geometry `distance` on `GeographicGeometryOperations`. Design and proofs: `geographic-area-distance.md`. Tests: `GeographicAreaTest` (exact lunes, octants, hemispheres; 60-digit references; complements; additivity under overlay; sphere), `GeographicDistanceTest` (brute-force references, nearly parallel and nearly antipodal arcs, symmetry, sphere closed forms); scratch stress of 3,000 areas and 6,400 distances | done |
 | G8 | Buffer | `GeographicBuffer` (also on `GeographicGeometryOperations`, both earth models, all `BufferParameters` styles, \|d\| ≤ 5,000 km): offset points by GeographicLib `Direct` (true geodesic circles) at r = d − ε, joined by great elliptic arcs; `GeographicOffsetCurve` ports `OffsetCurve` with exact turn kinds, shortcuts and long-spike chunks united by the overlay; the pieces lie inside the buffer by a second-variation lemma (index-form comparison with K ≤ 1/b², geodesic curvature of great ellipses), with arcs subdivided until the bulge is ≤ 10⁻³ d; the union by winding number in the overlay graph, with the exact depth at the reference position from the input polygons and the winding numbers of the pieces; exact Douglas–Peucker simplification on normals. Design and proofs: `geographic-buffer.md`. Tests: `GeographicBufferTest` (point buffers against the geodesic circle, every style, poles and antimeridian, long edges and large distances, dense noisy lines, erosion, holes closing, larger than a hemisphere, sphere; containment and coverage checked with the certified distance of G7); scratch stress of 10,500 buffers; about 3× the planar buffer | done |
-| G9 | Documentation | `manual.md`, `migration.md` (differences from PostGIS geography: orientation rule, edge model statement), README | open |
+| G9 | Documentation | `manual.md`: the section *Operations on geographic geometries* (the model: edges, the orientation rule, positions, the CRS, earth models; the measures with their accuracy; topological operations and buffer; an example checked by running it). `migration.md`: the operations are new, and differ from PostGIS `geography` in the orientation rule, the area (great elliptic instead of geodesic edges, measured), and overlay and buffer on the ellipsoid instead of in a projection; the edge model is the same. README: features and the link to this plan | done |
 
 Order: G1 → G2 makes the measures usable early. G3 → G4 → G5 → G6 is the critical path for topology. G7 and G8
 depend on G3 and G6 respectively.
@@ -200,7 +199,8 @@ depend on G3 and G6 respectively.
   - densification to a tolerance.
 
   Accuracy must be stated. The correction is about ⅔ · length · separation per edge: 44 km² for a 1 000 km edge.
-- **R2: e_X**, the error bound of the exactly rounded crossing construction (G3).
+- **R2: e_X**, the error bound of the exactly rounded crossing construction. Resolved in G3: 1.1103·10⁻¹⁶ rad
+  (§3.2).
 - **R3: gaps in S2Builder's correctness argument** that our own snap rounding must close:
   - the `AddExtraSites` early return at r = 0 (fixed upstream in November 2021 with `check_all_site_crossings_`);
   - `IsEdgeBNearEdgeA`;

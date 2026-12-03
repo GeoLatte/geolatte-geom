@@ -33,6 +33,9 @@ keeps working without changes, but some results differ, and two interfaces have 
    ([details](#position-sequences-are-no-longer-jts-coordinate-sequences)).
 10. JTS is an optional dependency: if you use `JTS.to`/`JTS.from` or `JTSGeometryOperations`, add `jts-core` to
     your own dependencies ([details](#jts-is-an-optional-dependency)).
+11. Geometries in a geographic CRS have their own operations, `GeographicGeometryOperations`. If you projected them
+    to analyse them, or port queries on PostGIS `geography`, note that polygons follow the orientation rule
+    ([details](#operations-on-geographic-geometries-are-new)).
 
 ## `ProjectedGeometryOperations` has new methods
 
@@ -476,6 +479,41 @@ geolatte-geom is built against (1.19.0):
 
 Without it, these classes fail with a `NoClassDefFoundError` when they are first used.
 
+## Operations on geographic geometries are new
+
+Version 1 had no operations for geometries in a geographic coordinate reference system: they had to be transformed
+to a projected system first. Version 2.0 adds `GeographicGeometryOperations` (from
+`GeometryOperations.geographicGeometryOperations()`), with the predicates, `relate`, `isSimple`, `isValid`,
+`boundary`, the set operations, `buffer`, `length`, `perimeter`, `area` and `distance` on the ellipsoid, in metres
+(see the [manual](manual.md#operations-on-geographic-geometries)). Nothing existing changes. If you replace queries
+on PostGIS `geography` with these operations, these are the differences:
+
+| | PostGIS `geography` | `GeographicGeometryOperations` |
+|---|---|---|
+| Edges | great circle arcs on a sphere, applied to geodetic coordinates | great elliptic arcs on the ellipsoid: the same edges |
+| Polygon interior | each ring bounds the smaller of its two regions, whatever its orientation | to the left of each ring (the orientation rule); a polygon can be larger than a hemisphere |
+| Topological decisions | floating point | exact |
+| `ST_Length`, `ST_Perimeter`, `ST_Distance` of points | geodesic distances on the spheroid (or on the sphere with `use_spheroid = false`) | the same, with `EarthModel.SPHEROID` (default) or `SPHERE` |
+| `ST_Area` | with geodesic edges (GeographicLib) | with great elliptic edges |
+| `ST_Buffer`, `ST_Intersection`, `ST_Union`, `ST_Difference` | computed in a planar projection chosen for the input ("best SRID") | computed on the ellipsoid |
+
+**The orientation rule.** A ring that PostGIS reads as a small region can, when it is clockwise, mean the rest of
+the world here. Convert PostGIS data with `fromPostGisOrientation`, which orients each ring so that it bounds its
+smaller region. The other way round, polygons that the operations return are always oriented correctly, but a
+polygon larger than a hemisphere (for instance the difference of the whole world and a country) cannot be stored as
+such in PostGIS `geography`, which reads it as the smaller region.
+
+**Area.** The area between a great elliptic arc and the geodesic with the same endpoints makes the two areas
+differ, by up to about ⅔ × length × separation per edge: 4·10⁴ m² for a 100 km edge, and 4·10⁷ m² for a 1,000 km
+edge. Measured at 45° N, a triangle with a 100 km edge differs by 2.8·10⁴ m² (a relative 2·10⁻⁵), one with a
+1,000 km edge by 2.9·10⁷ m² (2·10⁻⁴), and a 1° square by 1.1·10³ m² (10⁻⁷). If your edges are meant as geodesics,
+densify them first with `densifyGeodesic`.
+
+**Overlay and buffer.** PostGIS transforms the operands to a projection, computes there, and transforms back, so its
+results depend on the projection, and its edges are straight in the projection. The geographic operations compute
+with the edges on the ellipsoid: the results differ in their vertices and, for large geometries, near the poles or
+across the antimeridian, in their shape.
+
 ## New API
 
 The following is new and does not change existing behaviour:
@@ -502,10 +540,18 @@ The following is new and does not change existing behaviour:
     `VoronoiDiagram`.
 - `LineSegment.classifyIntersection`, `intersects` and `intersection`, with the new `SegmentIntersection` and
   `SegmentIntersectionResult`.
+- `GeographicGeometryOperations` and `DefaultGeographicGeometryOperations`, and
+  `GeometryOperations.geographicGeometryOperations()`: operations on geographic geometries (see
+  [above](#operations-on-geographic-geometries-are-new)).
+- `org.geolatte.geom.cga.geographic`: `GeographicRelate`, `GeographicValidity`, `GeographicSimplicity`,
+  `GeographicBoundary`, `GeographicOverlay`, `GeographicBuffer`, `GeographicArea`, `GeographicDistance`,
+  `GeodesicMeasures`, `GeodesicDensifier`, `PostGisOrientation` and `NVector`; and in
+  `org.geolatte.geom.geodesic`, a modified copy of GeographicLib-Java 2.1, which keeps its MIT licence (see
+  [Licensing](licensing.md)).
 - `org.geolatte.geom.index.PackedRTree`: a static R-tree over 2D bounding boxes (see the
   [manual](manual.md#spatial-index)).
 - `LineString.is3DClosed()`, `MultiLineString.isClosed()` and `is3DClosed()`, and `Linear.getStartPoint()` and
   `getEndPoint()`.
 - `PositionSequence.getCoordinate(position, index)`: one coordinate of a position, without creating the position.
 
-The dependencies are unchanged.
+The dependencies are unchanged: GeographicLib is included in the library, not a dependency.

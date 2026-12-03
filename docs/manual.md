@@ -398,14 +398,13 @@ methods has several drawbacks:
 - It precludes the possibility of having alternative implementations for the operations with perhaps very different
   performance or correctness properties
 
-For these reasons the spatial operations are separated into their own classes. Currently, two types are supported:
+For these reasons the spatial operations are separated into their own classes. Three types are supported:
 
-- `ProjectedGeometryOperations` : operations on projected (planar) geometries (i.e. `C2D` and subtypes)
-- `MeasureGeometryOperations` : operations specific to projected (planar) geometries with a Measure (i.e. `C2DM`,
+- `ProjectedGeometryOperations`: operations on projected (planar) geometries (i.e. `C2D` and subtypes)
+- `GeographicGeometryOperations`: operations on geographic (longitude/latitude) geometries (i.e. `G2D` and
+  subtypes), on the ellipsoid (see [Operations on geographic geometries](#operations-on-geographic-geometries))
+- `MeasureGeometryOperations`: operations specific to projected (planar) geometries with a Measure (i.e. `C2DM`,
   `C3DM`)
-
-At present there is no support for operations on geometries in a `GeographicCoordinateReferenceSystem`. To analyse
-geographic geometries, transform them to a suitable projected system first.
 
 You get an implementation from the `GeometryOperations` factory class. For projected geometries there are two:
 
@@ -540,6 +539,116 @@ validity.getX();                                       // 1.0: the self-intersec
 ```
 
 See [Exact computational geometry](exact-cga.md) for the guarantees, the algorithms and their performance.
+
+### Operations on geographic geometries
+
+`GeographicGeometryOperations` computes on the ellipsoid of the coordinate reference system (WGS 84 if the CRS has
+no datum), in metres and square metres. It is the counterpart of `ProjectedGeometryOperations`, with the same
+guarantees: the topological decisions are exact, and the constructions are valid.
+
+```java
+GeographicGeometryOperations ggo = GeometryOperations.geographicGeometryOperations();
+```
+
+| Kind           | Methods                                                                                     |
+|----------------|---------------------------------------------------------------------------------------------|
+| Predicates     | `intersects`, `disjoint`, `touches`, `crosses`, `within`, `contains`, `overlaps`, `covers`, `coveredBy`, `equalsTopologically`, `relate` (the DE-9IM matrix), `relates` (with a pattern) |
+| Well-formedness | `isSimple`, `isValid`                                                                      |
+| Set operations | `intersection`, `union`, `difference`, `symmetricDifference`, `unaryUnion`                  |
+| Measurements   | `length` (linear geometries), `area` and `perimeter` (polygonal geometries), `distance`; each also with an `EarthModel` |
+| Constructions  | `buffer` (also with `BufferParameters` and an `EarthModel`), `boundary`, `reverse`          |
+| Utilities      | `densifyGeodesic`, `fromPostGisOrientation`                                                 |
+
+#### The model
+
+**Edges.** An edge between two vertices is the shorter *great elliptic arc*: the section of the ellipsoid by the
+plane through its centre and the two vertices (`getEdgeModel()` returns `GREAT_ELLIPTIC`). It is the edge model of
+SQL Server's `geography` type, and in effect that of PostGIS `geography` and BigQuery, which apply spherical
+formulas to geodetic coordinates. For this model every topological decision can be made exactly (`getPrecision()`
+returns `Precision.EXACT`). A great elliptic arc lies close to the geodesic between the same vertices: at most 6.6 mm
+away for a 10 km edge, 0.66 m for 100 km and 66 m for 1,000 km. If your edges are meant as geodesics, densify them
+first: `densifyGeodesic(geometry, 0.01)` inserts vertices so that every edge lies within 1 cm of the geodesic.
+
+**Polygons** follow the *orientation rule*: the interior lies to the left of each ring, seen from outside the
+ellipsoid. So the exterior ring is counterclockwise and the holes are clockwise, and a polygon can be larger than a
+hemisphere: a clockwise exterior ring encloses the complement of the region it bounds counterclockwise, and
+`reverse` turns a polygon into the closure of its complement. A polygon can contain a pole or cross the
+antimeridian without special treatment. Data that follows the PostGIS convention (each ring bounds the smaller of its two
+regions, whatever its orientation) is converted with `fromPostGisOrientation`.
+
+**Positions.** Two positions are the same if they are the same point on the ellipsoid: the poles at any longitude,
+and the longitudes −180 and 180. Consecutive positions must not be antipodal, as the edge between them is not
+defined. Latitudes must be in [−90, 90]; longitudes wrap around. Z and M are ignored.
+
+**The CRS.** The measures convert other angular units to degrees. The topological operations (the predicates,
+`isSimple`, `isValid`, `boundary`, the set operations, `buffer`, and `distance` between geometries other than two
+points) require a CRS in degrees, because converting another unit would move the vertices. Operations on two
+geometries with different CRSs throw an `IllegalArgumentException`.
+
+**Earth models.** The measures and `buffer` take an optional `EarthModel`. `SPHEROID`, the default, uses the
+ellipsoid: lengths and distances are geodesic distances, computed with
+[GeographicLib](https://geographiclib.sourceforge.io/) to within 15 nm. `SPHERE` uses the sphere of radius
+(2a + b)/3 (6,371,008.8 m for WGS 84) with the geodetic latitude, as PostGIS does with `use_spheroid = false`.
+Topology is the same for both.
+
+#### Measures
+
+- `length` and `perimeter` sum the geodesic lengths of the edges. This is also the length of the great elliptic
+  edges, to within 2·10⁻⁸ relative for edges up to 1,000 km.
+- `area` is the area enclosed by the great elliptic edges, to within 1.2·10⁻⁸ m² per metre of perimeter plus a
+  relative 10⁻¹⁵.
+- `distance` is the minimum geodesic distance between the geometries, to within max(1 µm, 10⁻⁹ × distance), and 0
+  if they intersect. Between two points it is the geodesic distance.
+
+The length and area of an empty geometry are 0, its perimeter and the distance to it are NaN.
+
+#### Topological operations
+
+The predicates, `relate`, `isSimple`, `isValid` and `boundary` behave as for projected geometries: a geometry is the
+union of its elements, and the boundary of lines follows the Mod-2 rule. The set operations return the point set
+for which the operation holds, possibly as a `GeometryCollection` of mixed dimensions; they snap round the result to
+double longitudes and latitudes, so that input vertices do not move, edges deviate at most 7 nm from the exact
+result, and the result is valid. A result that is the whole ellipsoid cannot be represented as a `Polygon`, and
+throws an `IllegalArgumentException`.
+
+`buffer` returns the points within a distance in metres of the geometry (|d| at most 5,000 km), with the styles of
+`BufferParameters`. A negative distance erodes the polygons. Round joins and caps are chords of true geodesic
+circles, built slightly inside: the result lies within the distance of the geometry, and contains the points
+within (1 − 10⁻³) d cos(3π/8q) − 2h of it, with q the segments per quadrant and h the simplification tolerance.
+As in the plane, round joins first simplify the input by 1 % of the distance (`withSimplifyFactor`, 0 to turn it
+off), so with the defaults the result contains the points within 96.8 % of d; without simplification, 98.8 %.
+
+```java
+import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
+
+Polygon<G2D> belgium = polygon(WGS84, ring(g(2.5, 49.5), g(6.4, 49.5), g(6.4, 51.5), g(2.5, 51.5), g(2.5, 49.5)));
+Point<G2D> brussels = point(WGS84, g(4.35, 50.85));
+Point<G2D> paris = point(WGS84, g(2.35, 48.86));
+
+boolean in = ggo.contains(belgium, brussels);          // true
+double d = ggo.distance(brussels, paris);              // 263,940 m: the geodesic distance
+double ds = ggo.distance(brussels, paris, EarthModel.SPHERE);   // 263,647 m
+double a = ggo.area(belgium);                          // 6.2·10¹⁰ m²
+double toBox = ggo.distance(paris, belgium);           // 72,012 m: to the southern edge
+Geometry<G2D> zone = ggo.buffer(brussels, 10_000);    // a 32-gon inside the 10 km geodesic circle
+Geometry<G2D> rest = ggo.difference(belgium, zone);    // a polygon with a hole
+
+// a polygon around the north pole, and its complement
+Polygon<G2D> arctic = polygon(WGS84, ring(g(0, 66.5), g(90, 66.5), g(180, 66.5), g(-90, 66.5), g(0, 66.5)));
+boolean pole = ggo.contains(arctic, point(WGS84, g(0, 90)));    // true
+Polygon<G2D> south = ggo.reverse(arctic);              // everything south of the ring
+```
+
+Note that the ring of `arctic` has edges of about 3,700 km. As great elliptic arcs, they bend away from the
+parallel of 66.5° towards the pole, to 72.9° in the middle; densify such edges (or use more vertices) if you
+mean the parallel.
+
+The algorithms are also available directly, in `org.geolatte.geom.cga.geographic`: `GeographicRelate`,
+`GeographicValidity` (which tells why a geometry is invalid, and where), `GeographicSimplicity`,
+`GeographicBoundary`, `GeographicOverlay`, `GeographicArea`, `GeographicDistance`, `GeographicBuffer`,
+`GeodesicMeasures`, `GeodesicDensifier` and `PostGisOrientation`. The design, the proofs of the guarantees and
+measurements of the performance against the projected operations are described in
+[Geographic operations](geographic-operations.md) and the notes it links to.
 
 ### Operations on measured geometries
 

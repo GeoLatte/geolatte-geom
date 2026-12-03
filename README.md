@@ -15,6 +15,9 @@ A geometry model for Java with:
 * Exact spatial predicates (DE-9IM), validity and simplicity tests, robust against rounding errors, correctly
   rounded area, centroid, distance and length, and exact set operations (intersection, union, difference) and
   buffers with snap rounding to the double grid or a fixed precision grid
+* The same exact operations for geographic (longitude/latitude) geometries on the ellipsoid: predicates, validity,
+  set operations and buffers, and geodesic length, area and distance in metres, with polygons that may contain a pole,
+  cross the antimeridian or be larger than a hemisphere
 * Coordinate reference system aware
 * space filling curves
 
@@ -47,6 +50,8 @@ The library is published on Maven Central. For Maven, you can include the follow
   transformations, encoding and decoding, and more
 - [Exact computational geometry](docs/exact-cga.md): the exact predicates and algorithms, their guarantees and
   performance
+- [Geographic operations](docs/geographic-operations.md): the design of the operations on the ellipsoid, with links
+  to the notes on each of them
 - [Migrating from version 1](docs/migration.md): the changes in behaviour since version 1
 - [Javadoc on javadoc.io](https://javadoc.io/doc/org.geolatte/geolatte-geom)
 
