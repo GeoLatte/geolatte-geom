@@ -89,6 +89,13 @@
     </developers>
 
     <profiles>
+        <!-- The benchmarks are only built on request, and never published. See docs/benchmarks.md. -->
+        <profile>
+            <id>benchmark</id>
+            <modules>
+                <module>benchmarks</module>
+            </modules>
+        </profile>
         <profile>
             <id>release</id>
             <build>
