@@ -32,6 +32,10 @@ final class CgaDatasets {
     static final String IN_CIRCLE = "/cga/datasets/v1/incircle2d.jsonl";
     static final String CIRCUMCENTER = "/cga/datasets/v1/circumcenter2d.jsonl";
     static final String POINT_SEGMENT_DISTANCE = "/cga/datasets/v1/point_segment_distance2d.jsonl";
+    static final String ROUNDING_CELL = "/cga/datasets/v1/rounding_cell2d.jsonl";
+    static final String GRID_CELL = "/cga/datasets/v1/grid_cell2d.jsonl";
+    static final String GRID_ROUND = "/cga/datasets/v1/grid_round.jsonl";
+    static final String GRID_CROSSING = "/cga/datasets/v1/grid_crossing2d.jsonl";
 
     private CgaDatasets() {
     }
@@ -224,6 +228,104 @@ final class CgaDatasets {
                     Rational.parse((String) record.get("squared_distance")),
                     ((BigDecimal) record.get("dot_a")).intValueExact(),
                     ((BigDecimal) record.get("dot_b")).intValueExact()));
+        }
+        return cases;
+    }
+
+    /**
+     * A case of the rounding cell or grid cell dataset: a closed segment A-B and cells, given by their double point
+     * (or representative).
+     *
+     * @param id         the unique case identifier: {@code <family>_<frame>[_<variant>]_<ab|ba>}
+     * @param size       the cell size of the grid, or null for the double grid
+     * @param segment    the coordinates ax, ay, bx, by
+     * @param cells      the cells, as {x, y} pairs
+     * @param intersects whether the segment meets each cell
+     * @param order      the indices of the cells it meets, in the order in which it enters them
+     */
+    record CellsCase(String id, BigDecimal size, double[] segment, double[][] cells, boolean[] intersects,
+                     int[] order) {
+        String family() {
+            return id.substring(0, id.indexOf('_'));
+        }
+
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    /**
+     * A case of the grid rounding dataset: a value, and the index and representative of the grid cell containing it.
+     */
+    record GridRoundCase(String id, BigDecimal size, double value, BigInteger index, double representative) {
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    /**
+     * A case of the grid crossing dataset: segments A-B and C-D that cross, and the index and representative of the
+     * grid cell containing their exact crossing point.
+     */
+    record GridCrossingCase(String id, BigDecimal size, double[] xy, BigInteger[] index, double[] point) {
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    static List<CellsCase> roundingCellCases() {
+        return cellsCases(ROUNDING_CELL);
+    }
+
+    static List<CellsCase> gridCellCases() {
+        return cellsCases(GRID_CELL);
+    }
+
+    private static List<CellsCase> cellsCases(String resource) {
+        List<CellsCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(resource)) {
+            List<?> cellList = (List<?>) record.get("cells");
+            double[] flat = coordinates(cellList, cellList.size());
+            double[][] cells = new double[cellList.size()][];
+            for (int i = 0; i < cells.length; i++) cells[i] = new double[]{flat[2 * i], flat[2 * i + 1]};
+            List<?> hits = (List<?>) record.get("intersects");
+            if (hits.size() != cells.length) throw new IllegalStateException("One intersects flag per cell expected");
+            boolean[] intersects = new boolean[hits.size()];
+            for (int i = 0; i < intersects.length; i++) intersects[i] = (Boolean) hits.get(i);
+            int[] order = ((List<?>) record.get("order")).stream()
+                    .mapToInt(o -> ((BigDecimal) o).intValueExact()).toArray();
+            String size = (String) record.get("size");
+            cases.add(new CellsCase((String) record.get("id"), size == null ? null : new BigDecimal(size),
+                    coordinates(record.get("segment"), 2), cells, intersects, order));
+        }
+        return cases;
+    }
+
+    static List<GridRoundCase> gridRoundCases() {
+        List<GridRoundCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(GRID_ROUND)) {
+            cases.add(new GridRoundCase((String) record.get("id"), new BigDecimal((String) record.get("size")),
+                    decode((String) record.get("value")), new BigInteger((String) record.get("index")),
+                    decode((String) record.get("representative"))));
+        }
+        return cases;
+    }
+
+    static List<GridCrossingCase> gridCrossingCases() {
+        List<GridCrossingCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(GRID_CROSSING)) {
+            List<?> segments = (List<?>) record.get("segments");
+            if (segments.size() != 2) throw new IllegalStateException("Expected two segments: " + segments);
+            double[] ab = coordinates(segments.get(0), 2), cd = coordinates(segments.get(1), 2);
+            double[] xy = {ab[0], ab[1], ab[2], ab[3], cd[0], cd[1], cd[2], cd[3]};
+            List<?> index = (List<?>) record.get("index");
+            List<?> point = (List<?>) record.get("point");
+            cases.add(new GridCrossingCase((String) record.get("id"), new BigDecimal((String) record.get("size")), xy,
+                    new BigInteger[]{new BigInteger((String) index.get(0)), new BigInteger((String) index.get(1))},
+                    new double[]{decode((String) point.get(0)), decode((String) point.get(1))}));
         }
         return cases;
     }

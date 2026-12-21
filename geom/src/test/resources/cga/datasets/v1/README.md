@@ -11,12 +11,20 @@ octave-cli -qf --eval 'generate_polygon_moments2d ()'
 octave-cli -qf --eval 'generate_incircle2d ()'
 octave-cli -qf --eval 'generate_circumcenter2d ()'
 octave-cli -qf --eval 'generate_point_segment_distance2d ()'
+octave-cli -qf --eval 'generate_rounding_cell2d ()'
+octave-cli -qf --eval 'generate_grid_cell2d ()'
+octave-cli -qf --eval 'generate_grid_round ()'
+octave-cli -qf --eval 'generate_grid_crossing2d ()'
 python3 tests/test_orientation2d.py          # independent exact-rational verification
 python3 tests/test_segment_intersection2d.py
 python3 tests/test_polygon_moments2d.py
 python3 tests/test_incircle2d.py
 python3 tests/test_circumcenter2d.py
 python3 tests/test_point_segment_distance2d.py
+python3 tests/test_rounding_cell2d.py
+python3 tests/test_grid_cell2d.py
+python3 tests/test_grid_round.py
+python3 tests/test_grid_crossing2d.py
 ```
 
 Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, most significant digit first
@@ -30,6 +38,11 @@ Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, mo
 | `incircle2d.jsonl` | 432 | `{id, points: [A, B, C, D], expected_sign}` | sign of the determinant with rows (x, y, x² + y², 1): for counterclockwise A, B, C +1 inside, −1 outside, 0 on their circle |
 | `circumcenter2d.jsonl` | 90 | `{id, points: [A, B, C], collinear, center}` | the exact centre of the circle through A, B, C as reduced fractions `"num/den"`; empty when they are collinear |
 | `point_segment_distance2d.jsonl` | 202 | `{id, segment: [A, B], point, squared_distance, dot_a, dot_b}` | the exact squared distance of P to the closed segment AB as a reduced fraction `"num/den"`, and the signs of (P − A)·(B − A) and (P − B)·(B − A) |
+| `rounding_cell2d.jsonl` | 170 | `{id, segment: [A, B], cells, intersects, order}` | whether the closed segment meets the rounding cell of each double point (the points that round to it, ties to even), and the indices of the cells it meets in the order in which it enters them |
+| `grid_cell2d.jsonl` | 58 | `{id, size, segment: [A, B], cells, intersects, order}` | the same for the cells [(i − ½) g, (i + ½) g) × [(j − ½) g, (j + ½) g) of a grid with decimal cell size g (`size`), given by their representatives, the doubles nearest (i g, j g) |
+| `grid_round.jsonl` | 140 | `{id, size, value, index, representative}` | the index floor(v / g + ½) of the cell containing the value, as decimal text, and the cell's representative |
+| `grid_crossing2d.jsonl` | 88 | `{id, size, segments: [[A, B], [C, D]], index, point}` | the indices of the cell containing the exact crossing point of the two segments, and the cell's representative |
 
 They are used by `OrientationDatasetTest`, `SegmentIntersectionDatasetTest`, `PolygonMomentsDatasetTest`,
-`InCircleDatasetTest`, `CircumcenterDatasetTest` and `PointSegmentDistanceDatasetTest` in `org.geolatte.geom.cga.exact`, which explain the case families.
+`InCircleDatasetTest`, `CircumcenterDatasetTest`, `PointSegmentDistanceDatasetTest`,
+`RoundingCellDatasetTest` and `GridCellDatasetTest` in `org.geolatte.geom.cga.exact`, which explain the case families.
