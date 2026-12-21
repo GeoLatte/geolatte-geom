@@ -6,9 +6,9 @@ regenerate them in the Octave project and copy them again.
 
 ```sh
 octave-cli -qf --eval 'generate_orientation2d ()'
-octave-cli -qf --eval 'generate_line_intersection2d ()'
+octave-cli -qf --eval 'generate_segment_intersection2d ()'
 python3 tests/test_orientation2d.py          # independent exact-rational verification
-python3 tests/test_line_intersection2d.py
+python3 tests/test_segment_intersection2d.py
 ```
 
 Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, most significant digit first
@@ -17,7 +17,7 @@ Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, mo
 | File | Cases | Record | Expected answer |
 | --- | ---: | --- | --- |
 | `orientation2d.jsonl` | 84 | `{id, points: [A, B, C], expected_sign}` | sign of (B − A) × (C − A): +1 counterclockwise, −1 clockwise, 0 collinear |
-| `line_intersection2d.jsonl` | 112 | `{id, lines: [[A, B], [C, D]], kind, intersects, point}` | `kind` is `unique`, `parallel` or `coincident`; `point` is the exact intersection of the two *infinite* lines as reduced fractions `"num/den"` (empty unless unique) |
+| `segment_intersection2d.jsonl` | 152 | `{id, segments: [[A, B], [C, D]], kind, intersects, proper, points}` | `kind` is `point`, `overlap` or `disjoint` for the two closed segments; `proper` is true for a single shared point that is not an endpoint; `points` holds the exact shared point, or the two ends of the shared sub-segment, as reduced fractions `"num/den"` |
 
-They are used by `OrientationDatasetTest` and `LineIntersectionDatasetTest` in `org.geolatte.geom.cga.exact`,
+They are used by `OrientationDatasetTest` and `SegmentIntersectionDatasetTest` in `org.geolatte.geom.cga.exact`,
 which explain the case families.

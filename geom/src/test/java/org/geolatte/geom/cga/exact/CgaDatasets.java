@@ -27,7 +27,7 @@ import java.util.Map;
 final class CgaDatasets {
 
     static final String ORIENTATION = "/cga/datasets/v1/orientation2d.jsonl";
-    static final String LINE_INTERSECTION = "/cga/datasets/v1/line_intersection2d.jsonl";
+    static final String SEGMENT_INTERSECTION = "/cga/datasets/v1/segment_intersection2d.jsonl";
 
     private CgaDatasets() {
     }
@@ -47,19 +47,18 @@ final class CgaDatasets {
     }
 
     /**
-     * A case of the line intersection dataset: two infinite lines, through (a, b) and through (c, d).
+     * A case of the segment intersection dataset: two closed segments, A-B and C-D.
      *
      * @param id         the unique case identifier: {@code <family>_<endpoint order>}
      * @param xy         the coordinates ax, ay, bx, by, cx, cy, dx, dy
-     * @param kind       {@code unique}, {@code parallel} or {@code coincident}
-     * @param intersects whether the lines share at least one point
-     * @param x          the exact X coordinate of the intersection point, null unless the kind is unique
-     * @param y          the exact Y coordinate of the intersection point, null unless the kind is unique
+     * @param kind       {@code point}, {@code overlap} or {@code disjoint}
+     * @param intersects whether the segments share at least one point
+     * @param proper     whether the segments share a single point that is not an endpoint of either segment
+     * @param points     the exact shared points as {x, y} pairs: one for kind point, the two ends of the shared
+     *                   sub-segment (in increasing order of x, then y) for kind overlap, none for kind disjoint
      */
-    record LineCase(String id, double[] xy, String kind, boolean intersects, Rational x, Rational y) {
-        boolean isUnique() {
-            return kind.equals("unique");
-        }
+    record SegmentCase(String id, double[] xy, String kind, boolean intersects, boolean proper,
+                       List<Rational[]> points) {
 
         String family() {
             return id.substring(0, id.lastIndexOf('_'));
@@ -81,19 +80,22 @@ final class CgaDatasets {
         return cases;
     }
 
-    static List<LineCase> lineCases() {
-        List<LineCase> cases = new ArrayList<>();
-        for (Map<String, Object> record : read(LINE_INTERSECTION)) {
-            List<?> lines = (List<?>) record.get("lines");
-            double[] first = coordinates(lines.get(0), 2), second = coordinates(lines.get(1), 2);
+    static List<SegmentCase> segmentCases() {
+        List<SegmentCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(SEGMENT_INTERSECTION)) {
+            List<?> segments = (List<?>) record.get("segments");
+            double[] first = coordinates(segments.get(0), 2), second = coordinates(segments.get(1), 2);
             double[] xy = new double[8];
             System.arraycopy(first, 0, xy, 0, 4);
             System.arraycopy(second, 0, xy, 4, 4);
-            List<?> point = (List<?>) record.get("point");
-            Rational x = point.isEmpty() ? null : Rational.parse((String) point.get(0));
-            Rational y = point.isEmpty() ? null : Rational.parse((String) point.get(1));
-            cases.add(new LineCase((String) record.get("id"), xy, (String) record.get("kind"),
-                    (Boolean) record.get("intersects"), x, y));
+            List<Rational[]> points = new ArrayList<>();
+            for (Object point : (List<?>) record.get("points")) {
+                List<?> pair = (List<?>) point;
+                if (pair.size() != 2) throw new IllegalStateException("Expected an [x, y] pair: " + pair);
+                points.add(new Rational[]{Rational.parse((String) pair.get(0)), Rational.parse((String) pair.get(1))});
+            }
+            cases.add(new SegmentCase((String) record.get("id"), xy, (String) record.get("kind"),
+                    (Boolean) record.get("intersects"), (Boolean) record.get("proper"), points));
         }
         return cases;
     }
