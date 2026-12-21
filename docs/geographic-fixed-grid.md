@@ -16,12 +16,16 @@ input vertex moves to the site nearest to it.** The snap radius becomes the cove
 **Dependencies on open items** (plan §7, noted 21 December 2026):
 - The accuracy e_β of the anchor construction is not certified (R11), so ρ_F in §4 and the separation in §5 (e)
   are conditional on it, as termination is in G5 §7.
-- The overlay selects its result in the snapped arrangement, so it has no bound relative to the exact Boolean
-  result (R10). On a fixed grid, merging what lies within ρ is intended; the remedy of R10 (selection before
-  snap rounding) still applies to parts that are farther apart than ρ and must not interact.
-- §5 treats chains whose ends are not sites. Snap rounding of selected subarcs (G15) needs the same changes, so
-  F2 and G15 are one piece of work. They differ on edges close to a half-turn: here they are rejected (§4), and
-  G15 has to accept them.
+- Since G16 the overlay selects its result in the exact arrangement and snap rounds only what it selects
+  (`geographic-overlay.md` §2). This note was written for the earlier design, in which both operands were rounded
+  first. On a fixed grid the same order applies: select, then round the selection to the grid. Parts of the
+  result within ρ of each other still merge, which is intended on a grid.
+- §5 treats chains whose ends are not sites. G15 implements that for junctions on the double grid
+  (`geographic-snap-rounding.md` §14): candidates, owners, sites attached by their height above the plane of the
+  edge, and the chord tests for a chain of two sites. F2 has to add owners for input vertices, which the double
+  grid does not need because a vertex is its own site. The two differ on edges close to a half-turn: here they
+  are rejected (§4), and G15 cuts an arc of a quarter turn or more a quarter turn from its start (§14.4 there).
+  F2 can take that rule, and then needs no restriction on the length.
 
 ## 1. Purpose
 

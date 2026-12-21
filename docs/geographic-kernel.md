@@ -40,7 +40,7 @@ with four doubles r ≥ 0, c, s and z, and **exact** products. The predicates de
   within a relative u of the exact component. They are V itself for vectors of components, on the equator, at
   the poles, and wherever the products happen to be exact (`isExact()`).
 - The largest magnitude of the components is in [1/4, 2]: at least 1/√3 − 4u for toVector, and constructions
-  scale their result by a power of two, which is exact. This bounds every product in the filters (§3.1).
+  divide their result by its largest component. This bounds every product in the filters (§3.1).
 - The vector need not have unit length: no predicate assumes it, since |V| − 1 reaches 2.83 u for toVector
   (`geographic-snap-bound.md` §4.2).
 
@@ -344,16 +344,26 @@ of two doubles; `Summation` multiplies sums exactly, so nothing else changes.
 ## 4. The crossing construction
 
 `EllipsoidConstructions.crossing(a, b, c, d)` requires a crossing (§2.2). It computes X = s (a × b) × (c × d),
-with the sign s = σ(cda), exactly as three `Summation`s. Each component is a polynomial of degree 4. It then finds the
-exponent e of the largest component, and returns the components multiplied by 2⁻ᵉ and correctly rounded
-(`Summation.round(−e)`).
-- The largest component lies in [1, 2], so the result satisfies the range of §1.
+with the sign s = σ(cda), exactly as three `Summation`s (`crossingVector`). Each component is a polynomial of
+degree 4. It then divides the components by the absolute value of the largest one, and rounds each quotient
+correctly (`round`, on `Summation.roundQuotient`).
+- The largest component is ±1, so the result satisfies the range of §1.
+- The result is a function of the crossing point: any two edges through it, in any order, give the same doubles.
+  The snap rounding of arcs relies on this (`geographic-snap-rounding.md` §14.1).
 - Every component has a relative error of at most u, or an absolute error of at most 2⁻¹⁰⁷⁵ if it is subnormal.
 - So the direction is within **e_X = 1.1103·10⁻¹⁶ rad**, about 0.71 nm on WGS 84. The derivation is in §8 of the
   snap note.
 
 Snapping the result moves it by at most `SNAP_RADIUS` = 7.4·10⁻¹⁶ more. A site made from a crossing is therefore
 within r = e_X + 7.4·10⁻¹⁶ = 8.51·10⁻¹⁶ rad of the exact crossing, at most 5.45 nm on WGS 84.
+
+**Exact vectors as positions.** The snap rounding of arcs (`geographic-snap-rounding.md` §14) works with points
+that are not rounded: a crossing point as `crossingVector`, and the point a quarter turn from an exact point p of
+the great ellipse of a–b as `quarterVector`, (a × b) × p. Two predicates take such a vector:
+- `compareDistances(x, a, b)` compares the angles from x to the positions a and b: the sign of
+  (x·b)²|a|² − (x·a)²|b|² when both products are positive. It is evaluated exactly, without a filter; its caller
+  filters in doubles.
+- `dotSign(u, v)` is the sign of u·v.
 
 **The anchor point** of the snap rounding, `EllipsoidConstructions.bisector(a, d, b, c)`, is the point of the edge
 a–d equidistant from b and c: ±n × (b̂ − ĉ). For nearby b and c, b̂ − ĉ cancels to the size of their distance, so

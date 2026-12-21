@@ -128,7 +128,7 @@ The constants are upper bounds, rounded up in the last digit shown.
 
 **The restriction matters.** The theorem is false for arbitrary finite vectors: for p = (10⁻²⁰⁰, 0, 10⁻²⁰⁰) the
 latitude is 45°, but both squares in toLatLon underflow and it returns 90°. Vectors made by `NVector.of`, and
-constructed vectors, which are scaled by a power of two, are in the range.
+constructed vectors, whose largest component is ±1, are in the range.
 
 Measured maxima, for comparison: 3.18·10⁻¹⁶ for the window search, and 4.71·10⁻¹⁶ for the plain conversion with
 no search (section 7).
@@ -352,9 +352,11 @@ displacement. `EllipsoidConstructions.crossing` (`geographic-kernel.md` §4) mak
 rounding allows.
 
 **Construction.** For a crossing of a–b and c–d, the exact crossing direction is X = s (a × b) × (c × d) with
-the sign s = σ(cda) of the determinant [cda]. Its components are polynomials of degree 4 in the input doubles and are computed exactly. With e the
-exponent of the largest |X_i|, let X′ = 2⁻ᵉ X; this scaling is exact, and the largest |X′_i| lies in [1, 2). The
-result is X̂_i = fl(X′_i), correctly rounded.
+the sign s = σ(cda) of the determinant [cda]. Its components are polynomials of degree 4 in the input doubles and are computed exactly. With m the
+largest |X_i|, let X′ = X / m, whose largest component is ±1. The result is X̂_i = fl(X′_i), each quotient
+correctly rounded (`EllipsoidConstructions.round`). X′ depends on the ray of X only, so the result is the same
+whichever edges through the crossing point define it. (Until G15 the scaling was by a power of two, which is
+exact but leaves a factor in [1, 2) that depends on the edges.)
 
 **Bound.** For each component:
 - if |X′_i| ≥ 2⁻¹⁰²², then |X̂_i − X′_i| ≤ u |X′_i|;

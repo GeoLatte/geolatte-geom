@@ -56,35 +56,16 @@ public final class EllipsoidConstructions {
      *
      * <p>The exact crossing point is X = s (a &times; b) &times; (c &times; d), with s = orientation(c, d, a)
      * (see {@link EllipsoidPredicates#edgeIntersection}). Its components, polynomials of degree 4 in the components
-     * of the input, are computed exactly as [abd] c &minus; [abc] d, multiplied by the power of two that brings the largest one into [1, 2),
-     * and rounded to the nearest doubles. Every component therefore has a relative error of at most u, and the
-     * direction is within {@link #CROSSING_ERROR} of X.</p>
+     * of the input, are computed exactly ({@link #crossingVector}), divided by the absolute value of the largest
+     * one, and rounded to the nearest doubles ({@link #round}). Every component therefore has a relative error of
+     * at most u, and the direction is within {@link #CROSSING_ERROR} of X. The result depends on the crossing point
+     * only, not on the edges that define it or on their order.</p>
      *
      * @return the crossing point; it carries no longitude and latitude
      * @throws IllegalArgumentException if an edge is degenerate, or the edges do not cross
      */
     public static NVector crossing(NVector a, NVector b, NVector c, NVector d) {
-        if (EllipsoidPredicates.edgeIntersection(a, b, c, d) != SegmentIntersection.CROSSING) {
-            throw new IllegalArgumentException("The edges do not cross");
-        }
-        int s = EllipsoidPredicates.orientation(c, d, a);
-        // (a x b) x (c x d) = [a b d] c - [a b c] d: two determinants, and six products with a component
-        Summation[] u = EllipsoidPredicates.times(c, EllipsoidPredicates.det(a, b, d));
-        Summation[] v = EllipsoidPredicates.times(d, EllipsoidPredicates.det(a, b, c));
-        Summation[] x = new Summation[3];
-        for (int i = 0; i < 3; i++) x[i] = EllipsoidPredicates.diff(u[i], v[i]);
-        int[] signs = new int[3];
-        int exponent = Integer.MIN_VALUE;
-        for (int i = 0; i < 3; i++) {
-            signs[i] = x[i].signum();
-            if (signs[i] != 0) exponent = Math.max(exponent, x[i].getExponent());
-        }
-        // the planes of crossing edges are different, so x is not zero
-        double[] r = new double[3];
-        for (int i = 0; i < 3; i++) {
-            r[i] = signs[i] == 0 ? 0 : s * x[i].round(-exponent);
-        }
-        return new NVector(r[0], r[1], r[2]);
+        return round(crossingVector(a, b, c, d));
     }
 
     /**

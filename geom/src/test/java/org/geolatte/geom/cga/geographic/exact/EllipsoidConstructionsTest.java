@@ -49,8 +49,8 @@ public class EllipsoidConstructionsTest {
     }
 
     /**
-     * The components are the exact components of s (a x b) x (c x d), scaled by a power of two and correctly
-     * rounded; the direction is within CROSSING_ERROR of the exact one, and the snapped site within
+     * The components are the exact components of s (a x b) x (c x d), divided by the largest in absolute value and
+     * correctly rounded; the direction is within CROSSING_ERROR of the exact one, and the snapped site within
      * CROSSING_ERROR + SNAP_RADIUS.
      */
     @Test
@@ -68,11 +68,13 @@ public class EllipsoidConstructionsTest {
                     .times(EllipsoidPredicates.orientation(c, d, a));
             BigDecimal[] e = {exact.x, exact.y, exact.z};
             BigDecimal max = e[0].abs().max(e[1].abs()).max(e[2].abs());
-            int exponent = exponent(max);
             double[] expected = new double[3];
             for (int k = 0; k < 3; k++) {
-                expected[k] = SummationTest.roundExactly(e[k], pow2(exponent));
+                expected[k] = SummationTest.roundExactly(e[k], max);
             }
+            // the same from the edges in the other order, and reversed: a function of the crossing point
+            NVector y = crossing(d, c, b, a);
+            assertTrue(x.getX() == y.getX() && x.getY() == y.getY() && x.getZ() == y.getZ());
             assertEquals(expected[0], x.getX(), 0);
             assertEquals(expected[1], x.getY(), 0);
             assertEquals(expected[2], x.getZ(), 0);

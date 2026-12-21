@@ -2,7 +2,8 @@
 
 *Design note for phase G5 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Status:
 implemented in `GeographicSnapRounder` (§13). Corrected 21 December 2026: several proof steps are completed, and
-termination is stated as conditional on the accuracy of the anchor construction, which is not certified (§7).*
+termination is stated as conditional on the accuracy of the anchor construction, which is not certified (§7).
+Extended 21 December 2026 (G15) to arcs that end at points that are not sites (§14); the overlay uses that form.*
 
 The overlay (G6) computes crossing points of great elliptic arcs. These have to become lon/lat doubles (*sites*),
 and the edges have to be rerouted through them without changing the topology. This note defines such a snap
@@ -441,3 +442,208 @@ anchor construction is `EllipsoidConstructions.bisector`.
 For comparison, relate on two overlapping 100 000-vertex polygons takes 173 ms. Finding the crossings and checking
 the output, each a self-join of the box tree, take 40–50 % of the time (about 30 ms each with 18 crossings, and 81
 and 68 ms with 6 524). The output check could become optional once G6 has its own validity checks.
+
+## 14. Arcs between junctions (G15)
+
+The overlay selects its result on the exact arrangement of its operands, and rounds only what it selects
+([`geographic-overlay.md`](geographic-overlay.md), §2). What it selects is not a set of whole edges. A selected
+part of an edge can start and end at a crossing point, which is not a position with double coordinates. §1 to §10
+assume that an edge starts and ends at sites. This section removes that assumption. Chains of whole edges (§13) are
+the special case without junctions; the buffer still uses them.
+
+### 14.1 Arcs, junctions and owners
+
+An **arc** g is the part of an input edge e = a→d between two of its points, its **ends**, in the direction of e.
+An end is one of:
+- a **vertex:** a position given by doubles. It is a or d, or a vertex of another chain that lies on e. In the last
+  case the arc is given with that vertex in the place of a or d. That is the same great ellipse, exactly, since
+  the vertex lies in the plane of e by an exact test;
+- a **junction:** a point of e where another plane cuts it. It is the crossing point with another edge, or the
+  quarter point of §14.4. A junction X is an exact vector whose components are polynomials in the input, not a
+  position with double coordinates.
+
+Arcs meet only at their ends: at vertices that are the same position, or at the same junction. The exact
+arrangement provides this, because its edges are open and pairwise disjoint, and coinciding parts of input edges
+are one edge.
+
+**Sites** are:
+- the vertices at the ends of arcs, and the selected isolated points;
+- one **candidate** per junction, c_X = `LonLatGrid.snap`(`EllipsoidConstructions.round`(X));
+- anchors (§6).
+
+`round` divides the exact vector by the absolute value of its largest component and rounds each quotient to the
+nearest double. Each component has a relative error of at most u, so the direction is within e_X =
+`CROSSING_ERROR` of X, and d(X, c_X) ≤ r_X ≤ ρ as for a crossing site in §1. The result depends on the ray of X
+only. Two pairs of edges that cross in the same point give exact vectors that differ by a positive factor, and
+the same candidate. (The construction of §1 to §13 scaled by a power of two instead, which leaves a factor in
+[1, 2) that can change the rounding. `EllipsoidConstructions.crossing` now uses `round` as well.)
+
+Hot regions are those of §3, for this set of sites. They are fixed and do not depend on any arc.
+
+**The owner** o(X) of a junction is the site nearest to X, with ties broken by ≺. Since d(X, c_X) ≤ ρ, D(X) ≤ ρ
+and X ∈ H(o(X)). The owner is usually the candidate, but another site can be nearer: a vertex, the candidate of a
+junction nearby, or an anchor. A vertex is its own owner.
+
+**The chain** of an arc g is defined as in §3, with g in the place of e: the sites s with J_s = g ∩ H(s) ≠ ∅, in
+the order of these intervals along g. Its first site is the owner of the start of g and its last site the owner
+of its end. The snapped arc g′ connects consecutive chain sites by chords.
+
+**Connected.** All arcs at a junction X have o(X) as the end of their chain. Selected parts that meet in X in the
+exact arrangement therefore meet in o(X) in the output.
+
+**Collapse.** If both ends of g have the same owner b, the chain is b alone, and g has no snapped edge. Both ends
+lie in H(b), whose closure is convex, so every point of g is within ρ of b and has b as a nearest site. If
+another site s owned a point of g by the tie order, the intervals would be ordered J_b, J_s, J_b, and f of Lemma 1
+would have two zeros on g.
+
+### 14.2 What changes in the proofs
+
+G5 uses in five places that a and d are sites at which the chain starts and ends. Write X₀ and X₁ for the ends of
+g, at azimuths t₀ < t₁, and b₀ = o(X₀), b₁ = o(X₁), which are different unless g collapses.
+
+**(a) Lemma 1** holds as it stands for an arc shorter than π. It is a statement about intervals J_b and J_c on g.
+
+**(b) Lemma 2, the candidates.** G5 takes the sites with azimuth in (0, L), because a and d beat every site beyond
+them. Now b₀ and b₁ can lie slightly beyond the ends: by (∗), t_b₀ ≥ t₀ − ρ and t_b₁ ≤ t₁ + ρ.
+- **Candidates:** b₀, b₁ and the sites at a height of at most ρ above the plane of e whose azimuth lies strictly
+  between t_b₀ and t_b₁. By Lemma 1, every other chain site is one of these.
+- **A site at the azimuth of b₀** is not a candidate. With a larger |h| it is farther than b₀ from every point of
+  the great ellipse, by (∗). With the same |h| it is the mirror image of b₀, ties with it everywhere, and loses
+  every tie, because b₀ won the tie at X₀. A smaller |h| would make it nearer to X₀ than its owner.
+- **J_s among the candidates is J_s among all sites.** At a point of g where some site beats a candidate s that is
+  within ρ of that point, the winner is within ρ too. The point is hot, its owner is a chain site, and so a
+  candidate.
+- **The sector.** The candidate projections lie in the sector [t₀ − ρ, t₁ + ρ]. It has an angle below π if
+  |g| + 2ρ < π. This is the condition that fails for an arc close to a half turn (§14.4).
+- **Positive envelope.** Every u(t) of g has b₀ or b₁ within an azimuth of |g|/2 + ρ < π/2.
+- **The scan.** b₀ and b₁ have the extreme azimuths among the candidates, so they are vertices of the boundary of
+  conv({0} ∪ {q_s}), and the stack scan runs with them in the roles of a and d. b₀ wins at X₀ and b₁ at X₁, by
+  the definition of an owner. The envelope interval of a site strictly between them therefore lies inside g, and
+  its hot test is that of §9, unchanged.
+- **In the code,** a site is attached to an arc with a junction by its height above the plane of e, not by its
+  distance to the edge, and `process` selects by azimuth between the two owners.
+
+**(c) A chain of two sites.** In G5 the chain (a, d) is the edge itself, and nothing is tested. The chord (b₀, b₁)
+of an arc with a junction is not the arc. Triggers (i) and (ii) of §6 apply to it as to any chord.
+
+**(d) Lemma 4, the test ES.** For the first chord b₀c with t_b₀ < t₀, the vertical [b₀, F_b₀] meets the great
+ellipse before X₀, so D_bc runs along the great ellipse beyond the arc. The proof holds as written. It excludes a
+site q on the great ellipse inside the gap. A site q on it with t_b₀ < t_q ≤ t₀ is impossible as well: d(X₀, q) =
+t₀ − t_q < t₀ − t_b₀ ≤ d(X₀, b₀) by (∗), so q would be nearer to X₀ than its owner. The same holds at X₁.
+- **Where violators are.** The closed curve C_bc lies in the band of height κρ around the great ellipse: its
+  connectors have heights between h_b and 0, its chord at most κρ by (ii), and the arc 0. Its azimuths lie in
+  [t_b, t_c]. So a violator has a height of at most κρ and an azimuth strictly between t_b and t_c. For the first
+  chord that range starts before X₀, which is why sites are attached by height.
+
+**(e) The theorem.** Its hypothesis is that every contact lies in a hot region or on a common overlap.
+- A contact of two arcs is a common end. A vertex is a site. A junction X has D(X) ≤ ρ.
+- There are no overlaps. The case of two gaps that meet does not occur.
+- The proof of guarantee 2 then holds as written, with the paths P_g = [b, g_b] · g[g_b, g_c] · [g_c, c].
+- **Guarantee 3.** The closed curve g · [X₁, b₁] · reverse(g′) · [b₀, X₀] decomposes into the slivers C_bc and one
+  closed curve per chain site b, inside the convex closure of H(b). For b₀ that curve is
+  [b₀, X₀] · g[X₀, sup J_b₀] · [sup J_b₀, b₀]. So a site that is not in the chain of g has winding number 0 with
+  respect to this curve. Around a closed cycle of arcs the connectors [X, o(X)] cancel, because the two arcs at X
+  use the same owner. Hence a site keeps its side of every snapped cycle that does not pass through it.
+
+**(f) The bound of §8.** Chain sites are within ρ of g, since each has a hot point on g. Chords are within κρ of
+the great ellipse by (ii).
+- A point z of the first chord with azimuth below t₀ lies between b₀ and the point w of the chord at azimuth t₀.
+  A cap around X₀ is convex, so d(z, X₀) ≤ max(d(b₀, X₀), d(w, X₀)) ≤ max(ρ, κρ) = κρ. The same holds at X₁.
+- So **every point of g′ lies within κρ of g itself,** ends included, and every point of g within κρ of g′, as
+  in §8. The bound is per arc: nothing outside the selection enters it.
+
+**(g) Anchors.** Lemma 5 and Lemma 6 hold as written: β lies in a closed gap of g. One thing is new. A site that
+is added can become the owner of a junction, if it is nearer than the current one. The owner is then determined
+again, and the chains of all arcs at that junction are computed again. The theorem applies to the final set of
+sites, with the owners for that set.
+
+**(h) Termination.** Candidates are added once, before the procedure starts: one per junction, and at most one
+more per arc (§14.4). Anchors are separated as in §7, with the same condition on e_β. An anchor causes finitely
+many arcs to be computed again.
+
+### 14.3 Only the selection counts
+
+**Claim.** The output is determined by the list of arcs, each as its great ellipse with its two ends, and the list
+of points. Geometry of the operands that is not selected does not enter, in particular the parts of an edge
+beyond the ends of an arc.
+
+- **Sites.** Vertices and points are given. A candidate is a function of the ray of its junction (§14.1). A
+  quarter point is a function of the start of its arc and the great ellipse (§14.4).
+- **Hot regions, owners and chains** are functions of the sites and of the arcs as point sets. The predicates take
+  the edge a→d to name the great ellipse and its direction. They are exact, so two edges on the same great
+  ellipse give the same answers.
+- **Order.** Arcs are processed in the order of the list, lowest index first, whenever several are waiting. The
+  box tree that finds the arcs near a site is built on the whole edges, and its order of reporting does not
+  matter.
+- **Anchors** are the one step that is not proven to be such a function. `bisector` computes β from a and d with
+  80 digits and rounds once. Two edges on the same great ellipse give normals that differ by a positive factor,
+  and the computed digits can differ in the last places. The rounded result differs only if β is within about
+  10⁻⁷⁸ of a rounding boundary. This is not excluded.
+
+So discarded geometry cannot join components of the result, add vertices to it, or bend it. The price is that the
+proofs of §1 to §10 had to be extended as in §14.2.
+
+### 14.4 Arcs of a quarter turn or more
+
+(b) needs |g| + 2ρ < π. An edge may have any length below π. The edge from (−179.951 0) to
+(0.04900000000000659 0) is 6.6·10⁻¹⁵ degrees short of a half turn. Cut just before its end, the remaining arc
+has an end whose owner can lie at the antipode of the start, or beyond it. Then the azimuth order of the
+candidates is not defined, and neither is the chord between the two owners.
+
+**Rule.** An arc with a junction at an end, from P to Q with P·Q ≤ 0, is cut in two at M = n × P, with n = a × d.
+M is the point of the great ellipse a quarter turn after P. It is a junction, with a candidate and an owner, and
+both parts end at o(M).
+- The first part has length π/2, and the second |g| − π/2 < π/2.
+- After the cut every arc with a junction at an end is at most a quarter turn long, and (b) holds with a wide
+  margin.
+- An arc between two vertices is not cut. G5 applies to it as it stands, for every length below π.
+- M depends on P and on the direction of the great ellipse, not on a or d.
+
+The candidate of M is added whether M is hot or not. It is not separated from the other sites, and need not be:
+there is at most one per arc, so §7 is not affected.
+
+**In the code,** the sign of P·Q is exact (`dotSign`), after a filter in doubles: an edge with â·d̂ > 0.02 is
+shorter than a quarter turn, and so are its arcs. For an arc with a junction, the sites are taken from those
+within 60° of its middle. Every site within κρ of an arc of at most a quarter turn is within 45° of the middle,
+and any two sites within 60° of it are less than a half turn apart, which `compareAlong` requires.
+
+### 14.5 Predicates and constructions
+
+| Name | Content |
+|---|---|
+| `EllipsoidConstructions.crossingVector` | the exact vector s (a × b) × (c × d) of a crossing point, degree 4 in the components |
+| `EllipsoidConstructions.quarterVector` | the exact vector (a × b) × p |
+| `EllipsoidConstructions.round` | an exact vector to doubles, as a function of its ray |
+| `EllipsoidPredicates.compareDistances(x, a, b)` | for an exact vector x: the sign of (x·b)²\|a\|² − (x·a)²\|b\|², when both products are positive |
+| `EllipsoidPredicates.dotSign` | the sign of the product of two exact vectors |
+
+`compareDistances` decides the owner. It has no filter, and is evaluated only when a second site is within reach
+of a junction. Reach is decided in doubles: a site whose unit vector is farther than 4·10⁻¹⁵ (as a chord) from that
+of the rounded junction is farther than ρ from the junction. The unit vectors are within 3·10⁻¹⁶ of their
+directions and the rounded junction within e_X of X, which leaves a margin of 2·10⁻¹⁵. In the common case the
+candidate is the only site within reach, and it is the owner without any exact arithmetic.
+
+### 14.6 Open steps
+
+- **Anchor accuracy,** and with it termination, as in §7 (R11).
+- **Anchors as a function of the great ellipse** (§14.3).
+- **The grid search** of `LonLatGrid.snap`: the window is not proven to contain a position within the radius for
+  every input (`geographic-snap-bound.md`). `snap` verifies the position that it returns exactly, and throws
+  otherwise, so a candidate that is used is within r_X.
+- The exact check of the output (§13) stays in place. It verifies guarantee 2 on every result.
+
+### 14.7 Verification
+
+`GeographicSnapRounderTest`, on arcs:
+- four arcs at a crossing end at one site, within ρ of both edges;
+- **owners:** 324 crossings about halfway between two grid positions that are sites. The end of every arc is
+  the site that exact rational arithmetic finds nearest to the crossing point. In part of the cases that is not
+  the candidate;
+- an arc between two junctions with one owner collapses, and its neighbours meet there;
+- an arc of nearly a half turn to a junction is cut a quarter turn from its start, also between two junctions,
+  and the result does not depend on where the edge starts.
+
+`GeographicOverlayTest` covers the same through the operations (`geographic-overlay.md` §8). A stress run outside
+the suite applied the four operations to 4,000 pairs of polygons: random stars, copies moved by 10⁻¹⁵ to 10⁻⁹
+degrees, and polygons at latitude 85. Every result was valid, the output check never failed, and the areas
+satisfied |A ∪ B| + |A ∩ B| = |A| + |B| within 2.4·10⁻¹⁴ of the total.

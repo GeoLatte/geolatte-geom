@@ -24,6 +24,7 @@ import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
 import org.geolatte.geom.cga.geographic.exact.LonLatGrid;
 import org.geolatte.geom.cga.geographic.exact.SnapPredicates;
+import org.geolatte.geom.cga.exact.Summation;
 
 import java.util.*;
 
@@ -49,6 +50,12 @@ import java.util.*;
  *
  * <p>All decisions are exact. An exact check of the output guards the proof: it throws an
  * {@code IllegalStateException}, which the proof excludes.</p>
+ *
+ * <p>{@link #snapArcs} rounds <i>arcs</i>: parts of edges that can start and end at a {@link Junction}, an exact
+ * crossing point that is not a site. The overlay uses it for the parts of its operands that it has selected, so
+ * that nothing else is rounded. The guarantees are the same, with the arc in the place of the input edge and the
+ * owner of a junction, the site nearest to it, in the place of an end
+ * ({@code docs/geographic-snap-rounding.md}, &sect;14).</p>
  */
 final class GeographicSnapRounder {
 
@@ -106,8 +113,73 @@ final class GeographicSnapRounder {
         }
     }
 
+    /**
+     * A position that is not given by doubles: a point of a great ellipse where another plane cuts it, as an exact
+     * vector. It gets a candidate site within &rho; of it, and is represented in the output by its <i>owner</i>: the
+     * site nearest to it.
+     */
+    static final class Junction {
+        final Summation[] x;
+        private double[] unit;        // of the rounded vector, within CROSSING_ERROR of the position
+        private int candidate = -1;   // the site constructed for it
+        private int owner = -1;       // -1 when it has to be determined again
+        private final IntList near = new IntList();   // the sites that can be within rho of it
+        private final IntList arcs = new IntList();   // the arcs that start or end at it
+
+        /**
+         * @param x an exact vector in the direction of the position, not zero
+         */
+        Junction(Summation[] x) {
+            this.x = x;
+        }
+
+        // forgets the sites of an earlier run
+        private void reset() {
+            candidate = owner = -1;
+            near.size = 0;
+            arcs.size = 0;
+        }
+    }
+
+    /**
+     * A part of the edge from a to d: from the junction {@code start}, or from a if that is null, to the junction
+     * {@code end}, or to d. The junctions lie on the edge, the start before the end.
+     */
+    static final class Arc {
+        final NVector a, d;
+        final Junction start, end;
+
+        Arc(NVector a, NVector d, Junction start, Junction end) {
+            this.a = a;
+            this.d = d;
+            this.start = start;
+            this.end = end;
+        }
+    }
+
+    /**
+     * The result of snapping arcs: per arc the indices of the sites of its chain (a single one if the arc has
+     * collapsed), the site of each point and of each junction that is a point, and the sites
+     */
+    static final class SnappedArcs {
+        final int[][] chains;
+        final int[] pointSites, junctionSites;
+        final List<NVector> sites;
+
+        SnappedArcs(int[][] chains, int[] pointSites, int[] junctionSites, List<NVector> sites) {
+            this.chains = chains;
+            this.pointSites = pointSites;
+            this.junctionSites = junctionSites;
+            this.sites = sites;
+        }
+    }
+
     private final List<NVector[]> chains;
     private final List<NVector> points;
+    // for arcs: the junction at which each edge starts and ends (null where it is its vertex); null for chains
+    private final Junction[] startJunction, endJunction;
+    private final List<Junction> junctions = new ArrayList<>();
+    private final Map<Long, List<Junction>> junctionCells = new HashMap<>();
     private final int[] offsets;
     private final int[] edgeChain;
     private final EdgeContacts contacts;
@@ -125,8 +197,15 @@ final class GeographicSnapRounder {
     private int anchors = 0;
 
     private GeographicSnapRounder(List<NVector[]> chains, List<NVector> points) {
+        this(chains, points, null, null);
+    }
+
+    private GeographicSnapRounder(List<NVector[]> chains, List<NVector> points, Junction[] startJunction,
+                                  Junction[] endJunction) {
         this.chains = chains;
         this.points = points;
+        this.startJunction = startJunction;
+        this.endJunction = endJunction;
         this.offsets = new int[chains.size() + 1];
         for (int k = 0; k < chains.size(); k++) offsets[k + 1] = offsets[k] + chains.get(k).length - 1;
         int edges = offsets[chains.size()];
@@ -177,14 +256,142 @@ final class GeographicSnapRounder {
         return rounder.anchors;
     }
 
+    /**
+     * Snap rounds arcs that meet only at their ends: at vertices that are the same position, or at junctions that
+     * are the same object. Nothing but these arcs, the points and the junctions determines the result.
+     *
+     * <p>An arc that starts or ends at a junction is replaced by the chain of the sites whose hot regions it meets,
+     * as an edge is; the chain starts and ends at the owners of its junctions. The arcs at a junction therefore
+     * stay connected. An arc of a quarter turn or more with a junction at an end is first cut in two, a quarter
+     * turn from its start, so that the sites near it lie within less than a half turn. See
+     * {@code docs/geographic-snap-rounding.md}, &sect;14.</p>
+     *
+     * @param arcs           the arcs; a and d of each are not the same position and not antipodal
+     * @param points         isolated positions
+     * @param junctionPoints isolated positions that are junctions
+     * @throws IllegalStateException if the output check fails, which the proof excludes
+     */
+    static SnappedArcs snapArcs(List<Arc> arcs, List<NVector> points, List<Junction> junctionPoints) {
+        // the pieces: an arc, or its two parts
+        List<NVector[]> pairs = new ArrayList<>(arcs.size());
+        List<Junction> starts = new ArrayList<>(arcs.size()), ends = new ArrayList<>(arcs.size());
+        int[] firstPiece = new int[arcs.size() + 1];
+        for (Arc arc : arcs) {
+            if (arc.start != null) arc.start.reset();
+            if (arc.end != null) arc.end.reset();
+        }
+        for (Junction j : junctionPoints) j.reset();
+        for (int i = 0; i < arcs.size(); i++) {
+            Arc arc = arcs.get(i);
+            firstPiece[i] = pairs.size();
+            NVector[] pair = {arc.a, arc.d};
+            Junction middle = quarter(arc);
+            if (middle != null) {
+                pairs.add(pair);
+                starts.add(arc.start);
+                ends.add(middle);
+            }
+            pairs.add(pair);
+            starts.add(middle != null ? middle : arc.start);
+            ends.add(arc.end);
+        }
+        firstPiece[arcs.size()] = pairs.size();
+        GeographicSnapRounder rounder = new GeographicSnapRounder(pairs, points, starts.toArray(new Junction[0]),
+                ends.toArray(new Junction[0]));
+        for (Junction j : junctionPoints) rounder.register(j);
+        rounder.run();
+        int[][] chains = new int[arcs.size()][];
+        for (int i = 0; i < arcs.size(); i++) {
+            int[] chain = rounder.snapped[firstPiece[i]];
+            if (firstPiece[i + 1] - firstPiece[i] == 2) {
+                // the two parts share the owner of the junction between them
+                int[] second = rounder.snapped[firstPiece[i] + 1];
+                int[] joined = Arrays.copyOf(chain, chain.length + second.length - 1);
+                System.arraycopy(second, 1, joined, chain.length, second.length - 1);
+                chain = joined;
+            }
+            chains[i] = chain;
+        }
+        int[] pointSites = new int[points.size()];
+        for (int i = 0; i < pointSites.length; i++) pointSites[i] = rounder.site(points.get(i));
+        int[] junctionSites = new int[junctionPoints.size()];
+        for (int i = 0; i < junctionSites.length; i++) junctionSites[i] = rounder.owner(junctionPoints.get(i));
+        return new SnappedArcs(chains, pointSites, junctionSites, rounder.sites);
+    }
+
+    // The junction a quarter turn from the start of the arc, if the arc has a junction at an end and is a quarter
+    // turn long or more; null otherwise. It depends on the arc between its ends only, not on a and d beyond them.
+    private static Junction quarter(Arc arc) {
+        if (arc.start == null && arc.end == null) return null;
+        double[] ua = BoxTree.unit(arc.a), ud = BoxTree.unit(arc.d);
+        // the arc lies on the edge, which is certainly shorter than a quarter turn here
+        if (ua[0] * ud[0] + ua[1] * ud[1] + ua[2] * ud[2] > 0.02) return null;
+        Summation[] from = arc.start != null ? arc.start.x : arc.a.exact();
+        Summation[] to = arc.end != null ? arc.end.x : arc.d.exact();
+        if (EllipsoidPredicates.dotSign(from, to) > 0) return null;
+        return new Junction(EllipsoidConstructions.quarterVector(arc.a, arc.d, from));
+    }
+
+    private boolean isClipped(int e) {
+        return startJunction != null && (startJunction[e] != null || endJunction[e] != null);
+    }
+
+    // gives the junction its candidate site, and indexes it
+    private void register(Junction j) {
+        if (j.candidate >= 0) return;
+        NVector rounded = EllipsoidConstructions.round(j.x);
+        j.unit = BoxTree.unit(rounded);
+        // the candidate lies within CROSSING_ERROR + SNAP_RADIUS < rho of the junction
+        j.candidate = site(LonLatGrid.snap(rounded));
+        junctions.add(j);
+        long key = cellKey((int) Math.floor(j.unit[0] * CELL), (int) Math.floor(j.unit[1] * CELL),
+                (int) Math.floor(j.unit[2] * CELL));
+        junctionCells.computeIfAbsent(key, k -> new ArrayList<>(1)).add(j);
+    }
+
+    // a site farther than this (as a chord between the computed unit vectors) from the rounded vector of a junction
+    // is farther than rho from the junction: the unit vectors are within 3e-16 of their directions, and the rounded
+    // vector within CROSSING_ERROR of the junction
+    private static final double JUNCTION_REACH = 4e-15;
+
+    /**
+     * The owner of a junction: the site nearest to it, the first in the tie order among equally near ones. The
+     * candidate lies within &rho;, so the owner does too, and the junction lies in its hot region.
+     */
+    private int owner(Junction j) {
+        if (j.owner >= 0) return j.owner;
+        int best = j.candidate;
+        for (int i = 0; i < j.near.size; i++) {
+            int s = j.near.values[i];
+            if (s == best) continue;
+            int c = EllipsoidPredicates.compareDistances(j.x, sites.get(s), sites.get(best));
+            if (c < 0 || (c == 0 && precedes(s, best))) best = s;
+        }
+        return j.owner = best;
+    }
+
     private List<Chain> run() {
+        boolean arcs = startJunction != null;
         for (int k = 0; k < chains.size(); k++) {
             NVector[] vs = chains.get(k);
             vertexSites[k] = new int[vs.length];
-            for (int i = 0; i < vs.length; i++) vertexSites[k][i] = site(vs[i]);
+            if (arcs) {
+                // an end at a junction is not a site
+                int e = offsets[k];
+                vertexSites[k][0] = startJunction[e] == null ? site(vs[0]) : -1;
+                vertexSites[k][1] = endJunction[e] == null ? site(vs[1]) : -1;
+                for (Junction j : new Junction[]{startJunction[e], endJunction[e]}) {
+                    if (j == null) continue;
+                    register(j);
+                    j.arcs.add(e);
+                }
+            } else {
+                for (int i = 0; i < vs.length; i++) vertexSites[k][i] = site(vs[i]);
+            }
         }
         for (NVector p : points) site(p);
-        contacts.find((a, i, b, j, kind) -> {
+        // arcs meet only at their ends, by construction
+        if (!arcs) contacts.find((a, i, b, j, kind) -> {
             if (kind == SegmentIntersection.CROSSING) {
                 NVector[] ca = chains.get(a), cb = chains.get(b);
                 int s = site(LonLatGrid.snap(EllipsoidConstructions.crossing(ca[i], ca[i + 1], cb[j], cb[j + 1])));
@@ -196,14 +403,16 @@ final class GeographicSnapRounder {
         });
         int edges = edgeChain.length;
         boolean[] queued = new boolean[edges];
-        ArrayDeque<Integer> work = new ArrayDeque<>();
         for (int s = 0; s < sites.size(); s++) attach(s, null, null);
-        for (int e = 0; e < edges; e++) {
-            queued[e] = true;
-            work.add(e);
-        }
-        while (!work.isEmpty()) {
-            int e = work.poll();
+        // Every edge is computed once, in order; an edge that gets a new site near it is computed again. Of the
+        // edges that wait, the one with the lowest index goes first, so that the order does not depend on the
+        // order in which the box tree reports the edges near a site. The edges from `next` on wait for their
+        // first turn, and those in `work`, which all come before them, for another.
+        Arrays.fill(queued, true);
+        PriorityQueue<Integer> work = new PriorityQueue<>();
+        int next = 0;
+        while (next < edges || !work.isEmpty()) {
+            int e = work.isEmpty() ? next++ : work.poll();
             queued[e] = false;
             NVector anchor = process(e);
             if (anchor == null) continue;
@@ -263,10 +472,11 @@ final class GeographicSnapRounder {
     }
 
     // registers site s with the edges within kappa rho of it, and queues those edges
-    private void attach(int s, boolean[] queued, ArrayDeque<Integer> work) {
+    private void attach(int s, boolean[] queued, Queue<Integer> work) {
         NVector p = sites.get(s);
         double[] box = new double[6];
         BoxTree.pointBox(p, box, 0);
+        if (!junctions.isEmpty()) attachToJunctions(s, BoxTree.unit(p), queued, work);
         contacts.query(box, (k, i) -> {
             int e = offsets[k] + i;
             if (registered.contains(e, s)) return;
@@ -278,14 +488,52 @@ final class GeographicSnapRounder {
             NVector[] vs = chains.get(k);
             NVector a = vs[i], d = vs[i + 1];
             if (farFromGreatCircle(p, a, d)) return;
-            if (EllipsoidPredicates.compareEdgeDistance(p, a, d, SIN2_DEVIATION) > 0) return;
-            boolean hot = EllipsoidPredicates.compareEdgeDistance(p, a, d, SIN2_RHO) <= 0;
+            boolean hot;
+            if (isClipped(e)) {
+                // the owners of the junctions can lie beyond the ends, so the distance to the great ellipse
+                // counts; process selects by azimuth
+                if (SnapPredicates.compareHeight(a, d, p, SIN2_DEVIATION) > 0) return;
+                hot = SnapPredicates.compareHeight(a, d, p, SIN2_RHO) <= 0;
+            } else {
+                if (EllipsoidPredicates.compareEdgeDistance(p, a, d, SIN2_DEVIATION) > 0) return;
+                hot = EllipsoidPredicates.compareEdgeDistance(p, a, d, SIN2_RHO) <= 0;
+            }
             addNear(e, s, hot);
             if (queued != null && !queued[e]) {
                 queued[e] = true;
                 work.add(e);
             }
         });
+    }
+
+    // adds site s to the junctions it can own; their owners are determined again, and their arcs are queued
+    private void attachToJunctions(int s, double[] u, boolean[] queued, Queue<Integer> work) {
+        int[] lo = new int[3], hi = new int[3];
+        for (int i = 0; i < 3; i++) {
+            lo[i] = (int) Math.floor((u[i] - CELL_PAD) * CELL);
+            hi[i] = (int) Math.floor((u[i] + CELL_PAD) * CELL);
+        }
+        for (int x = lo[0]; x <= hi[0]; x++) {
+            for (int y = lo[1]; y <= hi[1]; y++) {
+                for (int z = lo[2]; z <= hi[2]; z++) {
+                    List<Junction> cell = junctionCells.get(cellKey(x, y, z));
+                    if (cell == null) continue;
+                    for (Junction j : cell) {
+                        double dx = u[0] - j.unit[0], dy = u[1] - j.unit[1], dz = u[2] - j.unit[2];
+                        if (dx * dx + dy * dy + dz * dz > JUNCTION_REACH * JUNCTION_REACH) continue;
+                        j.near.add(s);
+                        j.owner = -1;
+                        for (int k = 0; queued != null && k < j.arcs.size; k++) {
+                            int e = j.arcs.values[k];
+                            if (!queued[e]) {
+                                queued[e] = true;
+                                work.add(e);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -324,9 +572,21 @@ final class GeographicSnapRounder {
     private NVector process(int e) {
         int k = edgeChain[e], i = e - offsets[k];
         NVector a = chains.get(k)[i], d = chains.get(k)[i + 1];
-        int aSite = vertexSites[k][i], dSite = vertexSites[k][i + 1];
+        // the ends of the chain: the vertices, or the owners of the junctions. The junctions lie in the hot regions
+        // of their owners, so these are the first and the last site of the chain, and by Lemma 1 all others have
+        // their azimuth strictly between them
+        boolean clipped = isClipped(e);
+        int aSite = clipped && startJunction[e] != null ? owner(startJunction[e]) : vertexSites[k][i];
+        int dSite = clipped && endJunction[e] != null ? owner(endJunction[e]) : vertexSites[k][i + 1];
+        if (aSite == dSite) {
+            // both ends lie in one hot region, which is convex: the arc has collapsed
+            snapped[e] = new int[]{aSite};
+            return null;
+        }
+        NVector first = sites.get(aSite), last = sites.get(dSite);
+        double[] middle = clipped ? middle(e, a, d) : null;
 
-        // the sites within kappa rho with azimuth strictly between those of a and d, sorted by azimuth, then by
+        // the sites within kappa rho with azimuth strictly between those of the ends, sorted by azimuth, then by
         // height (lowest first), then by the tie order
         List<Integer> inside = new ArrayList<>();
         IntList list = near[e];
@@ -334,7 +594,9 @@ final class GeographicSnapRounder {
             int s = list.values[j] >> 1;
             if (s == aSite || s == dSite) continue;
             NVector p = sites.get(s);
-            if (EllipsoidPredicates.compareAlong(a, d, a, p) < 0 && EllipsoidPredicates.compareAlong(a, d, p, d) < 0) {
+            if (clipped && !within(p, middle)) continue;
+            if (EllipsoidPredicates.compareAlong(a, d, first, p) < 0
+                    && EllipsoidPredicates.compareAlong(a, d, p, last) < 0) {
                 inside.add(list.values[j]);
             }
         }
@@ -387,8 +649,8 @@ final class GeographicSnapRounder {
         }
         chain[size++] = stack[top - 1];
 
-        // the chords; a chain without interior sites is the edge itself
-        for (int j = 0; size > 2 && j + 1 < size; j++) {
+        // the chords; a chain without interior sites is the edge itself, unless an end is the owner of a junction
+        for (int j = 0; (clipped || size > 2) && j + 1 < size; j++) {
             int from = chain[j], to = chain[j + 1];
             NVector b = site(ids, from), c = site(ids, to);
             boolean trigger = SnapPredicates.chordExceeds(a, d, b, c, SIN2_DEVIATION);
@@ -405,6 +667,24 @@ final class GeographicSnapRounder {
 
     private NVector site(int[] ids, int j) {
         return sites.get(ids[j]);
+    }
+
+    // The unit vector halfway between the ends of the arc on edge e, approximately. The arc is at most a quarter
+    // turn long, so its points lie within pi/4 of it.
+    private double[] middle(int e, NVector a, NVector d) {
+        double[] u = startJunction[e] != null ? startJunction[e].unit : BoxTree.unit(a);
+        double[] v = endJunction[e] != null ? endJunction[e].unit : BoxTree.unit(d);
+        double x = u[0] + v[0], y = u[1] + v[1], z = u[2] + v[2];
+        double r = Math.sqrt(x * x + y * y + z * z);
+        return new double[]{x / r, y / r, z / r};
+    }
+
+    // Whether p lies within 60 degrees of the middle of an arc, by a wide margin either way: every site within
+    // kappa rho of the arc does, and the sites that do lie within less than a half turn of each other, which
+    // compareAlong requires
+    private static boolean within(NVector p, double[] middle) {
+        double[] u = BoxTree.unit(p);
+        return u[0] * middle[0] + u[1] * middle[1] + u[2] * middle[2] > 0.5;
     }
 
     // does the envelope interval of s (between its neighbours t and u) meet the cap of radius rho around s?
@@ -446,6 +726,17 @@ final class GeographicSnapRounder {
 
     private List<Chain> output() {
         List<Chain> result = new ArrayList<>(chains.size());
+        if (startJunction != null) {
+            // per arc, the sites of its chain; a collapsed arc has no edge
+            for (int e = 0; e < snapped.length; e++) {
+                int[] chain = snapped[e];
+                if (chain.length < 2) continue;
+                NVector[] vertices = new NVector[chain.length];
+                for (int j = 0; j < chain.length; j++) vertices[j] = sites.get(chain[j]);
+                result.add(new Chain(vertices, new int[chain.length], chain));
+            }
+            return result;
+        }
         for (int k = 0; k < chains.size(); k++) {
             NVector[] vs = chains.get(k);
             List<NVector> vertices = new ArrayList<>();

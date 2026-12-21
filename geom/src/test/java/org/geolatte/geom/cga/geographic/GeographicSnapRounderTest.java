@@ -1,12 +1,20 @@
 package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.SegmentIntersection;
+import org.geolatte.geom.cga.exact.Summation;
+import org.geolatte.geom.cga.geographic.GeographicSnapRounder.Arc;
 import org.geolatte.geom.cga.geographic.GeographicSnapRounder.Chain;
+import org.geolatte.geom.cga.geographic.GeographicSnapRounder.Junction;
+import org.geolatte.geom.cga.geographic.GeographicSnapRounder.SnappedArcs;
+import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
+import org.geolatte.geom.cga.geographic.exact.LonLatGrid;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
 import org.geolatte.geom.cga.geographic.exact.SnapPredicates;
 import org.junit.Test;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -246,5 +254,164 @@ public class GeographicSnapRounderTest {
 
     private static boolean same(NVector p, NVector q) {
         return EllipsoidPredicates.samePosition(p, q);
+    }
+
+    // ---- arcs between junctions -----------------------------------------------------------------------------------
+
+    private static Junction crossingOf(NVector[] e, NVector[] f) {
+        return new Junction(EllipsoidConstructions.crossingVector(e[0], e[1], f[0], f[1]));
+    }
+
+    // the four arcs of two crossing edges
+    private static List<Arc> cross(NVector[] e, NVector[] f, Junction j) {
+        return Arrays.asList(new Arc(e[0], e[1], null, j), new Arc(e[0], e[1], j, null),
+                new Arc(f[0], f[1], null, j), new Arc(f[0], f[1], j, null));
+    }
+
+    @Test
+    public void arcsThatEndAtACrossingShareItsSite() {
+        NVector[] e = line(0, 0, 10, 10), f = line(0, 10, 10, 0);
+        Junction j = crossingOf(e, f);
+        SnappedArcs snapped = GeographicSnapRounder.snapArcs(cross(e, f, j), Collections.emptyList(),
+                Collections.singletonList(j));
+        for (int[] chain : snapped.chains) assertEquals(2, chain.length);
+        int site = snapped.chains[0][1];
+        assertEquals(site, snapped.chains[1][0]);
+        assertEquals(site, snapped.chains[2][1]);
+        assertEquals(site, snapped.chains[3][0]);
+        // a junction that is a point has the same site
+        assertEquals(site, snapped.junctionSites[0]);
+        NVector x = snapped.sites.get(site);
+        assertEquals(LonLatGrid.snap(EllipsoidConstructions.crossing(e[0], e[1], f[0], f[1])), x);
+        assertTrue(EllipsoidPredicates.compareEdgeDistance(x, e[0], e[1], SIN2_RHO) <= 0);
+        assertTrue(EllipsoidPredicates.compareEdgeDistance(x, f[0], f[1], SIN2_RHO) <= 0);
+        // the vertices are their own sites
+        assertEquals(e[0], snapped.sites.get(snapped.chains[0][0]));
+        assertEquals(f[1], snapped.sites.get(snapped.chains[3][1]));
+    }
+
+    private static BigDecimal[] exact(NVector v) {
+        BigDecimal r = new BigDecimal(v.getR());
+        return new BigDecimal[]{r.multiply(new BigDecimal(v.getC())), r.multiply(new BigDecimal(v.getS())),
+                new BigDecimal(v.getZ())};
+    }
+
+    private static BigDecimal dot(BigDecimal[] u, BigDecimal[] v) {
+        return u[0].multiply(v[0]).add(u[1].multiply(v[1])).add(u[2].multiply(v[2]));
+    }
+
+    private static BigDecimal[] cross(BigDecimal[] u, BigDecimal[] v) {
+        return new BigDecimal[]{u[1].multiply(v[2]).subtract(u[2].multiply(v[1])),
+                u[2].multiply(v[0]).subtract(u[0].multiply(v[2])), u[0].multiply(v[1]).subtract(u[1].multiply(v[0]))};
+    }
+
+    /**
+     * The arcs at a junction end at its owner: the site nearest to the exact crossing point, which need not be the
+     * site that was constructed for it. Here the crossings lie about halfway between two grid positions on the
+     * equator, which are sites too; the owner is compared with exact rational arithmetic.
+     */
+    @Test
+    public void theNearestSiteOwnsAJunction() {
+        double ulp = Math.ulp(100.0);
+        NVector[] e = line(99, 0, 101, 0);
+        List<NVector> grid = new ArrayList<>();
+        for (int k = -6; k <= 6; k++) grid.add(g(100 + k * ulp, 0));
+        int cases = 0, notTheCandidate = 0;
+        for (int i = -4; i <= 4; i++) {
+            for (int k = -4; k <= 4; k++) {
+                for (double lat : new double[]{1, 1.5, 2.5, 7}) {
+                    NVector[] f = {g(100 + i * ulp, -1), g(100 + k * ulp, lat)};
+                    Junction j = crossingOf(e, f);
+                    SnappedArcs snapped = GeographicSnapRounder.snapArcs(cross(e, f, j), grid,
+                            Collections.emptyList());
+                    int site = snapped.chains[0][snapped.chains[0].length - 1];
+                    assertEquals(site, snapped.chains[1][0]);
+                    assertEquals(site, snapped.chains[2][snapped.chains[2].length - 1]);
+                    assertEquals(site, snapped.chains[3][0]);
+                    NVector owner = snapped.sites.get(site);
+                    // the exact crossing point, on the side of the equator edge
+                    BigDecimal[] x = cross(cross(exact(e[0]), exact(e[1])), cross(exact(f[0]), exact(f[1])));
+                    if (dot(x, exact(e[0])).signum() < 0) for (int c = 0; c < 3; c++) x[c] = x[c].negate();
+                    NVector nearest = null;
+                    BigDecimal best = null, bestNorm = null;
+                    List<NVector> candidates = new ArrayList<>(grid);
+                    candidates.add(owner);
+                    for (NVector p : candidates) {
+                        BigDecimal[] pe = exact(p);
+                        BigDecimal d = dot(x, pe), norm = dot(pe, pe);
+                        assertTrue(d.signum() > 0);
+                        // (x.p)^2 / |p|^2 is largest for the nearest
+                        if (best == null || d.multiply(d).multiply(bestNorm).compareTo(best.multiply(best)
+                                .multiply(norm)) > 0) {
+                            best = d;
+                            bestNorm = norm;
+                            nearest = p;
+                        }
+                    }
+                    assertEquals(nearest, owner);
+                    NVector candidate = LonLatGrid.snap(EllipsoidConstructions.round(j.x));
+                    if (!candidate.equals(owner)) notTheCandidate++;
+                    cases++;
+                }
+            }
+        }
+        assertEquals(324, cases);
+        assertTrue("owners that are not the constructed site: " + notTheCandidate, notTheCandidate > 0);
+    }
+
+    @Test
+    public void anArcBetweenJunctionsWithOneOwnerCollapses() {
+        double ulp = Math.ulp(100.0);
+        NVector[] e = line(99, 0, 101, 0);
+        // crossings at 100 and at a quarter of the grid spacing beyond it
+        NVector[] f1 = line(100, -1, 100, 1), f2 = {g(100, -1), g(100 + ulp, 3)};
+        Junction j1 = crossingOf(e, f1), j2 = crossingOf(e, f2);
+        List<Arc> arcs = Arrays.asList(new Arc(e[0], e[1], null, j1), new Arc(e[0], e[1], j1, j2),
+                new Arc(e[0], e[1], j2, null));
+        SnappedArcs snapped = GeographicSnapRounder.snapArcs(arcs, Collections.emptyList(), Collections.emptyList());
+        assertEquals(1, snapped.chains[1].length);
+        int site = snapped.chains[1][0];
+        assertEquals(g(100, 0), snapped.sites.get(site));
+        assertEquals(site, snapped.chains[0][1]);
+        assertEquals(site, snapped.chains[2][0]);
+    }
+
+    /**
+     * An arc of nearly a half turn that ends at a junction: the owner of the junction can lie beyond it, and with
+     * it the sites near the arc span a half turn or more. The arc is cut a quarter turn from its start.
+     */
+    @Test
+    public void anArcOfNearlyAHalfTurnToAJunctionIsCutInTwo() {
+        NVector[] e = line(-179.951, 0, 0.04900000000000659, 0);
+        NVector[] f = line(0.04, -1, 0.04, 1);
+        Junction j = crossingOf(e, f);
+        List<Arc> arcs = Arrays.asList(new Arc(e[0], e[1], null, j), new Arc(e[0], e[1], j, null));
+        SnappedArcs snapped = GeographicSnapRounder.snapArcs(arcs, Collections.emptyList(), Collections.emptyList());
+        int[] chain = snapped.chains[0];
+        assertEquals(3, chain.length);
+        assertEquals(e[0], snapped.sites.get(chain[0]));
+        assertTrue(EllipsoidPredicates.compareDistance(g(-89.951, 0), snapped.sites.get(chain[1]), SIN2_RHO) <= 0);
+        assertTrue(EllipsoidPredicates.compareDistance(g(0.04, 0), snapped.sites.get(chain[2]), SIN2_RHO) <= 0);
+        // the short arc on the same edge is not cut
+        assertEquals(2, snapped.chains[1].length);
+        // an arc between two junctions that is a quarter turn long or more is cut a quarter turn from its start
+        NVector[] h = line(-100, -1, -100, 1);
+        Junction k = crossingOf(e, h);
+        arcs = Collections.singletonList(new Arc(e[0], e[1], k, j));
+        snapped = GeographicSnapRounder.snapArcs(arcs, Collections.emptyList(), Collections.emptyList());
+        chain = snapped.chains[0];
+        assertEquals(3, chain.length);
+        assertTrue(EllipsoidPredicates.compareDistance(g(-100, 0), snapped.sites.get(chain[0]), SIN2_RHO) <= 0);
+        assertTrue(EllipsoidPredicates.compareDistance(g(-10, 0), snapped.sites.get(chain[1]), SIN2_RHO) <= 0);
+        assertTrue(EllipsoidPredicates.compareDistance(g(0.04, 0), snapped.sites.get(chain[2]), SIN2_RHO) <= 0);
+        // nothing but the arc counts: with the start of the edge elsewhere, the result is the same
+        NVector[] e2 = line(-150, 0, 0.04900000000000659, 0);
+        Junction k2 = crossingOf(e2, h), j2 = crossingOf(e2, f);
+        SnappedArcs other = GeographicSnapRounder.snapArcs(Collections.singletonList(new Arc(e2[0], e2[1], k2, j2)),
+                Collections.emptyList(), Collections.emptyList());
+        assertEquals(3, other.chains[0].length);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(snapped.sites.get(chain[i]), other.sites.get(other.chains[0][i]));
+        }
     }
 }
