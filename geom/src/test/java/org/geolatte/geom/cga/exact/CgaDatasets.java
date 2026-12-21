@@ -37,6 +37,7 @@ final class CgaDatasets {
     static final String GRID_ROUND = "/cga/datasets/v1/grid_round.jsonl";
     static final String GRID_CROSSING = "/cga/datasets/v1/grid_crossing2d.jsonl";
     static final String RING_ORIENTATION = "/cga/datasets/v1/ring_orientation2d.jsonl";
+    static final String LENGTH_SUM = "/cga/datasets/v1/length_sum2d.jsonl";
 
     private CgaDatasets() {
     }
@@ -364,6 +365,48 @@ final class CgaDatasets {
             }
             cases.add(new RingCase((String) record.get("id"), xs, ys, (Boolean) record.get("closed"),
                     Rational.parse((String) record.get("area")), ((BigDecimal) record.get("sign")).intValueExact()));
+        }
+        return cases;
+    }
+
+    /**
+     * A case of the length sum dataset: a path, with the correctly rounded sum of its segment lengths.
+     *
+     * @param id      the unique case identifier: {@code <family>_e<scale exponent>_<forward|reversed>}
+     * @param xs      the X coordinates of the positions
+     * @param ys      the Y coordinates of the positions
+     * @param length  the exact length if it is rational, else null
+     * @param squared for a single segment of irrational length, its exact squared length, else null
+     * @param rounded the length, correctly rounded
+     */
+    record LengthCase(String id, double[] xs, double[] ys, Rational length, Rational squared, double rounded) {
+        String family() {
+            return id.substring(0, id.indexOf("_e"));
+        }
+
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    static List<LengthCase> lengthCases() {
+        List<LengthCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(LENGTH_SUM)) {
+            List<?> path = (List<?>) record.get("path");
+            double[] xy = coordinates(path, path.size());
+            double[] xs = new double[path.size()], ys = new double[path.size()];
+            for (int i = 0; i < xs.length; i++) {
+                xs[i] = xy[2 * i];
+                ys[i] = xy[2 * i + 1];
+            }
+            String length = (String) record.get("length"), squared = (String) record.get("squared_length");
+            if (length.isEmpty() == squared.isEmpty()) {
+                throw new IllegalStateException("Expected either a length or a squared length: " + record);
+            }
+            cases.add(new LengthCase((String) record.get("id"), xs, ys,
+                    length.isEmpty() ? null : Rational.parse(length), squared.isEmpty() ? null : Rational.parse(squared),
+                    decode((String) record.get("rounded"))));
         }
         return cases;
     }
