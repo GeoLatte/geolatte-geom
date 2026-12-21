@@ -87,5 +87,7 @@ so look at all three.
 - **Check the answer first.** Compare with JTS in `@Setup`, using `Checks`. A fast wrong answer is worthless.
 - **Check that it measures what it should.** `OrientationBenchmark` counts how many of its hard cases really need the
   slow path, and fails if any does not.
+- **Give JTS its own geometries.** Make them with `JtsShapes.of`, not `JTS.to`. `JTS.to` gives JTS geometries that
+  store their coordinates in a GeoLatte class, which is not how JTS users have them.
 - **Never change a shape.** Add a new one. `ShapesTest` fails if a coordinate changes.
 - **Warm up.** Java starts slow and gets faster as it runs. Without enough warm-up the first library timed looks bad.

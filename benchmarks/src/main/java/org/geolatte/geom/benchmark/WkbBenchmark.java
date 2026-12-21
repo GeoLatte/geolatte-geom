@@ -35,10 +35,9 @@ public class WkbBenchmark {
 
     @Setup
     public void setup() throws ParseException {
-        // JTS geometries from JTS itself, so that both libraries use their own storage
         geometry = Shapes.wavy(n, 0.5, 500000, 200000, 42);
-        wkb = new WKBWriter(2, ByteOrderValues.LITTLE_ENDIAN).write(JTS.to(geometry));
-        jtsGeometry = new WKBReader().read(wkb);
+        jtsGeometry = JtsShapes.of(geometry);
+        wkb = new WKBWriter(2, ByteOrderValues.LITTLE_ENDIAN).write(jtsGeometry);
         Checks.same("Geometry", JTS.to(geolatteRead()).equalsExact(jtsGeometry), true);
         Checks.same("Geometry", new WKBReader().read(geolatteWrite().toByteArray()).equalsExact(jtsGeometry), true);
         Checks.same("Bytes", Arrays.equals(jtsWrite(), wkb), true);

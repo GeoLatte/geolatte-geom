@@ -4,7 +4,6 @@ import org.geolatte.geom.C2D;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.cga.Area;
 import org.geolatte.geom.cga.Buffer;
-import org.geolatte.geom.jts.JTS;
 import org.locationtech.jts.operation.buffer.BufferOp;
 import org.openjdk.jmh.annotations.*;
 
@@ -54,7 +53,7 @@ public class BufferBenchmark {
     @Setup
     public void setup() {
         geometry = input.create(n);
-        jtsGeometry = JTS.to(geometry);
+        jtsGeometry = JtsShapes.of(geometry);
         // both libraries approximate arcs and simplify the input, each in its own way
         Checks.sameValue("Area", Area.of(geolatte()), jts().getArea(), 1e-2);
     }

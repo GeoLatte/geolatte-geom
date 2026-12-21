@@ -3,7 +3,6 @@ package org.geolatte.geom.benchmark;
 import org.geolatte.geom.C2D;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.cga.Relate;
-import org.geolatte.geom.jts.JTS;
 import org.locationtech.jts.operation.relateng.RelateNG;
 import org.locationtech.jts.operation.relateng.RelatePredicate;
 import org.openjdk.jmh.annotations.*;
@@ -36,8 +35,8 @@ public class RelateBenchmark {
         List<Geometry<C2D>> pair = shape.create(n);
         a = pair.get(0);
         b = pair.get(1);
-        jtsA = JTS.to(a);
-        jtsB = JTS.to(b);
+        jtsA = JtsShapes.of(a);
+        jtsB = JtsShapes.of(b);
         Checks.same("Matrix", geolatteMatrix().toString(), jtsMatrix().toString());
         Checks.same("Intersects", geolatteIntersects(), jtsIntersects());
     }

@@ -3,7 +3,6 @@ package org.geolatte.geom.benchmark;
 import org.geolatte.geom.C2D;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.cga.DelaunayTriangulation;
-import org.geolatte.geom.jts.JTS;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.triangulate.DelaunayTriangulationBuilder;
 import org.openjdk.jmh.annotations.*;
@@ -38,7 +37,7 @@ public class DelaunayBenchmark {
     @Setup
     public void setup() {
         points = input == Input.GRID ? Shapes.gridPoints(n) : Shapes.randomPoints(n, 3);
-        jtsPoints = JTS.to(points);
+        jtsPoints = JtsShapes.of(points);
         // JTS is not exact: it can miss a few triangles at the border
         Checks.sameValue("Number of triangles", geolatte().getNumTriangles(), jts().getNumGeometries(), 1e-2);
     }

@@ -41,8 +41,8 @@ public class OverlayBenchmark {
         List<Geometry<C2D>> pair = shape.create(n);
         a = pair.get(0);
         b = pair.get(1);
-        jtsA = JTS.to(a);
-        jtsB = JTS.to(b);
+        jtsA = JtsShapes.of(a);
+        jtsB = JtsShapes.of(b);
         Checks.sameValue("Area of the intersection", Area.of(geolatteIntersection()), jtsIntersection().getArea(), 1e-9);
         Checks.sameValue("Area of the union", Area.of(geolatteUnion()), jtsUnion().getArea(), 1e-9);
         // the libraries round to the grid in slightly different ways
