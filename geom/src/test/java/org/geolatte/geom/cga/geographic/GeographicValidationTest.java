@@ -72,7 +72,6 @@ public class GeographicValidationTest {
     private static final LineString<G2D> EQUATOR = linestring(WGS84, g(-1, 0), g(1, 0));
     private static final LineString<G2D> NORTH = linestring(WGS84, g(-.5, 1e-14), g(.5, 1e-14));
 
-    @Ignore("G13: overlay of disjoint inputs")
     @Test
     public void disjointLinesHaveAnEmptyIntersection() {
         assertTrue(ops.disjoint(EQUATOR, NORTH));
@@ -80,7 +79,6 @@ public class GeographicValidationTest {
         assertTrue(ops.intersection(NORTH, EQUATOR).isEmpty());
     }
 
-    @Ignore("G13: overlay of disjoint inputs")
     @Test
     public void theDifferenceOfDisjointLinesIsTheFirst() {
         assertEquals(NORTH, ops.difference(NORTH, EQUATOR));

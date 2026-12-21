@@ -500,9 +500,10 @@ public interface GeographicGeometryOperations {
      * to positions with double longitudes and latitudes (see
      * {@link org.geolatte.geom.cga.geographic.GeographicOverlay}): the result is valid, input vertices do not move,
      * and every edge deviates at most 1.1&middot;10<sup>&minus;15</sup> rad (7 nm) from the input edge it comes
-     * from. The operation is applied to the snap rounded operands, so parts of the operands that are within that
-     * distance of each other without touching can be treated as coincident; the result is not within a bound of
-     * the exact result then. The results are closed point sets. The result may
+     * from. Operands that are disjoint have an empty intersection, a difference that is the first operand, and
+     * a symmetric difference that is their union. For operands that intersect, the operation is applied to the
+     * snap rounded operands, so parts of them that are within that distance of each other without touching can be
+     * treated as coincident; the result is not within a bound of the exact result then. The results are closed point sets. The result may
      * mix dimensions (as a {@code GeometryCollection}), and the operands may be collections (with union semantics).
      * Polygons of the result follow the orientation rule, and may be larger than a hemisphere; the exterior ring of
      * each is its ring with the largest region on its right (for a polygon within a hemisphere: its outer

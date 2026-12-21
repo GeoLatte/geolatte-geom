@@ -52,6 +52,44 @@ public class GeographicOverlayTest {
         checkIdentities(SQUARE, other);
     }
 
+    /**
+     * Operands that are disjoint, and closer than the snap radius: the operation is decided on the input, not on
+     * the snap rounded operands, which coincide here over 111 km.
+     */
+    @Test
+    public void disjointOperandsWithinTheSnapRadius() {
+        LineString<G2D> equator = linestring(WGS84, g(-1, 0), g(1, 0));
+        LineString<G2D> north = linestring(WGS84, g(-.5, 1e-14), g(.5, 1e-14));
+        assertTrue(GeographicRelate.disjoint(equator, north));
+        for (int order = 0; order < 2; order++) {
+            Geometry<G2D> a = order == 0 ? equator : north, b = order == 0 ? north : equator;
+            Geometry<G2D> intersection = intersection(a, b);
+            assertTrue(intersection.isEmpty());
+            assertTrue(intersection instanceof LineString);
+            assertEquals(WGS84, intersection.getCoordinateReferenceSystem());
+            assertEquals(a, difference(a, b));
+            assertEquals(union(a, b), symDifference(a, b));
+            assertTrue(GeographicRelate.equalsTopologically(a, difference(a, b)));
+        }
+        // a point just off a line, and just off a polygon
+        Point<G2D> off = pt(0, 1e-14);
+        assertTrue(intersection(equator, off).isEmpty());
+        assertTrue(intersection(off, equator) instanceof Point);
+        assertEquals(off, difference(off, equator));
+        assertEquals(equator, difference(equator, off));
+        Polygon<G2D> south = box(-1, -1, 1, 0);
+        assertTrue(GeographicRelate.disjoint(south, north));
+        assertTrue(intersection(south, north).isEmpty());
+        assertEquals(north, difference(north, south));
+        assertTrue(GeographicRelate.equalsTopologically(south, difference(south, north)));
+        // operands that touch are not disjoint: the general path
+        assertEquals(pt(0, 0), intersection(equator, pt(0, 0)));
+        assertEquals(linestring(WGS84, g(-1, 0), g(1, 0)), intersection(south, equator));
+        // an empty operand
+        assertEquals(equator, difference(equator, Geometries.mkEmptyLineString(WGS84)));
+        assertTrue(intersection(equator, Geometries.mkEmptyPolygon(WGS84)).isEmpty());
+    }
+
     @Test
     public void squaresSharingAMeridianAndTheEquator() {
         // the shared side lies on the meridian 10, the bottoms on the equator

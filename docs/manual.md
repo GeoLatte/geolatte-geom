@@ -629,9 +629,11 @@ it comes from, and the result is valid. The results are closed: the difference o
 whole line. A result that is the whole ellipsoid cannot be represented as a `Polygon`, and throws an
 `IllegalArgumentException`.
 
-The operation is applied after the snap rounding. Parts of the two geometries that are within 6 nm of each other
-without touching can therefore be treated as coincident: two parallel lines that close together have their common
-stretch as intersection, although `intersects` is false.
+Geometries that are disjoint have an empty intersection, a difference that is the first geometry, and a symmetric
+difference that is their union, however close they are. For geometries that do intersect, the operation is applied
+after the snap rounding. Parts of the two that are within 6 nm of each other without touching can then be treated
+as coincident: two lines that cross, and elsewhere run that close together, also have that stretch in their
+intersection.
 
 `buffer` returns the points within a distance in metres of the geometry (|d| between 1 µm and 5,000 km, or 0), with the styles of
 `BufferParameters`. A negative distance erodes the polygons. Round joins and caps are chords of true geodesic

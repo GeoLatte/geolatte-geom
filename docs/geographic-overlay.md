@@ -47,11 +47,30 @@ and `unaryUnion`. Different CRSs throw an `IllegalArgumentException`, as for rel
 - Isolated points are located in the snapped operands. That is exactly as in the input, unless an edge snaps onto
   them (§2).
 
-**What is not guaranteed.** The result is not within a bound of the exact Boolean result.
+**Disjoint operands (G13).** If the operands have no point in common, then
+- the intersection is empty, of the dimension of §1;
+- the difference is the first operand, noded and normalised as any result;
+- the symmetric difference is the union.
+
+`relate` decides this exactly on the input, before any rounding (`GeographicRelateComputer`, on the elements that
+the overlay has extracted). The difference and the symmetric difference then take the general path with an empty
+second operand, or as a union, so the selection cannot see the other operand. The check costs one relate per
+operation other than union. Measured with `GeographicBenchmark` (n = 1,000): the intersection of the noisy
+polygons takes 2,308 µs instead of 1,990 µs (16%), and that of the tiles 7,461 µs instead of 7,009 µs (6%).
+
+It is skipped, and the general path taken, when an operand is empty or when the relate engine finds its depths
+inconsistent (an invalid polygon).
+
+**What is not guaranteed.** For operands that intersect, the result is not within a bound of the exact Boolean
+result.
 - Parts of the two operands that are within ρ of each other can snap onto common sites, and the operation is then
   applied to the merged parts. The lines (−1 0, 1 0) and (−0.5 10⁻¹⁴, 0.5 10⁻¹⁴) are disjoint: the second lies
   strictly north of the equator. Snap rounding routes the first through the endpoints of the second, so the
-  snapped lines share 111 km, which is then their intersection, and is missing from their differences.
+  snapped lines share 111 km. Until G13 that was their intersection, and it was missing from their differences.
+- The same stretch is still returned when something else makes the operands intersect: the collections of each
+  line with the point (5 5) have that point in common, and their intersection is the point and the 111 km.
+- The union of disjoint operands takes the general path as well: parts within ρ of each other are merged in it,
+  within the bound of each part to its own input edge.
 - Parts thinner than κρ may collapse, and are then dropped.
 - A difference is closed: the difference of the line (0 0, 30 0) and the point (15 0) is the whole line. This
   holds without any rounding.

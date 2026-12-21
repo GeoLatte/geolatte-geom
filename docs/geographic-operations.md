@@ -117,7 +117,8 @@ arithmetic. The exceptions are the open items of §7.
   the operation is then applied to the merged parts.
   - Example: the lines (−1 0, 1 0) and (−0.5 10⁻¹⁴, 0.5 10⁻¹⁴) are disjoint, and `intersects` is false. Snapping
     routes the first line through the endpoints of the second, so the two share 111 km.
-  - G13 returns the right result when the operands are wholly disjoint. For operands that intersect elsewhere the
+  - Since G13 the result is right when the operands are disjoint: the intersection is empty, the difference is
+    the first operand, and the symmetric difference is the union. For operands that intersect elsewhere the
     defect remains until the result is selected in the exact arrangement, before snap rounding (R10).
 - The results are closed point sets. The difference of a line and a point on it is the whole line.
 - An overlay whose result is the whole ellipsoid (for example the union of a polygon and its complement) throws an
@@ -208,7 +209,7 @@ Status values: done, in progress, open.
 | G10 | Validation of the notes | Counterexamples as tests (`GeographicValidationTest`; cases that are not fixed yet are ignored with their open item). The design notes corrected: what is exact (D2, §3.1), the guarantees (§3.4), the proofs with gaps marked as open | done |
 | G11 | Buffer corrections | The depth at the reference counts every piece, from a far point that is certified to lie outside it (a large point buffer was empty); distances below 1 µm are rejected; the simplification tests the dropped arcs, not only their vertices (a 2.5 km bulge was dropped). `geographic-buffer.md` §1, §4, §5. Tests: `GeographicValidationTest` | done |
 | G12 | Positions as exact products | `NVector` keeps the four factors of `sincosd`; the position is the ray of (cφ·cλ, cφ·sλ, sφ) with exact products, so that every meridian is an exact plane. Predicates, constructions and the grid check use these components. `geographic-kernel.md` §1, §3. Tests: `EllipsoidPredicatesTest`, `NVectorTest`, `GeographicValidationTest` | done |
-| G13 | Overlay of disjoint operands | Intersection, difference and symmetric difference of operands that `relate` finds disjoint do not pass through the joint snap rounding. `geographic-overlay.md` §1 | open |
+| G13 | Overlay of disjoint operands | Intersection, difference and symmetric difference of operands that `relate` finds disjoint do not pass through the joint snap rounding. `geographic-overlay.md` §1. Tests: `GeographicOverlayTest`, `GeographicValidationTest` | done |
 | G14 | The exact arrangement | The arrangement of the relate engine as a shared structure; selection of the result on its faces, edges and nodes (R10) | open |
 | G15 | Snap rounding of the selected parts | Chains of selected subarcs between junctions that are not sites; shared with the fixed grid (F2 of `geographic-fixed-grid.md`, whose §5 has the proof changes) (R10) | open |
 | G16 | Assembly from the selection; `complement` | The result built from signed result boundaries; a polygonal complement that can change the number of polygons (R10) | open |

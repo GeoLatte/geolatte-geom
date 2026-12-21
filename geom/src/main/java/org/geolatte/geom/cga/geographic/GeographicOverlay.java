@@ -50,6 +50,8 @@ import java.util.Objects;
  *     <li>each edge lies within 1.1&middot;10<sup>&minus;15</sup> rad (7.04 nm) of the input edge it comes from;
  *     the operation is applied to the snap rounded operands, so the result is not within a bound of the exact
  *     result where parts of the operands are that close without touching;</li>
+ *     <li>but operands that are disjoint are treated as such: their intersection is empty, their difference is the
+ *     first operand, and their symmetric difference is their union;</li>
  *     <li>parts that are thinner than that can collapse; they are dropped;</li>
  *     <li>points are located in the snapped operands: exactly as in the input, unless an edge snaps onto them.</li>
  * </ul>
@@ -120,10 +122,31 @@ public final class GeographicOverlay {
         CoordinateReferenceSystem<P> crs = a.getCoordinateReferenceSystem();
         int dimension = resultDimension(op, typeDimension(a), typeDimension(b));
         if (ea.isEmpty() && eb.isEmpty()) return empty(dimension, crs);
+        if (op != Overlay.Operation.UNION && !ea.isEmpty() && !eb.isEmpty() && disjoint(ea, eb)) {
+            // The graph is built from the snap rounded operands, and snap rounding can bring disjoint operands
+            // together. The operation is decided here, on the input.
+            switch (op) {
+                case INTERSECTION:
+                    return empty(dimension, crs);
+                case DIFFERENCE:
+                    // the first operand, noded and normalised as any result
+                    eb = new GeographicElements();
+                    break;
+                default:
+                    op = Overlay.Operation.UNION;
+            }
+        }
         GeographicOverlayGraph graph = new GeographicOverlayGraph(ea, eb);
         graph.label();
         graph.select(op);
         return build(GeographicOverlayResult.of(graph, op), dimension, crs);
+    }
+
+    // Do the operands have no point in common? Decided exactly on the input; false for operands that the relate
+    // engine finds inconsistent (invalid polygons), which take the general path
+    private static boolean disjoint(GeographicElements a, GeographicElements b) {
+        GeographicRelateComputer computer = new GeographicRelateComputer(a, b);
+        return computer.compute().isDisjoint() && computer.inconsistencies == 0;
     }
 
     /**
