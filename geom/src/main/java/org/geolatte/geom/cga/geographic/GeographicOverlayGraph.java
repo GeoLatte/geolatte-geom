@@ -21,6 +21,7 @@
 package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.cga.Overlay;
+import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.curve.HilbertCurve;
 
 import java.util.*;
@@ -28,20 +29,30 @@ import java.util.*;
 import static org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates.*;
 
 /**
- * The overlay graph of two geographic geometries, on the sphere of surface normals.
+ * The graph from which the result of an overlay is assembled, on the sphere of surface normals.
  *
- * <p>The lines and rings of both geometries, and their isolated points, are snap rounded together
- * ({@link GeographicSnapRounder}): the snapped edges meet only in shared sites or along shared edges. The sites are
- * the nodes; the snapped edges, merged where they are equal, are the edges. Each edge carries per geometry the sum
- * of the deltas of the rings along it (+1 per ring in its own direction: the interior of a ring lies to its left)
- * and a flag for lines. Edges whose deltas sum to zero and that carry no line (collapsed parts) are dropped.</p>
+ * <p>The chains of the graph are snap rounded ({@link GeographicSnapRounder}): the snapped edges meet only in shared
+ * sites or along shared edges. The sites are the nodes; the snapped edges, merged where they are equal, are the
+ * edges. Each edge carries per geometry the sum of the deltas of the rings along it (+1 per ring in its own
+ * direction: the interior of a ring lies to its left) and a flag for lines. Edges whose deltas sum to zero and
+ * that carry no line (collapsed parts) are dropped.</p>
  *
- * <p>The depths (number of polygons) of the faces are those of the snapped geometries. A reference position R, at
- * more than 10<sup>&minus;13</sup> rad from every input edge and point, gets its depths from the input rings
- * ({@link GeographicRelateComputer#leftOf}). The snapped rings lie within &kappa;&rho; of the input rings and are
- * homotopic to them in that band, which R avoids, so these are also its depths in the snapped arrangement. Each
- * connected component is then labelled by a walk ({@link Walks}) across the snapped ring edges, from the start node
- * of the previous component, or from R, and the depths are propagated around the nodes and along the edges, as in
+ * <p>There are two kinds of graph:</p>
+ * <ul>
+ *     <li>of the <b>result of an operation</b>, selected on the exact arrangement of the operands
+ *     ({@link GeographicSelection}): the boundary of the result is the rings of geometry A, with the result to
+ *     their left, its lines and points those of A, and B is empty. Only these parts are rounded. The overlay
+ *     operations use this.</li>
+ *     <li>of <b>two geometries</b>, whose lines, rings and points are all rounded together. The buffer uses this
+ *     for its offset curves, which are rings with winding numbers.</li>
+ * </ul>
+ *
+ * <p>A reference position R, at more than 10<sup>&minus;13</sup> rad from every input edge and point, gets its
+ * depths from the input rings ({@link GeographicRelateComputer#leftOf}); for a result, its depth is 1 if the
+ * operation holds for them. The snapped rings lie within &kappa;&rho; of the rings they come from and are homotopic
+ * to them in that band, which R avoids, so this is also its depth in the snapped arrangement. Each connected
+ * component is then labelled by a walk ({@link Walks}) across the snapped ring edges, from the start node of the
+ * previous component, or from R, and the depths are propagated around the nodes and along the edges, as in
  * {@link GeographicRelateComputer}. See {@code docs/geographic-overlay.md}.</p>
  */
 final class GeographicOverlayGraph {
@@ -163,13 +174,172 @@ final class GeographicOverlayGraph {
     private final List<NVector> sites;
     private final Map<Long, Edge> edgeIndex = new HashMap<>();
     private final Map<Integer, double[]> measures;   // {z, m} of the input vertices, per site; null if none
+    // for a graph of a selection: the operation that was selected; null for a graph of two geometries
+    private final Overlay.Operation operation;
 
     // the reference position and its depths per geometry; a second one, for nodes antipodal to the first
     NVector reference, reference2;
     final int[] referenceDepth = new int[2], reference2Depth = new int[2];
 
+    /**
+     * The graph of the result of an operation that was selected on the exact arrangement of a and b: only the
+     * selected parts are snap rounded. The result is geometry {@link #A} of this graph, and geometry {@link #B} is
+     * empty: the runs of the boundary are its rings, with the result to their left, the other runs its lines and
+     * the selected nodes its points. Label it, and select the union.
+     *
+     * <p>The reference position avoids the input of both operands, and its depth is the operation applied to its
+     * depths in a and b: 1 if it is in the result, 0 otherwise.</p>
+     */
+    GeographicOverlayGraph(GeographicElements a, GeographicElements b, GeographicSelection selection,
+                           Overlay.Operation op) {
+        this.elements = new GeographicElements[]{a, b};
+        this.operation = op;
+        // the arcs of the runs, segment by segment
+        List<GeographicSnapRounder.Arc> arcs = new ArrayList<>();
+        Map<GeographicRelateComputer.Node, GeographicSnapRounder.Junction> junctions = new HashMap<>();
+        for (GeographicSelection.Run run : selection.runs) {
+            NVector[] vs = run.chain.vs;
+            for (int i = run.first; i <= run.last; i++) {
+                NVector p = vs[i], q = vs[i + 1];
+                GeographicSnapRounder.Junction start = null, end = null;
+                if (i == run.first && !run.fromAtVertex) {
+                    // a node in the interior of the segment: a vertex of another chain, or a crossing point
+                    if (run.from.vertex != null) p = run.from.vertex;
+                    else start = junctions.computeIfAbsent(run.from, GeographicOverlayGraph::junction);
+                }
+                if (i == run.last && !run.toAtVertex) {
+                    if (run.to.vertex != null) q = run.to.vertex;
+                    else end = junctions.computeIfAbsent(run.to, GeographicOverlayGraph::junction);
+                }
+                arcs.add(new GeographicSnapRounder.Arc(p, q, start, end));
+            }
+        }
+        List<NVector> points = new ArrayList<>();
+        List<GeographicSnapRounder.Junction> junctionPoints = new ArrayList<>();
+        for (GeographicRelateComputer.Node n : selection.points) {
+            if (n.vertex != null) points.add(n.vertex);
+            else junctionPoints.add(junctions.computeIfAbsent(n, GeographicOverlayGraph::junction));
+        }
+        GeographicSnapRounder.SnappedArcs snapped = GeographicSnapRounder.snapArcs(arcs, points, junctionPoints);
+        this.sites = snapped.sites;
+        this.bySite = new Node[sites.size()];
+        this.measures = selectionMeasures(selection, snapped);
+
+        int k = 0;
+        for (GeographicSelection.Run run : selection.runs) {
+            GeographicElements.Chain in = run.chain.source;
+            boolean line = run.role == GeographicSelection.LINE;
+            // a ring has the result to its left; a line has the direction of the first input line along it
+            boolean reversed = line ? run.direction < 0 : run.role == GeographicSelection.RIGHT;
+            Node first = null, last = null;
+            for (int i = run.first; i <= run.last; i++) {
+                int[] chain = snapped.chains[k++];
+                int segment = i;
+                Node previous = null;
+                for (int id : chain) {
+                    Node node = node(id, () -> in.zs == null ? NO_MEASURES : interpolate(in, segment, sites.get(id)));
+                    if (first == null) first = node;
+                    if (previous != null) {
+                        if (reversed) addSegment(A, !line, node, previous);
+                        else addSegment(A, !line, previous, node);
+                    }
+                    previous = last = node;
+                }
+            }
+            if (line) {
+                // result lines are not merged through the endpoints of input lines
+                if (isLineEnd(run.from)) first.endpoints[A]++;
+                if (isLineEnd(run.to)) last.endpoints[A]++;
+            }
+        }
+        int p = 0, j = 0;
+        for (GeographicRelateComputer.Node n : selection.points) {
+            int site = n.vertex != null ? snapped.pointSites[p++] : snapped.junctionSites[j++];
+            node(site, () -> crossingMeasures(n, sites.get(site))).point[A] = true;
+        }
+        finish();
+    }
+
+    private static GeographicSnapRounder.Junction junction(GeographicRelateComputer.Node n) {
+        return new GeographicSnapRounder.Junction(
+                EllipsoidConstructions.crossingVector(n.s.a, n.s.b, n.t.a, n.t.b));
+    }
+
+    private static boolean isLineEnd(GeographicRelateComputer.Node n) {
+        return n.endpoints[A] + n.endpoints[B] > 0;
+    }
+
+    // The measures of the vertices and points of the selection, per site: of the first operand where both have one
+    private Map<Integer, double[]> selectionMeasures(GeographicSelection selection,
+                                                     GeographicSnapRounder.SnappedArcs snapped) {
+        if (!anyMeasures()) return null;
+        Map<Integer, double[]> map = new HashMap<>();
+        int k = 0;
+        for (GeographicSelection.Run run : selection.runs) {
+            GeographicElements.Chain c = run.chain.source;
+            for (int i = run.first; i <= run.last; i++) {
+                int[] chain = snapped.chains[k++];
+                if (c.zs == null) continue;
+                if (i > run.first || run.fromAtVertex) map.putIfAbsent(chain[0], new double[]{c.zs[i], c.ms[i]});
+                if (i < run.last || run.toAtVertex) {
+                    map.putIfAbsent(chain[chain.length - 1], new double[]{c.zs[i + 1], c.ms[i + 1]});
+                }
+            }
+        }
+        if (selection.points.isEmpty()) return map;
+        // the measures at the nodes that are points: of an input point, else of a vertex
+        Map<GeographicRelateComputer.Node, double[]> atNode = new HashMap<>();
+        for (int pass = 0; pass < 2; pass++) {
+            for (int g = 0; g < 2; g++) {
+                GeographicRelateComputer.Operand operand = selection.arrangement.operand(g);
+                if (pass == 0) {
+                    if (elements[g].pointMeasures.isEmpty()) continue;
+                    for (int i = 0; i < operand.pointSegs.length; i++) {
+                        atNode.putIfAbsent(GeographicRelateComputer.find(operand.pointSegs[i].point),
+                                elements[g].pointMeasures.get(i));
+                    }
+                } else {
+                    for (GeographicRelateComputer.ChainData c : operand.chains) {
+                        if (c.source.zs == null) continue;
+                        for (int v = 0; v < c.nodes.length; v++) {
+                            if (c.nodes[v] == null) continue;
+                            atNode.putIfAbsent(GeographicRelateComputer.find(c.nodes[v]),
+                                    new double[]{c.source.zs[v], c.source.ms[v]});
+                        }
+                    }
+                }
+            }
+        }
+        int p = 0, j = 0;
+        for (GeographicRelateComputer.Node n : selection.points) {
+            int site = n.vertex != null ? snapped.pointSites[p++] : snapped.junctionSites[j++];
+            double[] zm = atNode.get(n);
+            if (zm != null) map.putIfAbsent(site, zm);
+        }
+        return map;
+    }
+
+    // the measures at a crossing point that is a point of the result: along the edge of the first operand, if any
+    private static double[] crossingMeasures(GeographicRelateComputer.Node n, NVector position) {
+        if (n.s == null) return NO_MEASURES;
+        GeographicRelateComputer.Seg seg = n.s.geom == A || n.t.geom != A ? n.s : n.t;
+        if (seg.chain.source.zs == null) seg = seg == n.s ? n.t : n.s;
+        GeographicElements.Chain in = seg.chain.source;
+        return in.zs == null ? NO_MEASURES : interpolate(in, seg.index, position);
+    }
+
+    private boolean anyMeasures() {
+        boolean any = false;
+        for (GeographicElements e : elements) {
+            for (GeographicElements.Chain c : e.chains) any |= hasMeasures(c.zs) || hasMeasures(c.ms);
+            for (double[] zm : e.pointMeasures) any |= !Double.isNaN(zm[0]) || !Double.isNaN(zm[1]);
+        }
+        return any;
+    }
+
     GeographicOverlayGraph(GeographicElements a, GeographicElements b) {
         this.elements = new GeographicElements[]{a, b};
+        this.operation = null;
         List<NVector[]> chains = new ArrayList<>();
         List<NVector> points = new ArrayList<>();
         for (GeographicElements e : elements) {
@@ -189,6 +359,11 @@ final class GeographicOverlayGraph {
                 node(s, () -> NO_MEASURES).point[g] = true;
             }
         }
+        finish();
+    }
+
+    // drops the edges that have collapsed, and sorts the stars
+    private void finish() {
         for (Edge e : edges) {
             if (e.delta[A] == 0 && e.delta[B] == 0 && !e.line[A] && !e.line[B]) continue;
             e.forward = new End(e, true);
@@ -209,12 +384,7 @@ final class GeographicOverlayGraph {
 
     // the measures of the input vertices and points, per site: the first one (of the first geometry first)
     private Map<Integer, double[]> collectMeasures(GeographicSnapRounder.Snapped snapped) {
-        boolean any = false;
-        for (GeographicElements e : elements) {
-            for (GeographicElements.Chain c : e.chains) any |= hasMeasures(c.zs) || hasMeasures(c.ms);
-            for (double[] zm : e.pointMeasures) any |= !Double.isNaN(zm[0]) || !Double.isNaN(zm[1]);
-        }
-        if (!any) return null;
+        if (!anyMeasures()) return null;
         Map<Integer, double[]> map = new HashMap<>();
         int k = 0, p = 0;
         for (GeographicElements e : elements) {
@@ -361,6 +531,11 @@ final class GeographicOverlayGraph {
         NVector r = reference;
         reference2 = Walks.reference(q -> nearInput(tree, segments, q) || samePosition(q, r) || antipodal(q, r));
         for (int g = 0; g < 2; g++) referenceDepth[g] = depthAt(elements[g], reference);
+        if (operation != null) {
+            // the graph is that of the result: R is in it or not
+            referenceDepth[A] = holds(operation, referenceDepth[A] > 0, referenceDepth[B] > 0) ? 1 : 0;
+            referenceDepth[B] = 0;
+        }
         int[] crossings = new int[2];
         walk(reference, reference2, crossings);
         for (int g = 0; g < 2; g++) reference2Depth[g] = referenceDepth[g] + crossings[g];

@@ -41,19 +41,20 @@ import java.util.Objects;
  * An empty result is an empty geometry of the dimension of the result: for an intersection the lower of the
  * dimensions of the operands, for a difference that of the first operand, otherwise the higher one.</p>
  *
- * <p><b>Guarantee.</b> All decisions are exact for the input doubles, and the result is snap rounded to positions
- * with double longitudes and latitudes ({@link GeographicSnapRounder}, see {@code docs/geographic-overlay.md}):</p>
+ * <p><b>Guarantee.</b> All decisions are exact for the input doubles. The operation is decided on the exact
+ * arrangement of the operands ({@link GeographicSelection}), and only its result is snap rounded to positions with
+ * double longitudes and latitudes ({@link GeographicSnapRounder}, see {@code docs/geographic-overlay.md}):</p>
  * <ul>
  *     <li>the result is valid;</li>
- *     <li>each vertex is a vertex or point of an operand, which does not move, or lies within
- *     10<sup>&minus;15</sup> rad (6.4 nm) of a crossing of two edges, or of an input edge;</li>
- *     <li>each edge lies within 1.1&middot;10<sup>&minus;15</sup> rad (7.04 nm) of the input edge it comes from;
- *     the operation is applied to the snap rounded operands, so the result is not within a bound of the exact
- *     result where parts of the operands are that close without touching;</li>
- *     <li>but operands that are disjoint are treated as such: their intersection is empty, their difference is the
- *     first operand, and their symmetric difference is their union;</li>
- *     <li>parts that are thinner than that can collapse; they are dropped;</li>
- *     <li>points are located in the snapped operands: exactly as in the input, unless an edge snaps onto them.</li>
+ *     <li>operands that are disjoint have an empty intersection, however close they are; geometry that is not part
+ *     of the exact result does not affect the result: it adds no vertex to it and cannot join parts of it;</li>
+ *     <li>each vertex is a vertex or point of an operand that lies on the exact result, which does not move, or
+ *     lies within 10<sup>&minus;15</sup> rad (6.4 nm) of a point where parts of the exact result meet, or of one of
+ *     its arcs;</li>
+ *     <li>the boundary, the lines and the points of the result lie within 1.1&middot;10<sup>&minus;15</sup> rad
+ *     (7.04 nm) of those of the exact result, and the other way round;</li>
+ *     <li>parts of the exact result that are within 10<sup>&minus;15</sup> rad of each other without touching can
+ *     be joined, and parts that are thinner can collapse; these are dropped.</li>
  * </ul>
  *
  * <p>The exterior ring of each polygon of the result is its ring with the largest region on its right: for a
@@ -63,7 +64,7 @@ import java.util.Objects;
  *
  * <p>The result has the coordinate reference system of the first operand. Its vertices keep the Z and M coordinates
  * of the operands (of the first operand where both have a vertex); a new vertex gets the values interpolated along
- * the edge it was created on.</p>
+ * the edge it was created on. Only vertices of the exact result give their values.</p>
  */
 public final class GeographicOverlay {
 
@@ -122,31 +123,16 @@ public final class GeographicOverlay {
         CoordinateReferenceSystem<P> crs = a.getCoordinateReferenceSystem();
         int dimension = resultDimension(op, typeDimension(a), typeDimension(b));
         if (ea.isEmpty() && eb.isEmpty()) return empty(dimension, crs);
-        if (op != Overlay.Operation.UNION && !ea.isEmpty() && !eb.isEmpty() && disjoint(ea, eb)) {
-            // The graph is built from the snap rounded operands, and snap rounding can bring disjoint operands
-            // together. The operation is decided here, on the input.
-            switch (op) {
-                case INTERSECTION:
-                    return empty(dimension, crs);
-                case DIFFERENCE:
-                    // the first operand, noded and normalised as any result
-                    eb = new GeographicElements();
-                    break;
-                default:
-                    op = Overlay.Operation.UNION;
-            }
+        // the operation is decided on the exact arrangement of the operands; only what it selects is rounded
+        GeographicSelection selection = GeographicSelection.of(ea, eb, op);
+        if (selection.boundaryEdges == 0 && selection.everywhere) {
+            throw new IllegalArgumentException("The result is the whole ellipsoid, which a Polygon cannot represent");
         }
-        GeographicOverlayGraph graph = new GeographicOverlayGraph(ea, eb);
+        if (selection.isEmpty()) return empty(dimension, crs);
+        GeographicOverlayGraph graph = new GeographicOverlayGraph(ea, eb, selection, op);
         graph.label();
-        graph.select(op);
-        return build(GeographicOverlayResult.of(graph, op), dimension, crs);
-    }
-
-    // Do the operands have no point in common? Decided exactly on the input; false for operands that the relate
-    // engine finds inconsistent (invalid polygons), which take the general path
-    private static boolean disjoint(GeographicElements a, GeographicElements b) {
-        GeographicRelateComputer computer = new GeographicRelateComputer(a, b);
-        return computer.compute().isDisjoint() && computer.inconsistencies == 0;
+        graph.select(Overlay.Operation.UNION);
+        return build(GeographicOverlayResult.of(graph, Overlay.Operation.UNION), dimension, crs);
     }
 
     /**

@@ -1,15 +1,17 @@
 # Geographic overlay
 
 *Design note for phase G6 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Status:
-implemented.*
+implemented. Revised 21 December 2026 (G14–G16): the result is selected on the exact arrangement of the operands,
+and only what is selected is snap rounded. Until then both operands were snap rounded first, and the operation was
+applied to the rounded operands.*
 
 This note covers the overlay operations on geographic geometries: intersection, union, difference, symmetric
 difference and `unaryUnion`. They follow the planar `Overlay` ([`exact-cga.md`](exact-cga.md), §`Overlay`), on the
 sphere of surface normals:
-- the snap rounding of G5 ([`geographic-snap-rounding.md`](geographic-snap-rounding.md)) replaces the planar
-  `SnapRounder`;
-- the depth labelling of the relate engine ([`geographic-relate.md`](geographic-relate.md), §2–§5) replaces the
-  planar ray casting.
+- the exact arrangement of the relate engine ([`geographic-relate.md`](geographic-relate.md), §2–§5) decides the
+  operation, where the planar overlay casts rays in the rounded arrangement;
+- the snap rounding of G5 ([`geographic-snap-rounding.md`](geographic-snap-rounding.md)), in its form for arcs
+  (§14 there), replaces the planar `SnapRounder`.
 
 Two things have no planar counterpart, because the sphere has no unbounded face:
 - a **reference position R** carries the depth of each operand (decision D5);
@@ -17,10 +19,12 @@ Two things have no planar counterpart, because the sphere has no unbounded face:
 
 | Class | Package `org.geolatte.geom.cga.geographic` | Content |
 |---|---|---|
-| `GeographicOverlay` | public | the operations, the result geometry, Z and M |
-| `GeographicOverlayGraph` | internal | snapped graph, reference positions, labelling, selection |
+| `GeographicOverlay` | public | the operations, the result geometry |
+| `GeographicRelateComputer` | internal | the exact arrangement of the operands (`arrange`) |
+| `GeographicSelection` | internal | the operation on the cells of the arrangement; runs |
+| `GeographicSnapRounder` | internal | G5 for arcs between junctions, with isolated points as sites |
+| `GeographicOverlayGraph` | internal | the snapped graph of the result, reference positions, labelling, Z and M |
 | `GeographicOverlayResult` | internal | boundary cycles, grouping into polygons, lines, points |
-| `GeographicSnapRounder` | internal | G5, extended with isolated points as sites |
 
 `DefaultGeographicGeometryOperations` exposes them as `intersection`, `union`, `difference`, `symmetricDifference`
 and `unaryUnion`. Different CRSs throw an `IllegalArgumentException`, as for relate.
@@ -36,47 +40,40 @@ and `unaryUnion`. Different CRSs throw an `IllegalArgumentException`, as for rel
   operand for a difference, otherwise the higher one.
 
 **Guarantees.** All decisions are exact for the positions that the input doubles represent
-(`geographic-kernel.md` §1).
-- The result is valid under the rules of `isValid` (D3).
-- Every vertex is one of:
-  - an input vertex or point, which does not move;
-  - a crossing site, within ρ = 10⁻¹⁵ rad of the exact crossing;
-  - an anchor, within ρ of the input edge.
-- Every snapped chain lies within κρ = 1.1·10⁻¹⁵ rad (7.04 nm) of **its own input edge**, and the other way round.
-- The operation selects cells of the **snapped** arrangement, and the result is a closed point set.
-- Isolated points are located in the snapped operands. That is exactly as in the input, unless an edge snaps onto
-  them (§2).
+(`geographic-kernel.md` §1). Write E for the exact result: the closure of the set of points for which the
+operation holds.
+- **The operation is decided on the input.** Which faces, edges and nodes of the arrangement of the operands
+  belong to E is decided before anything is rounded (§2). Operands that are disjoint have an empty intersection,
+  however close they are, and a difference does not lose what the other operand merely passes close to.
+- **Only E is rounded.** The boundary arcs, lines and points of E are snap rounded together. Geometry of the
+  operands that is not part of E has no influence on the result: it adds no vertex to it, does not bend it, and
+  cannot join parts of it (snap note §14.3; one step of that claim, about anchors, is not proven).
+- **Vertices.** Every vertex of the result is one of:
+  - a vertex or point of an operand that lies on E, which does not move;
+  - the site of a point where parts of E meet in the interior of an edge, within ρ = 10⁻¹⁵ rad of that point;
+  - an anchor, within ρ of the arc it is added for;
+  - the site of a quarter point of an arc of a quarter turn or more that ends at a crossing (snap note §14.4).
+- **Distance.** Every arc of E is replaced by a chain that lies within κρ = 1.1·10⁻¹⁵ rad (7.04 nm) of that arc,
+  ends included, and the other way round. So every point of the boundary, the lines and the points of the result
+  is within κρ of E, and every point of the boundary, lines and points of E within κρ of the result.
+- **Connected.** Parts of E that meet in a point meet in the site of that point.
+- The result is valid under the rules of `isValid` (D3), and is a closed point set.
 
-**Disjoint operands (G13).** If the operands have no point in common, then
-- the intersection is empty, of the dimension of §1;
-- the difference is the first operand, noded and normalised as any result;
-- the symmetric difference is the union.
+**What rounding still does.** These follow from snap rounding, and concern E itself.
+- Parts of E that are within ρ of each other without touching can snap onto common sites. The lines (−1 0, 1 0)
+  and (−0.5 10⁻¹⁴, 0.5 10⁻¹⁴) are disjoint. Their union is both lines, and in it the first is routed through the
+  endpoints of the second, 1.1 nm away. Their intersection is empty and each difference is one line, unchanged.
+- Parts of E thinner than κρ may collapse, and are then dropped. A face of E can lose such a part, and a line of
+  E shorter than that can vanish.
+- Inside the band of κρ around the boundary of E, a point can be on the other side of the rounded boundary. Outside
+  the band the result and E agree (Lemma 1).
+- A difference is closed: the difference of the line (0 0, 30 0) and the point (15 0) is the whole line. This is
+  the semantics, and holds without any rounding.
 
-`relate` decides this exactly on the input, before any rounding (`GeographicRelateComputer`, on the elements that
-the overlay has extracted). The difference and the symmetric difference then take the general path with an empty
-second operand, or as a union, so the selection cannot see the other operand. The check costs one relate per
-operation other than union. Measured with `GeographicBenchmark` (n = 1,000): the intersection of the noisy
-polygons takes 2,308 µs instead of 1,990 µs (16%), and that of the tiles 7,461 µs instead of 7,009 µs (6%).
-
-It is skipped, and the general path taken, when an operand is empty or when the relate engine finds its depths
-inconsistent (an invalid polygon).
-
-**What is not guaranteed.** For operands that intersect, the result is not within a bound of the exact Boolean
-result.
-- Parts of the two operands that are within ρ of each other can snap onto common sites, and the operation is then
-  applied to the merged parts. The lines (−1 0, 1 0) and (−0.5 10⁻¹⁴, 0.5 10⁻¹⁴) are disjoint: the second lies
-  strictly north of the equator. Snap rounding routes the first through the endpoints of the second, so the
-  snapped lines share 111 km. Until G13 that was their intersection, and it was missing from their differences.
-- The same stretch is still returned when something else makes the operands intersect: the collections of each
-  line with the point (5 5) have that point in common, and their intersection is the point and the 111 km.
-- The union of disjoint operands takes the general path as well: parts within ρ of each other are merged in it,
-  within the bound of each part to its own input edge.
-- Parts thinner than κρ may collapse, and are then dropped.
-- A difference is closed: the difference of the line (0 0, 30 0) and the point (15 0) is the whole line. This
-  holds without any rounding.
-
-The remedy is to select the result in the exact arrangement of the operands and to snap round only what is
-selected (phases G14–G16 of the plan).
+**What is not proven.** Termination of the snap rounding depends on the accuracy of the anchor construction, which
+is not certified (snap note §7, R11). The grid search of `LonLatGrid.snap` verifies each position it returns, but
+its window is not proven sufficient for all input (`geographic-snap-bound.md`). Both fail with an exception, not
+with a wrong result, and the output of the snap rounding is checked exactly on every call.
 
 **Conventions.**
 - Every result ring has the result on its left (D3).
@@ -86,33 +83,65 @@ selected (phases G14–G16 of the plan).
 - A result that is the whole ellipsoid has no boundary, and a `Polygon` cannot represent it. The operations throw an
   `IllegalArgumentException` (§6).
 
-## 2. Snap rounding
+## 2. Selection, then snap rounding
 
-The lines and rings of both operands are snap rounded together (G5), and so are their isolated points.
+**The arrangement.** `GeographicRelateComputer.arrange` builds the exact arrangement of the two operands (relate
+note §5): nodes, which are vertices or crossing points, open edges between them, and for every edge the depth of
+each operand on its left and on its right. A crossing point is not constructed. Nothing is rounded.
 
-**Points as sites.** A point is a site like an input vertex: it never moves, and it has a hot region. Edges whose
-hot region it meets snap onto it. The G5 theorem is about the set of sites, not about where they come from:
-- a site that an edge does not snap onto keeps its side of that edge;
-- a site that lies on an edge becomes one of its vertices.
+**Selection** (`GeographicSelection`). The location relative to each operand is constant on every face, edge and
+node. The operation is evaluated on each of them:
+- a face is in the result if the operation holds for "the depth of the operand is positive";
+- an edge between a face in the result and a face outside it is a **boundary** edge, kept with the side of the
+  result;
+- an edge with no face of the result next to it is a **line** edge if the operation holds for "the edge is in the
+  operand": on one of its lines, or on or in one of its polygons;
+- a node at which no edge or face of the result lies is a **point** if the operation holds for "the node is in
+  the operand".
 
-So a point that is not within ρ of an edge keeps its exact location relative to the other operand. A point that an
-edge snaps onto lies on the snapped edge. Either way, its location in the snapped graph is consistent with the
-result. The planar double-grid overlay differs here: it locates points in the input, so a point may end up within
-an ulp of a result line without lying on it.
+E is the closure of the selected faces, edges and points. Without boundary edges, all faces are in E or none is,
+which one edge decides; all of them is the whole ellipsoid (§6).
 
-The rounder returns the site index of each vertex and of each point. These are the node identities of the graph.
+**Runs.** An edge of the arrangement follows a chain of an operand from node to node, through the vertices of
+the chain in between. Selected edges are joined into runs. A node in the interior of a segment is not an end of
+a run if exactly two selected edges meet there, both parts of that segment with the same role, and no other chain
+along them has a vertex there. Such a node exists only because of geometry that is not selected: an edge of the
+other operand that crosses a line of E, or a point that lies on it. Skipping it is what keeps that geometry out of
+the result: the difference of a line and a line that crosses it is the first line, with no vertex at the crossing.
+- A bent chain stays bent: a run is the sequence of its segments, not the arc between its ends.
+- Where a run ends in the interior of a segment, its end is that node: a vertex of another chain, or a crossing
+  point.
+
+**Arcs.** Each segment of a run is an arc for the snap rounding (snap note §14.1): the edge that supports it, and
+its two ends. An end at a crossing point is a **junction**, the exact vector of the crossing. All runs that end
+at one node share one junction object.
+
+**Snap rounding.** The arcs and the points are rounded together (`GeographicSnapRounder.snapArcs`). Each arc
+becomes the chain of the sites whose hot regions it meets, from the owner of its start to the owner of its end.
+The proofs are in the snap note, §14.2. Points are sites, as before:
+- a site that a chain does not pass through keeps its side of every rounded cycle;
+- a point of E that an arc of E snaps onto lies on the rounded arc, and is absorbed by it.
+
+A point of E at a crossing point (two lines that cross, intersected) is the owner of that junction.
+
+The rounder returns the sites of each arc. These are the node identities of the graph.
 
 ## 3. The graph
 
+The graph is that of the **result**, as if the result were a single geometry: the boundary runs are its rings,
+the line runs its lines and the selected nodes its points. (For the buffer, `GeographicOverlay.positive` still
+builds the graph of the offset curves directly, from whole edges.)
 - **Nodes** are sites, so positions with the same normal direction (the poles, ±180°) are one node.
 - **Edges** are consecutive sites of the snapped chains. Edges with the same pair of sites are merged. This is
   well defined: an edge is the minor arc, and G5 never produces antipodal neighbours.
-- Each edge carries, per operand:
-  - the sum of the ring deltas along it, +1 per ring traversed in its own direction (D3: the interior of every
-    ring lies to its left);
+- Each edge carries:
+  - the sum of the deltas of the boundary chains along it, +1 per chain in the direction that has the result on
+    its left;
   - a line flag;
-  - the direction of the first line along it.
-- Edges whose deltas sum to 0 and that carry no line are collapsed parts, and are dropped.
+  - the direction of the first input line along it.
+- Edges whose deltas sum to 0 and that carry no line are collapsed parts, and are dropped. Two boundary arcs of E
+  that are rounded onto the same edge in opposite directions cancel: the strip between them, of E or of its
+  complement, was thinner than κρ.
 - By G5, edges meet only at shared nodes or along identical edges. Edges on the same great ellipse (the equator,
   meridians) need no special treatment: their overlapping parts were already merged into shared edges.
 - **Stars** are sorted counterclockwise with `compareDirections`. Every node is a site, so there are no implicit
@@ -121,53 +150,56 @@ The rounder returns the site index of each vertex and of each point. These are t
 ## 4. Depths and the reference position
 
 The depth of an operand at a point off its rings is Σ_rings ℓ_r − Σ_P (k_P − 1), as in relate (§2 there). The
-labels must be those of the *snapped* geometry, because the result is assembled from snapped edges.
+graph has one depth, that of the result: 1 on E, 0 outside it. The labels must be those of the *snapped*
+boundary, because the result is assembled from snapped edges.
 
 **Reference position R.**
 - R is a pseudo-random position (`Walks.reference`, fixed seed) farther than ε = 10⁻¹³ rad from every input edge
-  and every input point. The rejection is decided exactly, with `compareEdgeDistance` and `compareDistance`, on the
-  candidates of a box query.
-- Its depths d_g(R) are computed on the *input* rings, with `leftOf` as in relate.
+  and every input point of both operands. The rejection is decided exactly, with `compareEdgeDistance` and
+  `compareDistance`, on the candidates of a box query.
+- The depths of the operands at R are computed on the *input* rings, with `leftOf` as in relate. The depth of the
+  result at R is 1 if the operation holds for them, and 0 otherwise.
 
-**Lemma 1 (the snapped rings have the depth of the input at R).** Let B be the set of points within κρ of the input
-ring edges. For any two points x, y outside B, and any path from x to y, the signed number of crossings with an
-input ring r equals that with its snapped ring r′.
+**Lemma 1 (the snapped boundary has the depth of E at R).** Let Γ be the boundary arcs of E, with E on their
+left, and Γ′ their chains. Let B be the set of points within κρ of Γ. For any two points x, y outside B, and any
+path from x to y, the signed number of crossings with Γ equals that with Γ′.
 
-*Proof.* By G5, the chain of an input edge e = a→d runs from a to d, and its sites are sorted by azimuth along e
-(Lemma 1 of the snap note). So the chain is a graph over e: every azimuth t in [0, L] meets exactly one point c(t)
-of the chain. Every point of the chain lies within κρ of e (G5, guarantee 4).
+*Proof.* Take an arc g from X₀ to X₁, with chain g′ from b₀ = o(X₀) to b₁ = o(X₁). The closed curve
+g · [X₁, b₁] · reverse(g′) · [b₀, X₀] lies within κρ of g: g′ by the bound of the snap note (§14.2 (f)), and the
+connectors because an owner is within ρ of its junction. The set of points within κρ of an arc shorter than π is
+a disk, so the curve is contractible in it, and has winding number 0 around every point outside it. A path
+between two points outside B therefore has signed crossing number 0 with it.
 
-The arcs from the point of e at azimuth t to c(t) define a homotopy from e to its chain with fixed endpoints. Each
-arc is shorter than κρ, so it stays within κρ of e. Concatenated over the ring, this is a homotopy from r to r′
-inside B.
+Γ is a union of closed cycles of arcs, because it is the boundary of E. Sum over the arcs of a cycle: the
+connectors cancel, since the two arcs at a junction have the same owner, and at a vertex there is no connector.
+What remains is the crossing number with the cycle minus that with its chain. ∎
 
-The signed intersection number of a path with a closed curve is invariant under homotopies of the curve that avoid
-the path's endpoints. ∎
-
-R lies outside B: it is ε ≫ κρ away from the input. The nodes of the graph do not: every node on an input ring
-lies in B. So the lemma anchors the depth at R only, and the sectors at the nodes are labelled by walking through
-the snapped arrangement from R (§5). Walks therefore anchor the depth
-function of the snapped arrangement at R with the input value d_g(R). This is also the depth of the snapped
-geometry far from the input. A snapped ring may be non-simple (a collapsed spike runs back and forth), but only
-signed crossing counts are used, which need no simplicity.
+R lies outside B: it is ε ≫ κρ away from the input. So the depth function of Γ′, anchored at R with the value of
+E there, agrees with the indicator of E everywhere outside B. Inside B it is what the crossings with Γ′ make it,
+and a face is in the result if it is positive. The nodes of the graph lie in B, so the sectors at the nodes are
+labelled by walking through the snapped arrangement from R (§5). A snapped cycle may be non-simple (a collapsed
+spike runs back and forth), but only signed crossing counts are used, which need no simplicity.
 
 **A second reference R₂** is chosen the same way, distinct from R and not antipodal to it. Its depth comes from the
 walk R → R₂ across the snapped edges. It is used for nodes antipodal to R, where the walk from R is undefined.
 
 ## 5. Labelling and selection
 
-**Labelling** is that of the relate engine (§5 there), on the snapped graph:
+**Labelling** is that of the relate engine (§5 there), on the snapped graph of the result:
 - The nodes are visited in Hilbert order of their (lon, lat).
 - A new component is reached by a walk (`Walks.crossing`, `Walks.sector`) from the start node of the previous
   component, or from R (R₂) when that node is antipodal. The walk crosses the snapped ring edges, found with a box
   tree over them. Each crossing counts with the edge's delta.
 - Depths then propagate around the stars and along the edges.
 - A node without edges (an isolated point) gets its depth directly.
-- Inconsistent depths mean invalid input, and throw an `IllegalStateException`, as in the planar overlay.
+- Inconsistent depths in the exact arrangement mean invalid input, and throw an `IllegalStateException`, as in
+  the planar overlay.
 
-**Selection** is as in the plane:
-- an edge side is in the result if the operation holds for the depths there (> 0 means inside);
-- an edge is a result line if the operation holds for the edge itself, and neither side is in the result.
+**Selection in the snapped graph** only has to read the labels, since the operation was applied in §2:
+- an edge side is in the result if its depth is positive;
+- an edge is a result line if it carries a line and neither side is in the result;
+- a node is a result point if it is a point and no result edge leaves it. A node without edges must also lie
+  outside the result faces, which its depth decides.
 
 ## 6. Assembly
 
@@ -237,8 +269,9 @@ tan(E/2) = det(a, b, c) / (1 + a·b + b·c + c·a). These are accurate for the n
 leaves near nearly coincident vertices. Turning angles (Gauss–Bonnet) are not: the direction of such an edge is
 undefined in doubles. The choice is a convention only, and every outcome is valid.
 
-**Whole ellipsoid.** If the result has no boundary cycle, it is either empty or the whole sphere. Which one is
-decided at R: it is the whole sphere if the operation holds there. The whole sphere throws an
+**Whole ellipsoid.** If E has no boundary edge, it has no area or is the whole sphere. Which one is decided in
+the arrangement, on the faces next to any edge (§2). If the boundary of E collapses entirely in the rounding, it
+is decided at R. The whole sphere throws an
 `IllegalArgumentException`. Examples: the union of a polygon and its complement, or their symmetric difference.
 
 **Lines and points.**
@@ -253,9 +286,12 @@ decided at R: it is the whole sphere if the operation holds there. The whole sph
 
 The result has the CRS of the first operand, and the longitudes and latitudes of the sites:
 - An input vertex keeps its own coordinates: a pole or the antimeridian keeps the longitude it was given.
-- A node at an input vertex or point takes its Z and M, from the first operand first.
-- A new node takes the values interpolated along the input edge it was created on, by the fraction of the angle
-  from the edge's start.
+- A node at a vertex of a selected chain, or at a selected point, takes its Z and M. Where several have one, the
+  first run counts: runs follow the chains of the first operand, then those of the second. Only what is selected
+  is a source: a vertex of geometry that is not part of E gives nothing.
+- A new node takes the values interpolated along the segment of the run it was created on, by the fraction of
+  the angle from the segment's start. An edge shared by both operands is a run of the first.
+- A point of E at a crossing of two edges is interpolated along the edge of the first operand.
 
 ## 8. Verification
 
@@ -277,7 +313,22 @@ The cases:
 - lines and points: clipping, direction, absorption, noding;
 - `unaryUnion` of overlapping collections;
 - nearly coincident copies, shifted by 0 to 4·10⁻¹⁵ rad;
-- random star polygons, also against complements.
+- random star polygons, also against complements;
+- **disjoint lines 1.1 nm apart,** alone and in collections with a common point: the intersection is empty, or
+  that point; each difference is one line;
+- **three components that a discarded part would join:** two lines 4.4 nm on either side of the equator, and a
+  part of the equator whose start, between them, is taken away. The result has three lines, and is the same when
+  the discarded start is elsewhere;
+- **geometry that is not selected:** a line minus a line that crosses it, minus a point on it, or united with
+  that point, is the line; a polygon minus a line through it is the polygon; a cut with different ends beyond it
+  gives the same result;
+- **an edge of nearly a half turn cut near its end** (snap note §14.4);
+- the measures of a crossing point.
+
+**`GeographicSelectionTest`** asserts the selected cells before any rounding: the common point of two mixed
+collections, a shared boundary, a tangent point, a bent line, a crossing with geometry that is not selected,
+coincident parts traversed in reverse, three lines through one point, overlapping collections, a line minus a
+point on it, and a polygon with its complement.
 
 **`GeographicGeometryOperationsTest`**:
 - the API;
@@ -292,6 +343,30 @@ the identities:
 - complements against polygons.
 
 ## 9. Performance
+
+**Since G16** (`GeographicBenchmark`, n = 1,000, 3 forks, against the commit before G14, which rounded both
+operands whole and ran a relate first for operations other than union):
+
+| Operation | Shape | Before | G16 |
+|---|---|---|---|
+| intersection | noisy polygons | 2,227 µs | 1,333 µs |
+| intersection | tiles | 7,607 µs | 1,119 µs |
+| union | noisy polygons | 1,986 µs | 1,444 µs |
+| union | tiles | 7,139 µs | 1,791 µs |
+
+The arrangement costs about one relate (360 µs and 660 µs for these shapes). It is paid back because only the
+selected arcs are rounded, and because arcs meet only at their ends, so the rounder does not search for
+crossings. The tiles gain most: almost all of their edges are shared or interior, and are not in the result.
+
+**Disjoint operands** are the case that does not gain: two star polygons of 1,000 vertices that do not meet,
+best of 400 runs. The intersection takes 488 µs against 429 µs, because the arrangement keeps the source of every
+edge where the earlier check ran a plain relate. The union takes 2,229 µs against 1,960 µs: everything is selected,
+and the arrangement comes on top of the rounding. The difference (1,410 against 1,483 µs) and the symmetric
+difference (2,236 against 2,457 µs) are slightly faster. Relate itself is unchanged (359 µs and 659 µs on the
+benchmark shapes, before and after).
+
+The figures below are from G6, before this change, and are kept for the comparison with the planar overlay. They
+have not been measured again.
 
 Per operation, best of several runs after warm-up, on one machine. The geographic overlay is compared with the
 planar `Overlay` on the same coordinates, read as planar, and with geographic relate.

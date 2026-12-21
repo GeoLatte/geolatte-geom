@@ -6,7 +6,7 @@ open. For users, the [manual](manual.md#operations-on-geographic-geometries) des
 
 *Revised 21 December 2026, after a validation of the design notes against the implementation. It found
 counterexamples to several guarantees that this plan stated. The statements below are corrected, the fixes are
-phases G10–G13 (§6), and what is still open is listed in §7 (R7–R11).*
+phases G10–G16 (§6), and what is still open is listed in §7 (R7–R11).*
 
 Related documents:
 - [`geographic-snap-bound.md`](geographic-snap-bound.md): the edge model (section 1.1) and the snap bound.
@@ -110,16 +110,20 @@ arithmetic. The exceptions are the open items of §7.
 - Results of the constructions are valid, under the rules of `isValid` with the orientation rule D3, checked
   exactly on the stored doubles.
 - Predicates are consistent with each other: they are read from one DE-9IM matrix of the represented positions.
-- Every construction states its bound: input vertices never move, crossing points move at most r_X, and every
-  snapped edge deviates at most κρ = 1.1·10⁻¹⁵ (7.04 nm) from **its own input edge**.
-- **Not guaranteed: a bound between the result and the exact Boolean result.** The overlay snap rounds both
-  operands and then selects the result in the snapped arrangement. Parts within ρ of each other can merge, and
-  the operation is then applied to the merged parts.
-  - Example: the lines (−1 0, 1 0) and (−0.5 10⁻¹⁴, 0.5 10⁻¹⁴) are disjoint, and `intersects` is false. Snapping
-    routes the first line through the endpoints of the second, so the two share 111 km.
-  - Since G13 the result is right when the operands are disjoint: the intersection is empty, the difference is
-    the first operand, and the symmetric difference is the union. For operands that intersect elsewhere the
-    defect remains until the result is selected in the exact arrangement, before snap rounding (R10).
+- Every construction states its bound: input vertices never move, crossing points move at most ρ, and every
+  snapped arc deviates at most κρ = 1.1·10⁻¹⁵ (7.04 nm) from **the arc it replaces**.
+- **The overlay decides on the input and rounds only its result** (G14–G16). The operation is evaluated on the
+  exact arrangement of the operands, and the boundary, lines and points that it selects are snap rounded. The
+  boundary, lines and points of the result are therefore within κρ of those of the exact result, and the other
+  way round (`geographic-overlay.md` §1).
+  - Example: the lines (−1 0, 1 0) and (−0.5 10⁻¹⁴, 0.5 10⁻¹⁴) are disjoint, and `intersects` is false. Their
+    intersection is empty, also when each is in a collection with a point that they have in common. Until G13
+    it was 111 km of line, because both operands were snap rounded first and the first line was routed through
+    the endpoints of the second.
+  - Geometry that is not part of the result does not affect it: a line minus a line that crosses it is the
+    first line, without a vertex at the crossing.
+  - What remains is snap rounding of the result itself. Parts of it within ρ of each other can merge, as the two
+    lines above do in their union, and parts thinner than κρ can collapse.
 - The results are closed point sets. The difference of a line and a point on it is the whole line.
 - An overlay whose result is the whole ellipsoid (for example the union of a polygon and its complement) throws an
   `IllegalArgumentException`: a `Polygon` cannot represent it, as it has no boundary.
@@ -211,8 +215,9 @@ Status values: done, in progress, open.
 | G12 | Positions as exact products | `NVector` keeps the four factors of `sincosd`; the position is the ray of (cφ·cλ, cφ·sλ, sφ) with exact products, so that every meridian is an exact plane. Predicates, constructions and the grid check use these components. `geographic-kernel.md` §1, §3. Tests: `EllipsoidPredicatesTest`, `NVectorTest`, `GeographicValidationTest` | done |
 | G13 | Overlay of disjoint operands | Intersection, difference and symmetric difference of operands that `relate` finds disjoint do not pass through the joint snap rounding. `geographic-overlay.md` §1. Tests: `GeographicOverlayTest`, `GeographicValidationTest` | done |
 | G14 | The exact arrangement | `GeographicRelateComputer.arrange` gives the nodes, sorted stars, edges and depths to the matrix and to the overlay. `GeographicSelection` evaluates the operation on the faces, edges and nodes, and joins the selected edges into runs that end only where the selection itself meets (R10). `geographic-relate.md` §5. Tests: `GeographicSelectionTest`. Not used by the overlay before G16 | done |
-| G15 | Snap rounding of the selected parts | Chains of selected subarcs between junctions that are not sites; shared with the fixed grid (F2 of `geographic-fixed-grid.md`, whose §5 has the proof changes) (R10) | open |
-| G16 | Assembly from the selection; `complement` | The result built from signed result boundaries; a polygonal complement that can change the number of polygons (R10) | open |
+| G15 | Snap rounding of the selected parts | `GeographicSnapRounder.snapArcs`: arcs that end at junctions, exact crossing points that are not sites. A junction has a candidate site, a function of its ray, and is represented by its owner, the nearest site; the chain of an arc runs between the owners of its ends. An arc of a quarter turn or more that ends at a junction is cut a quarter turn from its start. The proofs of G5 extended (`geographic-snap-rounding.md` §14), with the open steps listed there. The same machinery as F2 of `geographic-fixed-grid.md`. Tests: `GeographicSnapRounderTest` (R10) | done |
+| G16 | The overlay on the selection | All four operations and `unaryUnion` select on the exact arrangement, round the selected arcs and points (G15), and assemble the result from a graph of the result alone: the boundary runs as rings with the result on their left, the reference depth as the operation at R. The check for disjoint operands of G13 is gone, since the selection subsumes it. Z and M come from selected geometry only. The buffer keeps the graph of whole edges. `geographic-overlay.md`. Tests: `GeographicOverlayTest`, `GeographicValidationTest`. Measured (n = 1,000): intersection 1.3 ms against 2.2 ms (noisy polygons) and 1.1 ms against 7.6 ms (tiles); union 1.4 against 2.0 ms and 1.8 against 7.1 ms (R10) | done |
+| G17 | `complement` | A polygonal complement that can change the number of polygons (`reverse` is the complement for a single ring only) | open |
 
 Order: G1 → G2 makes the measures usable early. G3 → G4 → G5 → G6 is the critical path for topology. G7 and G8
 depend on G3 and G6 respectively.
@@ -256,7 +261,9 @@ depend on G3 and G6 respectively.
   (`geographic-area-distance.md` §3.2).
 - **R9: the buffer lemma.** The proof that the pieces lie inside the buffer has open steps: the assumption
   h ≤ d, the absence of interior maxima, and the length of the spokes (`geographic-buffer.md` §2).
-- **R10: the result of an overlay relative to the exact Boolean result** (§3.4): G14–G16.
+- **R10: the result of an overlay relative to the exact Boolean result** (§3.4): done in G14–G16. What remains
+  of it is `complement` (G17), and one step of the claim that geometry outside the result has no influence: the
+  anchor construction as a function of the great ellipse (`geographic-snap-rounding.md` §14.3).
 - **R11: the proofs of the snap rounding.** The accuracy of the anchor construction is not certified, so
   termination is conditional (`geographic-snap-rounding.md` §7, §9); the window theorem of the snap bound needs
   scaled vectors and a subnormal case (`geographic-snap-bound.md` §3).

@@ -362,4 +362,99 @@ public class GeographicOverlayTest {
     private static Geometry<?> part(Geometry<?> g, int i) {
         return ((AbstractGeometryCollection<?, ?>) g).getGeometryN(i);
     }
+
+    // ---- the result is selected on the exact arrangement, and only what is selected is rounded -------------------
+
+    private static LineString<G2D> line(double... lonLat) {
+        List<G2D> positions = new ArrayList<>();
+        for (int i = 0; i < lonLat.length; i += 2) positions.add(g(lonLat[i], lonLat[i + 1]));
+        return linestring(WGS84, positions.toArray(new G2D[0]));
+    }
+
+    /**
+     * Two lines at 4.4 nm on either side of the equator, and a part of the equator that starts between them. The
+     * part of the equator that remains starts 222 km further, so the result has three components. The start that
+     * is taken away lies within the snap radius of both lines; it is not rounded, so it cannot join them.
+     */
+    @Test
+    public void partsThatAreNotInTheResultDoNotJoinItsComponents() {
+        LineString<G2D> north = line(-1, 4e-14, 1, 4e-14), south = line(-1, -4e-14, 1, -4e-14);
+        Geometry<G2D> expected = multilinestring(north, south, line(2, 0, 3, 0));
+        assertEquals(expected, difference(multilinestring(north, south, line(0, 0, 3, 0)), line(0, 0, 2, 0)));
+        // the control: with another start, the selected geometry is the same, and so is the result
+        assertEquals(expected, difference(multilinestring(north, south, line(1.5, 0, 3, 0)), line(1.5, 0, 2, 0)));
+    }
+
+    /**
+     * Geometry that is not in the result leaves no trace in it: no vertex where it crosses or touches the result.
+     */
+    @Test
+    public void geometryThatIsNotSelectedDoesNotChangeTheResult() {
+        LineString<G2D> bent = line(0, 0, 1, 0.2, 1, 1);
+        assertEquals(bent, difference(bent, line(0.5, -1, 0.4, 1)));
+        assertEquals(bent, difference(bent, pt(1, 0.5)));
+        assertEquals(bent, union(bent, pt(1, 0.5)));
+        Polygon<G2D> square = box(0, 0, 1, 1);
+        assertEquals(square, difference(square, line(-1, 0.3, 2, 0.6)));
+        assertEquals(square, union(square, line(0.2, 0.3, 0.8, 0.6)));
+        // the part of the line outside the polygon ends on its boundary, which gets that vertex
+        Geometry<G2D> u = union(square, line(0.5, 0.5, 2, 0.5));
+        assertTrue(u instanceof GeometryCollection);
+        assertTrue(GeographicValidity.isValid(u));
+        // the same cut, with different ends beyond it: the same result
+        Geometry<G2D> cut = difference(line(-1, 0.3, 1, 0.1), polygon(WGS84, ring(g(0.1, -1), g(2, -1), g(2, 1),
+                g(0.3, 1), g(0.1, -1))));
+        assertEquals(cut, difference(line(-1, 0.3, 1, 0.1, 1.5, 0.7), polygon(WGS84, ring(g(0.1, -1), g(3, -1),
+                g(2.5, 1.5), g(0.3, 1), g(0.1, -1)))));
+        assertEquals(2, cut.getNumPositions());
+        assertEquals(g(-1, 0.3), cut.getPositionN(0));
+    }
+
+    /**
+     * An edge of nearly a half turn, cut just before its end: the site of the cut can lie at the antipode of the
+     * start. The part that remains is cut in two, a quarter turn from its start.
+     */
+    @Test
+    public void anEdgeOfNearlyAHalfTurnCutNearItsEnd() {
+        LineString<G2D> line = line(-179.951, 0, 0.04900000000000659, 0);
+        Polygon<G2D> polygon = polygon(WGS84, ring(g(0.04900000000000659, 0.00001), g(0.04900000000000658, -1),
+                g(1, -1), g(1, 1), g(0.04900000000000659, 0.00001)));
+        Geometry<G2D> d = difference(line, polygon);
+        assertTrue(GeographicValidity.isValid(d));
+        assertEquals(3, d.getNumPositions());
+        assertEquals(g(-179.951, 0), d.getPositionN(0));
+        assertEquals(-89.951, d.getPositionN(1).getLon(), 1e-13);
+        assertEquals(0, d.getPositionN(1).getLat(), 0);
+        assertEquals(0.049, d.getPositionN(2).getLon(), 1e-13);
+        // what the polygon keeps of the line is shorter than the snap radius, and collapses
+        assertTrue(intersection(line, polygon).isEmpty());
+    }
+
+    @Test
+    public void mixedCollectionsWithDisjointLines() {
+        LineString<G2D> equator = line(-1, 0, 1, 0), north = line(-.5, 1e-14, .5, 1e-14);
+        Geometry<G2D> a = geometrycollection(equator, pt(5, 5)), b = geometrycollection(north, pt(5, 5));
+        assertEquals(pt(5, 5), intersection(a, b));
+        assertEquals(pt(5, 5), intersection(b, a));
+        assertEquals(equator, difference(a, b));
+        assertEquals(north, difference(b, a));
+        // both lines are in the symmetric difference and in the union, and there they are rounded together: the
+        // equator passes within the snap radius of the ends of the other line, and snaps onto them
+        assertEquals(union(equator, north), symDifference(a, b));
+        Geometry<G2D> u = union(a, b);
+        assertTrue(GeographicValidity.isValid(u));
+        assertTrue(GeographicRelate.equalsTopologically(u, geometrycollection(union(equator, north), pt(5, 5))));
+    }
+
+    @Test
+    public void aCrossingPointGetsTheMeasuresOfTheFirstOperand() {
+        org.geolatte.geom.crs.CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(
+                org.geolatte.geom.crs.Unit.METER, G3D.class);
+        LineString<G3D> a = linestring(crs, g(0, 0, 10), g(1, 1, 20));
+        LineString<G3D> b = linestring(crs, g(0, 1, 5), g(1, 0, 7));
+        Geometry<G3D> x = intersection(a, b);
+        assertTrue(x instanceof Point);
+        assertEquals(15, x.getPositionN(0).getHeight(), 1e-3);
+        assertEquals(6, intersection(b, a).getPositionN(0).getHeight(), 1e-3);
+    }
 }

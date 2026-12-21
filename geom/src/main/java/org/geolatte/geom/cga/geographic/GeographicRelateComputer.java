@@ -289,7 +289,11 @@ final class GeographicRelateComputer {
         Edge next;
         boolean continued;
 
+        /** The number of chains along the edge. */
+        int chains;
+
         void add(ChainData c, int sign) {
+            chains++;
             if (c.kind == LINE) {
                 line[c.geom] = true;
                 if (direction == 0) direction = sign;

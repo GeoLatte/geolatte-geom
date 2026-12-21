@@ -51,9 +51,9 @@ import java.util.List;
  *
  * <p>The selected edges are joined into <b>runs</b>. A run follows one chain of an operand from a node to a node,
  * and nothing else of the selection meets it in between: a node in the interior of a segment at which exactly two
- * selected edges meet, both parts of that segment with the same role, is not an end of a run. Such a node exists
- * only because of geometry that is not selected (an edge of the other operand that crosses a line that is kept
- * whole, say), and the result does not depend on it.</p>
+ * selected edges meet, both parts of that segment with the same role, is not an end of a run, unless it is a vertex
+ * of another chain along these edges. Such a node exists only because of geometry that is not selected (an edge of
+ * the other operand that crosses a line that is kept whole, say), and the result does not depend on it.</p>
  */
 final class GeographicSelection {
 
@@ -213,6 +213,9 @@ final class GeographicSelection {
         Source t = other.source;
         if (t.chain != s.chain || t.u != x || t.uAtVertex || t.first != s.last) return null;
         if (other.selected != e.selected || other.direction != e.direction) return null;
+        // a vertex at the node is a vertex of the selection if another chain runs along these edges; otherwise it
+        // belongs to geometry that only touches them, and that is not selected: it would be a third end
+        if (x.vertex != null && (e.chains > 1 || other.chains > 1)) return null;
         return other;
     }
 

@@ -87,7 +87,6 @@ public class GeographicValidationTest {
         assertEquals(ops.union(EQUATOR, NORTH), ops.symmetricDifference(EQUATOR, NORTH));
     }
 
-    @Ignore("open: selection on the exact arrangement, before snap rounding")
     @Test
     public void mixedCollectionsIntersectInTheirCommonPointOnly() {
         Geometry<G2D> a = geometrycollection(EQUATOR, pt(5, 5));

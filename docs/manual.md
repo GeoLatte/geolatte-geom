@@ -623,17 +623,17 @@ The length and area of an empty geometry are 0, its perimeter and the distance t
 
 The predicates, `relate`, `isSimple`, `isValid` and `boundary` behave as for projected geometries: a geometry is the
 union of its elements, and the boundary of lines follows the Mod-2 rule. The set operations return the point set
-for which the operation holds, possibly as a `GeometryCollection` of mixed dimensions; they snap round to double
-longitudes and latitudes, so that input vertices do not move, every edge deviates at most 7 nm from the input edge
-it comes from, and the result is valid. The results are closed: the difference of a line and a point on it is the
-whole line. A result that is the whole ellipsoid cannot be represented as a `Polygon`, and throws an
-`IllegalArgumentException`.
+for which the operation holds, possibly as a `GeometryCollection` of mixed dimensions. The results are closed: the
+difference of a line and a point on it is the whole line. A result that is the whole ellipsoid cannot be
+represented as a `Polygon`, and throws an `IllegalArgumentException`.
 
-Geometries that are disjoint have an empty intersection, a difference that is the first geometry, and a symmetric
-difference that is their union, however close they are. For geometries that do intersect, the operation is applied
-after the snap rounding. Parts of the two that are within 6 nm of each other without touching can then be treated
-as coincident: two lines that cross, and elsewhere run that close together, also have that stretch in their
-intersection.
+The operation is decided exactly, on the geometries as given: geometries that are disjoint have an empty
+intersection, however close they are, and a part of one geometry that is not in the result leaves no trace in it.
+The result is then snap rounded to double longitudes and latitudes. Its vertices are the vertices of the input
+that lie on it, which do not move, and the points where its parts cross or end on each other, which move at most
+6.4 nm. Every part of its boundary and of its lines stays within 7 nm of where it is exactly, and the result is
+valid. Two effects of the rounding remain: parts of the result that are within 6.4 nm of each other without
+touching can be joined (the union of two such lines), and parts thinner than that can vanish.
 
 `buffer` returns the points within a distance in metres of the geometry (|d| between 1 µm and 5,000 km, or 0), with the styles of
 `BufferParameters`. A negative distance erodes the polygons. Round joins and caps are chords of true geodesic

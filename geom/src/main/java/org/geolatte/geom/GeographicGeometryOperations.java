@@ -496,14 +496,14 @@ public interface GeographicGeometryOperations {
      * Computes the point set intersection of two geometries.
      *
      * <p>The overlay operations ({@code intersection}, {@code union}, {@code difference}, {@code symmetricDifference}
-     * and {@code unaryUnion}) of {@link DefaultGeographicGeometryOperations} decide exactly, and snap round the result
-     * to positions with double longitudes and latitudes (see
+     * and {@code unaryUnion}) of {@link DefaultGeographicGeometryOperations} decide exactly, on the operands as
+     * given, and snap round the result to positions with double longitudes and latitudes (see
      * {@link org.geolatte.geom.cga.geographic.GeographicOverlay}): the result is valid, input vertices do not move,
-     * and every edge deviates at most 1.1&middot;10<sup>&minus;15</sup> rad (7 nm) from the input edge it comes
-     * from. Operands that are disjoint have an empty intersection, a difference that is the first operand, and
-     * a symmetric difference that is their union. For operands that intersect, the operation is applied to the
-     * snap rounded operands, so parts of them that are within that distance of each other without touching can be
-     * treated as coincident; the result is not within a bound of the exact result then. The results are closed point sets. The result may
+     * and its boundary, lines and points lie within 1.1&middot;10<sup>&minus;15</sup> rad (7 nm) of those of the
+     * exact result. Operands that are disjoint have an empty intersection, however close they are, and geometry
+     * that is not part of the result leaves no trace in it. Parts of the result itself that are within 6.4 nm of
+     * each other without touching can be joined by the rounding, and thinner parts can vanish. The results are
+     * closed point sets. The result may
      * mix dimensions (as a {@code GeometryCollection}), and the operands may be collections (with union semantics).
      * Polygons of the result follow the orientation rule, and may be larger than a hemisphere; the exterior ring of
      * each is its ring with the largest region on its right (for a polygon within a hemisphere: its outer
