@@ -368,6 +368,29 @@ public final class EllipsoidPredicates {
     }
 
     /**
+     * Compares the angle between the exact vector x and a with the angle between x and b.
+     *
+     * @param x an exact vector, not zero
+     * @return -1, 0 or 1 if a is closer to x than b, as close, or farther
+     */
+    public static int compareDistances(Summation[] x, NVector a, NVector b) {
+        // cos(x, a) = (x.a) / (|x||a|); compare (x.a)/|a| with (x.b)/|b|
+        Summation dae = dot(a, x), dbe = dot(b, x);
+        int sa = dae.signum(), sb = dbe.signum();
+        if (sa != sb) return sa > sb ? -1 : 1;
+        int s = diff(mul(mul(dbe, dbe), dot(a, a)), mul(mul(dae, dae), dot(b, b))).signum();
+        return sa >= 0 ? s : -s;
+    }
+
+    /**
+     * @return the sign of the dot product of two exact vectors: 1 if they are less than a quarter turn apart, 0 at
+     * a quarter turn, -1 beyond
+     */
+    public static int dotSign(Summation[] u, Summation[] v) {
+        return dot(u, v).signum();
+    }
+
+    /**
      * Compares the angle between x and y with the angle r in [0, &pi;/2] whose squared sine is {@code sin2}.
      *
      * @param sin2 the squared sine of r, in [0, 1]

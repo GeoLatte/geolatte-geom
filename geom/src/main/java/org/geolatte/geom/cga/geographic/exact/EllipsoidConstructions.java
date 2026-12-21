@@ -88,6 +88,65 @@ public final class EllipsoidConstructions {
     }
 
     /**
+     * Returns the crossing point of the edges a-b and c-d as an exact vector: s (a &times; b) &times; (c &times; d)
+     * with s = orientation(c, d, a), computed as in {@link #crossing}. Its length depends on the edges; its direction
+     * is the crossing point.
+     *
+     * @throws IllegalArgumentException if an edge is degenerate, or the edges do not cross
+     */
+    public static Summation[] crossingVector(NVector a, NVector b, NVector c, NVector d) {
+        if (EllipsoidPredicates.edgeIntersection(a, b, c, d) != SegmentIntersection.CROSSING) {
+            throw new IllegalArgumentException("The edges do not cross");
+        }
+        int s = EllipsoidPredicates.orientation(c, d, a);
+        Summation[] u = EllipsoidPredicates.times(c, EllipsoidPredicates.det(a, b, d));
+        Summation[] v = EllipsoidPredicates.times(d, EllipsoidPredicates.det(a, b, c));
+        Summation[] x = new Summation[3];
+        for (int i = 0; i < 3; i++) x[i] = s > 0 ? EllipsoidPredicates.diff(u[i], v[i]) : EllipsoidPredicates.diff(v[i], u[i]);
+        return x;
+    }
+
+    /**
+     * Returns the point of the great ellipse through a and b at a quarter turn from the point p of that ellipse, in
+     * the direction from a to b, as an exact vector: (a &times; b) &times; p.
+     *
+     * @param p an exact vector in the plane of a and b, not zero
+     * @throws IllegalArgumentException if a and b coincide or are antipodal
+     */
+    public static Summation[] quarterVector(NVector a, NVector b, Summation[] p) {
+        EllipsoidPredicates.checkEdge(a, b);
+        return EllipsoidPredicates.cross(EllipsoidPredicates.cross(a, b), p);
+    }
+
+    /**
+     * Rounds an exact vector to doubles, as a function of its direction only: the components are divided by the
+     * absolute value of the largest one, and each quotient is rounded to the nearest double. Two exact vectors that
+     * differ by a positive factor give the same result. Every component has a relative error of at most u, so the
+     * direction is within {@link #CROSSING_ERROR} of that of the vector.
+     *
+     * @return the rounded vector, whose largest component is 1 or -1; it carries no longitude and latitude
+     * @throws IllegalArgumentException if the vector is zero
+     */
+    public static NVector round(Summation[] x) {
+        int largest = -1;
+        Summation max = null;
+        for (int i = 0; i < 3; i++) {
+            if (x[i].signum() == 0) continue;
+            Summation abs = x[i].signum() > 0 ? x[i] : EllipsoidPredicates.diff(new Summation(), x[i]);
+            if (max == null || EllipsoidPredicates.diff(abs, max).signum() > 0) {
+                max = abs;
+                largest = i;
+            }
+        }
+        if (largest < 0) throw new IllegalArgumentException("The vector is zero");
+        double[] r = new double[3];
+        for (int i = 0; i < 3; i++) {
+            r[i] = i == largest ? x[i].signum() : x[i].signum() == 0 ? 0 : Summation.roundQuotient(x[i], max);
+        }
+        return new NVector(r[0], r[1], r[2]);
+    }
+
+    /**
      * Returns the point of the great ellipse through a and b at a quarter turn from a, on the side of b, exactly
      * rounded: (a &times; b) &times; a. It lies on the edge a-b if and only if the edge is at least a quarter turn
      * long.

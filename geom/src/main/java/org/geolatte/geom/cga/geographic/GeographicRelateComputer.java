@@ -65,12 +65,26 @@ final class GeographicRelateComputer {
     private final Map<Long, Edge> sharedEdges = new HashMap<>();
     private int[][] sectors = new int[2][8];
     int inconsistencies = 0;   // edges that received different depths from their two ends (invalid input)
+    private boolean keepSources;
 
     GeographicRelateComputer(GeographicElements a, GeographicElements b) {
         this.operands = new Operand[]{new Operand(A, a), new Operand(B, b)};
     }
 
     IntersectionMatrix compute() {
+        return matrix(arrange(false));
+    }
+
+    /**
+     * Builds the arrangement of the two geometries: the nodes, the edges between them with the depths of the faces
+     * on both sides, and the cyclic order of the edges around each node. Everything is decided exactly, on the
+     * input.
+     *
+     * @param sources whether each edge keeps the ranges of the chains that run along it (see {@link Source})
+     * @return the nodes; the edges are {@link #edges()}
+     */
+    List<Node> arrange(boolean sources) {
+        this.keepSources = sources;
         findContacts();
         addRequiredNodes();
         mergeAlongSegments();
@@ -80,7 +94,15 @@ final class GeographicRelateComputer {
         List<Node> nodes = canonicalNodes();
         for (Node n : nodes) sortStar(n);
         label(nodes);
-        return matrix(nodes);
+        return nodes;
+    }
+
+    List<Edge> edges() {
+        return edges;
+    }
+
+    Operand operand(int g) {
+        return operands[g];
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -142,8 +164,10 @@ final class GeographicRelateComputer {
         final int polygon;
         final Seg[] segs;
         final Node[] nodes;   // per vertex, if it is a node; for a ring, vertex n is vertex 0
+        final GeographicElements.Chain source;
 
         ChainData(int geom, int index, GeographicElements.Chain c) {
+            this.source = c;
             this.geom = geom;
             this.index = index;
             this.kind = c.kind == GeographicElements.RING ? RING : LINE;
@@ -221,21 +245,61 @@ final class GeographicRelateComputer {
         }
     }
 
+    /**
+     * A part of a chain that runs along an edge of the arrangement: from the node u, which it leaves along segment
+     * {@code first} of the chain, to the node v, at which it arrives along segment {@code last}. Between them it
+     * follows the chain, through the vertices first + 1 to last. A node lies at the vertex where its segment starts
+     * (u) or ends (v), or else in the interior of that segment.
+     */
+    static final class Source {
+        final ChainData chain;
+        final Node u, v;
+        final int first, last;
+        final boolean uAtVertex, vAtVertex;
+
+        Source(ChainData chain, Node u, int first, boolean uAtVertex, Node v, int last, boolean vAtVertex) {
+            this.chain = chain;
+            this.u = u;
+            this.first = first;
+            this.uAtVertex = uAtVertex;
+            this.v = v;
+            this.last = last;
+            this.vAtVertex = vAtVertex;
+        }
+    }
+
     static final class Edge {
         final Node n0, n1;
         final int[] delta = new int[2];
         final boolean[] line = new boolean[2];
         final int[] left = new int[2], right = new int[2];
         boolean labeled;
+        /** The first chain along the edge, in the direction of the edge; null unless sources are kept. */
+        Source source;
 
         Edge(Node n0, Node n1) {
             this.n0 = n0;
             this.n1 = n1;
         }
 
+        /** The direction of the first line along the edge: 1 from n0 to n1, -1 from n1 to n0, 0 if none. */
+        int direction;
+        /** For the selection of an overlay: the role of the edge in the result (see GeographicSelection). */
+        int selected;
+        Edge next;
+        boolean continued;
+
         void add(ChainData c, int sign) {
-            if (c.kind == LINE) line[c.geom] = true;
-            else delta[c.geom] += sign;   // the interior of a ring lies to its left
+            if (c.kind == LINE) {
+                line[c.geom] = true;
+                if (direction == 0) direction = sign;
+            } else {
+                delta[c.geom] += sign;   // the interior of a ring lies to its left
+            }
+        }
+
+        boolean in(int g) {
+            return left[g] > 0 || right[g] > 0 || line[g];
         }
     }
 
@@ -486,12 +550,14 @@ final class GeographicRelateComputer {
         int n = c.segments();
         Node from = find(c.nodes[0]);
         int first = 0;   // the segment in which the current edge starts
+        boolean atVertex = true;   // whether it starts at the first vertex of that segment
         for (int i = 0; i < n; i++) {
             if (i > 0 && c.nodes[i] != null) {
                 Node v = find(c.nodes[i]);
-                addEdge(c, from, first, v, i - 1);
+                addEdge(c, from, first, atVertex, v, i - 1, true);
                 from = v;
                 first = i;
+                atVertex = true;
             }
             Seg s = c.segs[i];
             if (s == null) continue;
@@ -499,16 +565,17 @@ final class GeographicRelateComputer {
             for (Incidence incidence : s.incidences) {
                 Node v = find(incidence.node);
                 if (v == previous) continue;
-                addEdge(c, from, first, v, i);
+                addEdge(c, from, first, atVertex, v, i, false);
                 from = previous = v;
                 first = i;
+                atVertex = false;
             }
         }
-        addEdge(c, from, first, find(c.kind == RING ? c.nodes[0] : c.nodes[n]), n - 1);
+        addEdge(c, from, first, atVertex, find(c.kind == RING ? c.nodes[0] : c.nodes[n]), n - 1, true);
     }
 
     // adds the edge from u to v, which leaves u along segment first and arrives at v along segment last
-    private void addEdge(ChainData c, Node u, int first, Node v, int last) {
+    private void addEdge(ChainData c, Node u, int first, boolean uAtVertex, Node v, int last, boolean vAtVertex) {
         Seg firstSeg = c.segs[first];
         boolean shared = first == last && firstSeg != null && firstSeg.overlapping;
         long key = u.id < v.id ? ((long) u.id << 32) | v.id : ((long) v.id << 32) | u.id;
@@ -521,6 +588,7 @@ final class GeographicRelateComputer {
         }
         Edge e = new Edge(u, v);
         e.add(c, 1);
+        if (keepSources) e.source = new Source(c, u, first, uAtVertex, v, last, vAtVertex);
         edges.add(e);
         NVector[] vs = c.vs;
         u.star.add(new End(e, true, vs[first], vs[first + 1]));
@@ -803,9 +871,9 @@ final class GeographicRelateComputer {
     // locations and matrix
     // ---------------------------------------------------------------------------------------------------------
 
-    private static final int I = 0, BD = 1, E = 2;
+    static final int I = 0, BD = 1, E = 2;
 
-    private static int nodeLocation(Node n, int g) {
+    static int nodeLocation(Node n, int g) {
         if (n.areaAll[g]) return I;
         if (n.areaAny[g]) return BD;
         boolean onLine = false;

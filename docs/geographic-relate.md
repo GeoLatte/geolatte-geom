@@ -113,6 +113,14 @@ The reference is only used when a connected component of the relate graph is not
    - **Faces** give the entries of dimension 2. If there are no edges at all, E/E is 2: the sphere minus finitely
      many points.
 
+**The arrangement is a structure of its own** (G14). Steps 1 to 5 are `GeographicRelateComputer.arrange`. It
+returns the canonical nodes, each with its sorted star, and the edges, each with the depths of both operands on its
+two sides. The matrix (step 6) reads this structure, and so does the selection of an overlay
+(`GeographicSelection`, `geographic-overlay.md` §2). For the overlay each edge also keeps its **source**: the chain
+that it follows, the segments in which it starts and ends, and whether each end is the vertex of that segment or a
+node in its interior. An edge can span several segments, through vertices that are not nodes, and the source says
+which. The matrix does not need sources and does not build them.
+
 The planar engine has a property that does not hold here: there is no unbounded face. Instead, the exterior of every
 operand is located by depth like any other face. This makes complements, hemispheres and polygons around a pole
 ordinary cases.
