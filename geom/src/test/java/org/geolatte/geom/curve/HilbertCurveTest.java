@@ -58,6 +58,55 @@ public class HilbertCurveTest {
         }
     }
 
+    /**
+     * index() reads 4 levels at a time from a table; it must give exactly what the definition gives one level at a
+     * time: for every cell up to order 8, and random cells up to the highest order
+     */
+    @Test
+    public void indexMatchesTheLevelByLevelDefinition() {
+        for (int order = 1; order <= 8; order++) {
+            int size = 1 << order;
+            for (int x = 0; x < size; x++) {
+                for (int y = 0; y < size; y++) {
+                    assertEquals("order " + order + ", cell " + x + ", " + y, levelByLevel(x, y, order),
+                            HilbertCurve.index(x, y, order));
+                }
+            }
+        }
+        Random random = new Random(11);
+        for (int order = 9; order <= HilbertCurve.MAX_ORDER; order++) {
+            int max = order == 31 ? Integer.MAX_VALUE : (1 << order) - 1;
+            for (int i = 0; i < 10000; i++) {
+                int x = (int) (random.nextDouble() * max), y = (int) (random.nextDouble() * max);
+                assertEquals(levelByLevel(x, y, order), HilbertCurve.index(x, y, order));
+            }
+            assertEquals(levelByLevel(max, max, order), HilbertCurve.index(max, max, order));
+            assertEquals(levelByLevel(max, 0, order), HilbertCurve.index(max, 0, order));
+            assertEquals(levelByLevel(0, max, order), HilbertCurve.index(0, max, order));
+        }
+    }
+
+    // the definition, one level at a time: the reflections use the size of the current quadrant, which leaves the
+    // bits that are still to be read the same as a reflection in the whole grid
+    private static long levelByLevel(int x, int y, int order) {
+        long d = 0;
+        for (int s = 1 << (order - 1); s > 0; s >>>= 1) {
+            int rx = (x & s) != 0 ? 1 : 0;
+            int ry = (y & s) != 0 ? 1 : 0;
+            d += (long) s * s * ((3 * rx) ^ ry);
+            if (ry == 0) {
+                if (rx == 1) {
+                    x = s - 1 - x;
+                    y = s - 1 - y;
+                }
+                int tmp = x;
+                x = y;
+                y = tmp;
+            }
+        }
+        return d;
+    }
+
     @Test
     public void invalidArguments() {
         assertThrows(IllegalArgumentException.class, () -> HilbertCurve.index(0, 0, 0));

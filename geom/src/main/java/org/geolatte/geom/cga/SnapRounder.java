@@ -2,7 +2,6 @@ package org.geolatte.geom.cga;
 
 import org.geolatte.geom.SegmentIntersection;
 import org.geolatte.geom.cga.exact.RoundingCell;
-import org.geolatte.geom.curve.HilbertCurve;
 
 import java.util.*;
 
@@ -50,12 +49,16 @@ final class SnapRounder {
     private final Grid grid;
     // per chain, the grid points of its vertices
     private final List<double[][]> rounded;
-    // the hot pixels, by their points
+    // the hot pixels, by their points, and the chain that created each: of its vertex, or of the first segment of
+    // its crossing
     private double[] hx = new double[64], hy = new double[64];
+    private int[] owner = new int[64];
     private int hotCount = 0;
     private final Map<Long, Integer> hotIndex = new HashMap<>();
     // per original segment (chain, segment): the crossing pixels it is known to meet
     private final Map<Long, List<Integer>> crossings = new HashMap<>();
+    // the order in which to take the chains (see SegmentContacts.chainOrder), or null for the given order
+    private int[] chainOrder;
 
     private SnapRounder(List<double[][]> chains, Grid grid) {
         this.chains = chains;
@@ -98,16 +101,18 @@ final class SnapRounder {
     }
 
     private List<Chain> run() {
-        for (double[][] c : rounded) {
-            for (int i = 0; i < c[0].length; i++) hot(c[0][i], c[1][i]);
+        for (int k = 0; k < rounded.size(); k++) {
+            double[][] c = rounded.get(k);
+            for (int i = 0; i < c[0].length; i++) hot(c[0][i], c[1][i], k);
         }
+        chainOrder = SegmentContacts.chainOrder(chains);
         SegmentContacts.find(chains, (a, i, b, j, kind) -> {
             if (kind == SegmentIntersection.CROSSING) {
                 double[] ca = chains.get(a)[0], ya = chains.get(a)[1];
                 double[] cb = chains.get(b)[0], yb = chains.get(b)[1];
                 double[] p = grid.roundCrossing(ca[i], ya[i], ca[i + 1], ya[i + 1],
                         cb[j], yb[j], cb[j + 1], yb[j + 1]);
-                int h = hot(p[0], p[1]);
+                int h = hot(p[0], p[1], a);
                 known(a, i, h);
                 known(b, j, h);
             }
@@ -120,7 +125,7 @@ final class SnapRounder {
         throw new IllegalStateException("Snap rounding did not converge");
     }
 
-    private int hot(double x, double y) {
+    private int hot(double x, double y, int chain) {
         x += 0.0;
         y += 0.0;
         long key = key(x, y);
@@ -133,9 +138,11 @@ final class SnapRounder {
         if (hotCount == hx.length) {
             hx = Arrays.copyOf(hx, 2 * hotCount);
             hy = Arrays.copyOf(hy, 2 * hotCount);
+            owner = Arrays.copyOf(owner, 2 * hotCount);
         }
         hx[hotCount] = x;
         hy[hotCount] = y;
+        owner[hotCount] = chain;
         hotIndex.put(key, hotCount);
         return hotCount++;
     }
@@ -160,10 +167,9 @@ final class SnapRounder {
     private List<Chain> snapAll() {
         double[] minX = new double[hotCount], minY = new double[hotCount];
         double[] maxX = new double[hotCount], maxY = new double[hotCount];
-        // the tree groups consecutive pixels. The pixels of the vertices are in the order of the chains, which is local
-        // for a single chain; for several chains, which need not lie close to each other (as many small separate
-        // rings), the tree takes them along a Hilbert curve
-        int[] order = chains.size() > 1 ? HilbertCurve.order(hx, hy, hotCount) : null;
+        // the tree groups consecutive pixels, so they are taken chain by chain, in the order of the chains: along each
+        // chain the pixels of its vertices follow each other, then those of its crossings
+        int[] order = pixelOrder();
         for (int t = 0; t < hotCount; t++) {
             int h = order == null ? t : order[t];
             // a box that contains the cell
@@ -214,6 +220,25 @@ final class SnapRounder {
             result.add(out.toChain());
         }
         return result;
+    }
+
+    // the indices of the hot pixels grouped by the chain that created them, in the order of the chains, and in the
+    // order of creation within a chain; null for a single chain, whose pixels are already in that order
+    private int[] pixelOrder() {
+        if (chainOrder == null) return null;
+        int n = chains.size();
+        int[] count = new int[n];
+        for (int h = 0; h < hotCount; h++) count[owner[h]]++;
+        // the first position of the pixels of each chain, taking the chains in order
+        int[] first = new int[n];
+        int position = 0;
+        for (int k : chainOrder) {
+            first[k] = position;
+            position += count[k];
+        }
+        int[] order = new int[hotCount];
+        for (int h = 0; h < hotCount; h++) order[first[owner[h]]++] = h;
+        return order;
     }
 
     // a growing polyline, without repeated consecutive positions
@@ -274,7 +299,7 @@ final class SnapRounder {
             double cx = cb.xs[j], cy = cb.ys[j], dx = cb.xs[j + 1], dy = cb.ys[j + 1];
             if (kind == SegmentIntersection.CROSSING) {
                 double[] p = grid.roundCrossing(ax, ay, bx, by, cx, cy, dx, dy);
-                hot(p[0], p[1]);
+                hot(p[0], p[1], a);
                 crossed[0] = true;
                 return false;
             }

@@ -39,28 +39,48 @@ final class SegmentContacts {
      * @param chains per chain, {xs, ys}: at least 2 positions, without repeated consecutive positions, finite
      */
     SegmentContacts(List<double[][]> chains) {
+        // the tree groups consecutive monotone chains: those of one chain follow each other along it, and the chains
+        // are taken in spatial order (see chainOrder)
         List<MonotoneChain> list = new ArrayList<>();
-        for (int k = 0; k < chains.size(); k++) {
+        int[] order = chainOrder(chains);
+        for (int r = 0; r < chains.size(); r++) {
+            int k = order == null ? r : order[r];
             RelateComputer.addMonotoneChains(k, chains.get(k)[0], chains.get(k)[1], list);
         }
-        MonotoneChain[] array = list.toArray(new MonotoneChain[0]);
-        if (chains.size() > 1) {
-            // the tree groups consecutive monotone chains, so they are taken along a Hilbert curve: the chains need
-            // not lie close to each other, as for many small separate rings
-            int m = array.length;
-            double[] cx = new double[m], cy = new double[m];
-            for (int i = 0; i < m; i++) {
-                MonotoneChain mc = array[i];
-                cx[i] = 0.5 * mc.x(mc.start) + 0.5 * mc.x(mc.end);
-                cy[i] = 0.5 * mc.y(mc.start) + 0.5 * mc.y(mc.end);
-            }
-            int[] order = HilbertCurve.order(cx, cy);
-            MonotoneChain[] sorted = new MonotoneChain[m];
-            for (int i = 0; i < m; i++) sorted[i] = array[order[i]];
-            array = sorted;
-        }
-        mcs = array;
+        mcs = list.toArray(new MonotoneChain[0]);
         tree = RelateComputer.tree(mcs);
+    }
+
+    /**
+     * The order in which to take the chains, so that chains that follow each other lie close together: along a
+     * Hilbert curve through the centres of their bounding boxes.
+     *
+     * <p>Sorting whole chains, rather than their parts, keeps the order along each chain, which is already local.
+     * That matters for a few long chains, as in the overlay of two polygons: a Hilbert order of their parts would mix
+     * the parts of different chains that run close together, which makes the {@link EnvelopeTree} worse, and costs a
+     * sort of all parts. For many small separate chains, as in a buffer, it gives the spatial order they lack.</p>
+     *
+     * @param chains per chain, {xs, ys}: at least 1 position
+     * @return the indices of the chains in order, or null to keep the given order (for fewer than 2 chains)
+     */
+    static int[] chainOrder(List<double[][]> chains) {
+        int n = chains.size();
+        if (n < 2) return null;
+        double[] cx = new double[n], cy = new double[n];
+        for (int k = 0; k < n; k++) {
+            double[] xs = chains.get(k)[0], ys = chains.get(k)[1];
+            double minX = xs[0], maxX = xs[0], minY = ys[0], maxY = ys[0];
+            for (int i = 1; i < xs.length; i++) {
+                minX = Math.min(minX, xs[i]);
+                maxX = Math.max(maxX, xs[i]);
+                minY = Math.min(minY, ys[i]);
+                maxY = Math.max(maxY, ys[i]);
+            }
+            // halves, so that the sum cannot overflow
+            cx[k] = 0.5 * minX + 0.5 * maxX;
+            cy[k] = 0.5 * minY + 0.5 * maxY;
+        }
+        return HilbertCurve.order(cx, cy);
     }
 
     /**
