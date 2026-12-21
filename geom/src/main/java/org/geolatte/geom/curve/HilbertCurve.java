@@ -174,23 +174,45 @@ public final class HilbertCurve {
         return halfRange > 0 && Double.isFinite(s) ? s : 0;
     }
 
-    // the index of cell (x, y) along the curve of the order; the reflections use the size of the current quadrant,
-    // which leaves the bits that are still to be read the same as a reflection in the whole grid
-    private static long indexOf(int x, int y, int order) {
-        long d = 0;
-        for (int s = 1 << (order - 1); s > 0; s >>>= 1) {
-            int rx = (x & s) != 0 ? 1 : 0;
-            int ry = (y & s) != 0 ? 1 : 0;
-            d += (long) s * s * ((3 * rx) ^ ry);
-            if (ry == 0) {
-                if (rx == 1) {
-                    x = s - 1 - x;
-                    y = s - 1 - y;
+    // The curve as a state machine. The state is the transformation of the bits that are still to be read: bit 0
+    // swaps x and y, bit 1 complements both (the two commute). At each level the bits (rx, ry) of the transformed
+    // cell give the two index bits (3 rx) ^ ry; the next level is swapped if ry is 0, and also complemented if rx is
+    // 1 then. INDEX_TABLE[state << 8 | x << 4 | y] reads 4 levels at once, for 4 bits of x and of y: the 8 index bits
+    // in bits 2 to 9 of the entry, the next state in bits 0 and 1.
+    private static final int[] INDEX_TABLE = indexTable();
+
+    private static int[] indexTable() {
+        int[] table = new int[4 * 256];
+        for (int state = 0; state < 4; state++) {
+            for (int x = 0; x < 16; x++) {
+                for (int y = 0; y < 16; y++) {
+                    int s = state, d = 0;
+                    for (int bit = 3; bit >= 0; bit--) {
+                        int xb = (x >>> bit) & 1, yb = (y >>> bit) & 1;
+                        int swap = s & 1, complement = s >>> 1;
+                        int rx = (swap == 1 ? yb : xb) ^ complement;
+                        int ry = (swap == 1 ? xb : yb) ^ complement;
+                        d = (d << 2) | ((3 * rx) ^ ry);
+                        if (ry == 0) s ^= rx == 1 ? 3 : 1;
+                    }
+                    table[state << 8 | x << 4 | y] = d << 2 | s;
                 }
-                int tmp = x;
-                x = y;
-                y = tmp;
             }
+        }
+        return table;
+    }
+
+    // the index of cell (x, y) along the curve of the order, 4 levels at a time
+    private static long indexOf(int x, int y, int order) {
+        // leading zero levels, to make the number of levels a multiple of 4. A zero level adds index bits 0 and only
+        // swaps, so the start state is swapped for an odd number of them: the first real level then starts unswapped
+        int pad = -order & 3;
+        int state = pad & 1;
+        long d = 0;
+        for (int shift = order + pad - 4; shift >= 0; shift -= 4) {
+            int entry = INDEX_TABLE[state << 8 | ((x >>> shift) & 15) << 4 | ((y >>> shift) & 15)];
+            d = d << 8 | entry >>> 2;
+            state = entry & 3;
         }
         return d;
     }
