@@ -212,7 +212,10 @@ depend on G3 and G6 respectively.
   - anchors are placed only at points that are not hot, which proves termination;
   - the deviation bound is enforced, not assumed.
 - **R4: fixed grids in degrees** (for example 10⁻⁷°), analogous to `Grid.fixed` for the planar operations. This
-  needs the covering radius of that grid and its own window bound.
+  needs the covering radius of that grid and its own window bound. Designed in
+  [`geographic-fixed-grid.md`](geographic-fixed-grid.md) (21 December 2026): the G5 snap rounding with grid nodes as
+  sites, and the covering radius as snap radius; the window is a single node. Its decisions are taken; the
+  implementation (phases F1–F5 there) is open.
 - **R5: convex hull on the ellipsoid.** It is only defined for input within a hemisphere; the behaviour otherwise
   has to be decided.
 - **R6: `SPHERE` measures.** Resolved in G2: the mean radius (2a + b)/3 with geodetic latitudes, as PostGIS uses
