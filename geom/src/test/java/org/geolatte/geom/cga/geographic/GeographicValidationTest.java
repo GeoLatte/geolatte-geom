@@ -111,7 +111,6 @@ public class GeographicValidationTest {
         }
     }
 
-    @Ignore("G11: count buffer pieces without the box filter")
     @Test
     public void aLargePointBufferIsNotEmpty() {
         for (EarthModel model : EarthModel.values()) {
@@ -122,6 +121,23 @@ public class GeographicValidationTest {
                 assertTrue(ops.intersects(buffer, pt(90, 0)));
                 assertTrue(ops.intersects(buffer, pt(45.657133193343185, -5.667824836800294)));
             }
+        }
+    }
+
+    @Test
+    public void theBufferOfAnEdgeCloseToAHalfTurn() {
+        // the quadrilateral of the edge contains the antipode of its first position
+        LineString<G2D> line = linestring(WGS84, g(-85, 0), g(85, 0));
+        for (EarthModel model : EarthModel.values()) {
+            Geometry<G2D> buffer = ops.buffer(line, 3e6, BufferParameters.DEFAULT, model);
+            assertTrue(ops.isValid(buffer));
+            for (double lon = -100; lon <= 100; lon += 12.5) {
+                assertTrue(model + ": " + lon, ops.intersects(buffer, pt(lon, 10)));
+                assertTrue(model + ": " + lon, ops.intersects(buffer, pt(lon, -20)));
+                assertFalse(model + ": " + lon, ops.intersects(buffer, pt(lon, 40)));
+            }
+            assertFalse(ops.intersects(buffer, pt(180, 0)));
+            assertFalse(ops.intersects(buffer, pt(130, 0)));
         }
     }
 

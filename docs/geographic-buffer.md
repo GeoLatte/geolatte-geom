@@ -219,12 +219,28 @@ position R:
 
   D(R) = (number of input polygons containing R) + sign(d) · Σ_pieces w_piece(R).
 
-- **w_piece(R)** is the number of signed crossings of the walk from the antipode of the piece's first position to R
-  (`Walks.crossing`, exact). This assumes that the antipode lies outside the piece. The reason given at G9, that
-  every point of a piece is within 9,000 km of its first position, fails for long arcs: the quadrilateral of an
-  arc of 120° is more than 13,000 km long. G11 replaces the far point by one that is certified.
+- **w_piece(R)** is the winding number of the piece at R, which must be 0 outside the piece. Each piece is cut
+  into parts that provably lie in an open hemisphere (`GeographicBuffer.PieceCounter`):
+  - An edge longer than a quarter turn gets a vertex at a quarter turn from its start, (a × b) × a, exactly
+    rounded (`EllipsoidConstructions.quarter`). The sum of the endpoints would be ill-conditioned for an edge
+    close to a half-turn.
+  - A chain is accepted if every vertex makes an angle of less than π/2 − 10⁻⁹ with the centre c, the normalised
+    sum of its vertices. An open hemisphere is convex for edges shorter than a half-turn, so the chain lies in
+    the smallest cap around c that contains its vertices, and its winding number is 0 outside that cap.
+  - Otherwise the chain is cut in two along the chord from its first vertex to a vertex near its middle. The two
+    parts traverse the chord in opposite directions, so their winding numbers add up to that of the chain.
+  - The winding number of a part at R is the number of signed crossings of the walk from −c to R (`Walks.crossing`,
+    exact); it is not computed if R is outside the cap.
+  - The inserted vertices are within 1.2·10⁻¹⁶ rad of their edge, and R is farther than that from every piece, so
+    they do not change the count.
+
+  At G9 the walk started at the antipode of the piece's first position, on the ground that every point of a piece
+  is within 9,000 km of it. That fails for long arcs: the antipode of the start of a 170° arc is 1,100 km from its
+  end, inside the quadrilateral for a larger distance.
 - **Filtering.** At G9 a box tree of the pieces skipped those whose box does not contain R. The box was that of
-  the boundary edges, which does not contain the interior of a large piece. G11 removes the filter.
+  the boundary edges, which does not contain the interior of a large piece: for `POINT(90 0)`, d = 5,000 km and
+  q = 16, R was inside the circle and outside its box, the piece was skipped, and every depth was one too low. The
+  caps above replace that filter.
 - **Where R lies.** R is chosen more than 10⁻¹³ rad from every curve and every piece edge. That makes the walks
   well-defined, and lets the G6 homotopy argument carry D(R) to the snapped curves.
 

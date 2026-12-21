@@ -84,6 +84,34 @@ public final class EllipsoidConstructions {
     }
 
     /**
+     * Returns the point of the great ellipse through a and b at a quarter turn from a, on the side of b, exactly
+     * rounded: (a &times; b) &times; a. It lies on the edge a-b if and only if the edge is at least a quarter turn
+     * long.
+     *
+     * <p>The components, polynomials of degree 3, are computed exactly and rounded once, as in {@link #crossing}, so
+     * the direction is within {@link #CROSSING_ERROR} of the exact point. Unlike the sum of the two unit vectors,
+     * this is well-conditioned for an edge close to a half turn.</p>
+     *
+     * @return the point; it carries no longitude and latitude
+     * @throws IllegalArgumentException if a and b coincide or are antipodal
+     */
+    public static NVector quarter(NVector a, NVector b) {
+        EllipsoidPredicates.checkEdge(a, b);
+        Summation[] x = new Summation[3];
+        Summation[] n = EllipsoidPredicates.cross(a, b);
+        double[] av = {a.getX(), a.getY(), a.getZ()};
+        for (int i = 0; i < 3; i++) {
+            int j = (i + 1) % 3, k = (i + 2) % 3;
+            x[i] = new Summation().addProduct(av[k], n[j]).addProduct(-av[j], n[k]);
+        }
+        int exponent = Integer.MIN_VALUE;
+        for (int i = 0; i < 3; i++) if (x[i].signum() != 0) exponent = Math.max(exponent, x[i].getExponent());
+        double[] r = new double[3];
+        for (int i = 0; i < 3; i++) r[i] = x[i].signum() == 0 ? 0 : x[i].round(-exponent);
+        return new NVector(r[0], r[1], r[2]);
+    }
+
+    /**
      * Returns the point of the edge a-d that is equidistant from the positions b and c, as a unit vector within
      * {@link #BISECTOR_ERROR} of it.
      *

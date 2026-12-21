@@ -24,6 +24,7 @@ package org.geolatte.geom.cga.geographic;
 import org.geolatte.geom.*;
 import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
 import org.geolatte.geom.cga.BufferParameters;
+import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
@@ -371,43 +372,119 @@ public final class GeographicBuffer {
     }
 
     /**
-     * The winding numbers of the pieces at a position, summed: for each piece, the number of times a walk from the
-     * antipode of its first position to the position enters the piece, minus the times it leaves it. A piece lies
-     * within a hemisphere around its first position, so this is its winding number, 0 far from it.
+     * The winding numbers of the pieces at a position, summed.
+     *
+     * <p>On the sphere the winding number of a closed chain is defined up to a constant. For a piece it must be 0
+     * outside the piece, so each chain is brought into a form where "outside" is certain: it is cut into parts that
+     * each lie in an open hemisphere around a centre c, with a margin. A hemisphere is convex for edges shorter than
+     * a half turn, so the part lies in the smallest cap around c that contains its vertices. The winding number of
+     * the part is then the number of times a walk from &minus;c enters it, minus the times it leaves it, and it is 0
+     * outside that cap.</p>
+     *
+     * <p>Edges longer than a quarter turn first get a vertex at a quarter turn ({@link
+     * EllipsoidConstructions#quarter}), so that parts can shrink. That vertex is within 1.2&middot;10<sup>&minus;16
+     * </sup> rad of the edge; the positions at which the count is taken are farther than that from every piece
+     * (the reference position of the overlay graph). A chain is cut along the chord between two of its vertices,
+     * which the two parts traverse in opposite directions, so their counts add up to that of the chain.</p>
      */
     private static final class PieceCounter {
-        private final List<NVector[]> pieces;
-        private final BoxTree tree;
+        /** the least cosine of the angle between the centre of a part and its vertices */
+        private static final double MARGIN = 1e-9;
+        private final List<NVector[]> parts = new ArrayList<>();
+        /** per part: its centre (a unit vector) and the cosine of the radius of its cap, minus the margin */
+        private final List<double[]> caps = new ArrayList<>();
+        private final List<NVector> far = new ArrayList<>();
 
         PieceCounter(List<NVector[]> pieces) {
-            this.pieces = pieces;
-            double[] boxes = new double[6 * pieces.size()];
-            double[] box = new double[6];
-            for (int i = 0; i < pieces.size(); i++) {
-                NVector[] c = pieces.get(i);
-                for (int j = 0; j + 1 < c.length; j++) {
-                    BoxTree.edgeBox(c[j], c[j + 1], box, 0);
-                    for (int t = 0; t < 3; t++) {
-                        boxes[6 * i + t] = j == 0 ? box[t] : Math.min(boxes[6 * i + t], box[t]);
-                        boxes[6 * i + 3 + t] = j == 0 ? box[3 + t] : Math.max(boxes[6 * i + 3 + t], box[3 + t]);
-                    }
-                }
+            for (NVector[] c : pieces) add(subdivided(c), 0);
+        }
+
+        // the closed chain with a vertex at a quarter turn on every edge that is longer
+        private static NVector[] subdivided(NVector[] c) {
+            List<NVector> result = new ArrayList<>(c.length + 4);
+            for (int j = 0; j + 1 < c.length; j++) {
+                NVector a = c[j], b = c[j + 1];
+                result.add(a);
+                // longer than a quarter turn, so that the point at a quarter turn lies on the edge; the rest is
+                // shorter than a quarter turn
+                if (dot(BoxTree.unit(a), BoxTree.unit(b)) < -1e-12) result.add(EllipsoidConstructions.quarter(a, b));
             }
-            this.tree = new BoxTree(boxes);
+            result.add(c[c.length - 1]);
+            return result.toArray(new NVector[0]);
+        }
+
+        private static double dot(double[] u, double[] v) {
+            return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        }
+
+        private void add(NVector[] c, int level) {
+            int m = c.length - 1;                 // the number of edges; c[m] is c[0]
+            if (m < 3) return;                    // there and back: no winding
+            double[] cap = cap(c);
+            if (cap != null) {
+                parts.add(c);
+                caps.add(cap);
+                far.add(new NVector(-cap[0], -cap[1], -cap[2]));
+                return;
+            }
+            if (level > 64) throw new IllegalStateException("A piece of the buffer does not split into hemispheres");
+            // cut along the chord from c[0] to a vertex k near the middle that is not c[0] or its antipode
+            for (int step = 0; step < m - 1; step++) {
+                int k = m / 2 + ((step & 1) == 0 ? step / 2 : -(step + 1) / 2);
+                if (k < 1 || k > m - 1) continue;
+                if (EllipsoidPredicates.antipodal(c[0], c[k])) continue;
+                boolean same = EllipsoidPredicates.samePosition(c[0], c[k]);
+                NVector[] first = new NVector[k + (same ? 1 : 2)];
+                System.arraycopy(c, 0, first, 0, k + 1);
+                first[first.length - 1] = c[0];
+                NVector[] second = new NVector[m - k + (same ? 1 : 2)];
+                System.arraycopy(c, k, second, 0, m - k + 1);
+                second[second.length - 1] = c[k];
+                add(first, level + 1);
+                add(second, level + 1);
+                return;
+            }
+            throw new IllegalStateException("A piece of the buffer does not split into hemispheres");
+        }
+
+        // the centre and the cosine bound of the cap of a chain, or null if it is not within a hemisphere of its
+        // centre by the margin
+        private static double[] cap(NVector[] c) {
+            double x = 0, y = 0, z = 0;
+            double[][] units = new double[c.length - 1][];
+            for (int j = 0; j + 1 < c.length; j++) {
+                units[j] = BoxTree.unit(c[j]);
+                x += units[j][0];
+                y += units[j][1];
+                z += units[j][2];
+            }
+            double r = Math.sqrt(x * x + y * y + z * z);
+            if (!(r > 1e-6)) return null;
+            double[] centre = {x / r, y / r, z / r};
+            double min = 1;
+            for (double[] u : units) min = Math.min(min, dot(u, centre));
+            if (!(min > MARGIN)) return null;
+            return new double[]{centre[0], centre[1], centre[2], min - MARGIN};
         }
 
         int count(NVector r) {
-            double[] box = new double[6];
-            BoxTree.pointBox(r, box, 0);
-            int[] total = {0};
-            tree.query(box, i -> {
-                NVector[] c = pieces.get(i);
-                NVector far = NVector.of(c[0].getLon() + 180, -c[0].getLat());
-                int w = 0;
-                for (int j = 0; j + 1 < c.length; j++) w += Walks.crossing(far, r, c[j], c[j + 1]);
-                total[0] += w;
-            });
-            return total[0];
+            double[] u = BoxTree.unit(r);
+            int total = 0;
+            for (int i = 0; i < parts.size(); i++) {
+                double[] cap = caps.get(i);
+                if (dot(u, cap) < cap[3]) continue;      // outside the cap of the part
+                NVector[] c = parts.get(i);
+                NVector from = far.get(i);
+                if (dot(u, cap) > 1 - 1e-6) {
+                    // the walk must not start at the antipode of r: another position outside the hemisphere
+                    int axis = Math.abs(cap[0]) < 0.6 ? 0 : 1;
+                    double[] v = {-cap[0], -cap[1], -cap[2]};
+                    v[axis] += 0.01;
+                    from = new NVector(v[0], v[1], v[2]);
+                }
+                for (int j = 0; j + 1 < c.length; j++) total += Walks.crossing(from, r, c[j], c[j + 1]);
+            }
+            return total;
         }
     }
 }
