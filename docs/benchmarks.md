@@ -77,10 +77,18 @@ scripts/benchmark.sh --geom-jar old/geolatte-geom-2.0.jar Overlay -p n=10000
 | `BufferBenchmark` | buffers of polygons and of points |
 | `DelaunayBenchmark` | Delaunay triangulation |
 | `WkbBenchmark` | reading and writing WKB |
+| `GeographicBenchmark` | nothing (JTS has no operations on longitude and latitude): relate, `intersects`, intersection, union and buffer |
+| `GeographicOrientationBenchmark` | nothing: on which side of an edge on the ellipsoid a position lies |
 
 Overlay and relate use three pairs of shapes: two smooth polygons (`SMOOTH`), two noisy ones that cross more often
 (`NOISY`), and many small squares under a star (`SQUARES`). A change can make big rings faster and small rings slower,
 so look at all three.
+
+The geographic benchmarks use two pairs: two noisy polygons whose coordinates have no special values (`NOISY`), and
+two tiles of one degree that share an edge on a meridian and lie on the equator (`TILES`). Vertices of data on a grid
+of degrees lie exactly on the edges of other shapes, which the exact predicates handle in another way than the
+general case. The orientation benchmark has the same distinction (`RANDOM`, `NEAR`, `MERIDIAN`, `EQUATOR`). These
+benchmarks have no other library to compare with: use them with `benchmark-compare.sh`.
 
 ## Comparing with GEOS and CGAL
 
