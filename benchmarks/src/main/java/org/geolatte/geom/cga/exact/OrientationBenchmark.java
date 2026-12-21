@@ -54,7 +54,7 @@ public class OrientationBenchmark {
                 == Interval.UNDECIDED;
     }
 
-    static double[] triangles(Kind kind) {
+    public static double[] triangles(Kind kind) {
         Random random = new Random(1);
         double[] result = new double[6 * SIZE];
         double[] t = new double[6];

@@ -82,6 +82,49 @@ Overlay and relate use three pairs of shapes: two smooth polygons (`SMOOTH`), tw
 (`NOISY`), and many small squares under a star (`SQUARES`). A change can make big rings faster and small rings slower,
 so look at all three.
 
+## Comparing with GEOS and CGAL
+
+GEOS and CGAL are C++ libraries. `benchmark-native.sh` times them in Docker, on exactly the same shapes:
+
+```
+scripts/benchmark-native.sh --quick                                # does it all run? (about a minute)
+scripts/benchmark-native.sh --benchmark_filter='/n:(1000|10000)/'   # two sizes
+scripts/benchmark-table.py benchmarks/target/results/<java>.json benchmarks/target/results/<time>-native.json
+```
+
+It works in three steps:
+
+1. **Export the shapes.** `ExportShapes` writes the shapes of the Java benchmarks as WKB files, with the answers JTS
+   gives, to `benchmarks/target/shapes`.
+2. **Time GEOS and CGAL.** The Docker image (`benchmarks/native`) holds the GEOS and CGAL versions of Debian trixie,
+   and a harness that uses [Google Benchmark](https://github.com/google/benchmark). The harness first checks every
+   answer, as the Java benchmarks do, and stops if one is wrong. Then it times 5 repetitions of each case, in random
+   order.
+3. **Make the table.** `benchmark-table.py` puts GeoLatte, JTS, GEOS and CGAL side by side, with how many times slower
+   GeoLatte is than the fastest of the others.
+
+What each library does:
+
+| Benchmark | GEOS | CGAL |
+|---|---|---|
+| Orientation | `GEOSOrientationIndex_r` | `CGAL::orientation`, exact predicates |
+| Overlay | intersection, union, on the grid | intersection and union, exact (`Polygon_set_2`, exact constructions); no grid |
+| Relate | matrix and `intersects` | `do_intersect` only; CGAL has no DE-9IM matrix |
+| Buffer | `GEOSBuffer_r`, 8 segments per quadrant like JTS | none: CGAL's offsets are curves, not comparable |
+| Delaunay | `GEOSDelaunayTriangulation_r` | `Delaunay_triangulation_2`, exact predicates |
+| WKB | read and write | none: CGAL has no WKB |
+
+Things to keep in mind when reading the table:
+
+- **Input preparation is not timed.** CGAL's overlay starts from polygon sets built beforehand, just as GEOS starts
+  from geometries already read. The time includes copying the set and producing the result polygons.
+- **Function calls:** GEOS goes through its C API. For orientation, that is one function call per orientation, which
+  the JVM can avoid for Java code. So GEOS looks slower there than its C++ code is.
+- **Compiler flags:** the harness is built with `-O2` and without `-march`, like Debian's packages. The JVM compiles
+  for the processor it runs on, which may give Java a small advantage.
+- **Debug warning:** Google Benchmark warns that Debian built it in debug mode. That only affects its timing loop,
+  which is negligible next to operations of microseconds.
+
 ## Rules for new benchmarks
 
 - **Check the answer first.** Compare with JTS in `@Setup`, using `Checks`. A fast wrong answer is worthless.
@@ -89,5 +132,7 @@ so look at all three.
   slow path, and fails if any does not.
 - **Give JTS its own geometries.** Make them with `JtsShapes.of`, not `JTS.to`. `JTS.to` gives JTS geometries that
   store their coordinates in a GeoLatte class, which is not how JTS users have them.
+- **Add it for GEOS and CGAL too**, if they can do it: a line in `ExportShapes`, and a function in
+  `benchmarks/native/native-bench.cpp` named like the Java benchmark, so the table can match them.
 - **Never change a shape.** Add a new one. `ShapesTest` fails if a coordinate changes.
 - **Warm up.** Java starts slow and gets faster as it runs. Without enough warm-up the first library timed looks bad.
