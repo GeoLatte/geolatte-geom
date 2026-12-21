@@ -36,6 +36,7 @@ final class CgaDatasets {
     static final String GRID_CELL = "/cga/datasets/v1/grid_cell2d.jsonl";
     static final String GRID_ROUND = "/cga/datasets/v1/grid_round.jsonl";
     static final String GRID_CROSSING = "/cga/datasets/v1/grid_crossing2d.jsonl";
+    static final String RING_ORIENTATION = "/cga/datasets/v1/ring_orientation2d.jsonl";
 
     private CgaDatasets() {
     }
@@ -326,6 +327,43 @@ final class CgaDatasets {
             cases.add(new GridCrossingCase((String) record.get("id"), new BigDecimal((String) record.get("size")), xy,
                     new BigInteger[]{new BigInteger((String) index.get(0)), new BigInteger((String) index.get(1))},
                     new double[]{decode((String) point.get(0)), decode((String) point.get(1))}));
+        }
+        return cases;
+    }
+
+    /**
+     * A case of the ring orientation dataset: a ring, with its exact signed area and orientation.
+     *
+     * @param id     the unique case identifier: {@code <family>_e<scale exponent>_<variants>}
+     * @param xs     the X coordinates of the positions
+     * @param ys     the Y coordinates of the positions
+     * @param closed whether the last position repeats the first
+     * @param area   the exact signed area
+     * @param sign   the orientation: 1 counterclockwise, -1 clockwise, 0 for zero area
+     */
+    record RingCase(String id, double[] xs, double[] ys, boolean closed, Rational area, int sign) {
+        String family() {
+            return id.substring(0, id.indexOf("_e"));
+        }
+
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    static List<RingCase> ringCases() {
+        List<RingCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(RING_ORIENTATION)) {
+            List<?> ring = (List<?>) record.get("ring");
+            double[] xy = coordinates(ring, ring.size());
+            double[] xs = new double[ring.size()], ys = new double[ring.size()];
+            for (int i = 0; i < xs.length; i++) {
+                xs[i] = xy[2 * i];
+                ys[i] = xy[2 * i + 1];
+            }
+            cases.add(new RingCase((String) record.get("id"), xs, ys, (Boolean) record.get("closed"),
+                    Rational.parse((String) record.get("area")), ((BigDecimal) record.get("sign")).intValueExact()));
         }
         return cases;
     }
