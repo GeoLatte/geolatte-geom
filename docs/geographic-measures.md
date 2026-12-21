@@ -1,6 +1,7 @@
 # Geographic measures and geodesic densification
 
-*Research note for phase G2 of [`geographic-operations.md`](geographic-operations.md), 18 November 2026.*
+*Research note for phase G2 of [`geographic-operations.md`](geographic-operations.md), 18 November 2026.
+Revised 21 December 2026: §3.2 and §3.3 now prove their bounds, where they had a first-order argument.*
 
 This note covers:
 - the measures of `GeographicGeometryOperations`: length, perimeter, and the distance between points;
@@ -28,12 +29,15 @@ Notation: b = a(1 − f) and e² = f(2 − f). For WGS 84, a = 6 378 137 m, b = 
 | `EarthModel` | Distance between two points | Accuracy |
 |---|---|---|
 | `SPHEROID` | The geodesic distance, from the vendored GeographicLib | 15 nm (Karney; measured ≤ 11.2 nm on `GeodTest.dat`) |
-| `SPHERE` | R₁ · ∠(n₁, n₂), with R₁ = (2a + b)/3 the mean radius (6 371 008.771 m for WGS 84) and n the surface normal (cos φ cos λ, cos φ sin λ, sin φ) of geodetic latitude φ | a few ulps of the angle |
+| `SPHERE` | R₁ · ∠(n₁, n₂), with R₁ = (2a + b)/3 the mean radius (6 371 008.771 m for WGS 84) and n the surface normal (cos φ cos λ, cos φ sin λ, sin φ) of geodetic latitude φ | an absolute error of a few u = 2⁻⁵³ rad in the angle (about a nanometre) |
 
 - **The sphere** is the one PostGIS uses for `use_spheroid = false`: the same radius, with geodetic latitudes used as
   spherical ones. This resolves R6.
 - **The angle** is computed as atan2(|n₁ × n₂|, n₁ · n₂), using `sincosd` and an exactly reduced longitude
   difference. This avoids the cancellation of the haversine and arccos formulas near 0 and π.
+  - The error is absolute, not relative: the cross product still subtracts nearly equal products when only the
+    latitudes differ. From latitude 45 to the next double on the same meridian the result is 7.07·10⁻¹⁰ m, and
+    the exact value 7.90·10⁻¹⁰ m.
 - **The length** of a line string or ring is the sum of its edge lengths. The sum is taken in double-double
   arithmetic (GeographicLib's `Accumulator`), so summation adds no error worth mentioning.
 
@@ -63,25 +67,61 @@ direction, φ − ψ, where tan ψ = (1 − e²) tan φ. Its maximum is at tan �
 
 The normal curvature is at most 1/M(0) = 1/(a(1 − e²)). Hence
 
-  **k = max κ_g = e² / (2a (1 − e²)^{3/2})**, which is 5.3010·10⁻¹⁰ m⁻¹ for WGS 84.
+  **κ_g ≤ k = e² / (2a (1 − e²)^{3/2})**, which is 5.3010·10⁻¹⁰ m⁻¹ for WGS 84.
+
+k is an upper bound: the largest normal curvature and the largest tilt are not reached at the same point.
 
 ### 3.2 Separation
 
-Let γ be the geodesic from P₁ to P₂, of length s, and C the great elliptic arc with the same endpoints.
-- **Setting.** In Fermi coordinates along γ (arc length x, signed normal offset y), write C as y = Y(x), with
-  Y(0) = Y(s) = 0.
-- **Linearised equation.** To first order in Y, C has geodesic curvature Y″ + K Y, where K is the Gaussian
-  curvature. So Y″ + K(x) Y = κ_g(x), with |κ_g| ≤ k.
-- **Comparison function.** The Gaussian curvature of the ellipsoid is at most K_max = 1/b², at the equator. The
-  solution of w″ + K_max w = −1 with w(0) = w(s) = 0 is
-  w(x) = (cos(√K_max (x − s/2)) / cos(√K_max s/2) − 1) / K_max ≥ 0.
-- **Comparison.** Then z = k w − Y satisfies z″ + K z = −k − k(K_max − K) w − κ_g ≤ 0. The positive function
-  h = cos(√K_max (x − s/2)) satisfies h″ + K h ≤ 0 for √K_max · s < π. By the maximum principle, z ≥ 0.
-- **Symmetry.** The same holds for −Y, so |Y| ≤ k w ≤ k w(s/2).
+Let X(σ), σ ∈ [0, L], be a minimizing geodesic of the oblate ellipsoid, parametrized by arc length, between two
+points that are distinct and not antipodal, with L < πb. Let C be the great elliptic arc with the same endpoints.
 
-The result, for s < πb:
+**Setting: the stretched sphere.** With A = diag(a, a, b), the map u = A⁻¹X takes the ellipsoid to the unit sphere.
+This is not the sphere of normals. Planes through the centre go to planes through the centre, so C goes to the
+minor great circle arc between the images of the endpoints. Write H = A⁻² and q = |u′|².
+- |u| = 1, and q ≤ 1/b², because |X′| = 1.
+- The acceleration of a geodesic is normal to the surface, so X″ is parallel to A⁻²X and u″ is parallel to Hu.
+  Differentiating |u|² = 1 twice gives u · u″ = −q, hence
 
-  **Y(s) = (e² a² / 2b) · (sec(s / 2b) − 1)**  (e²a²/2b = 21 420.7 m for WGS 84)
+    u″ = −q Hu / (u · Hu).
+
+**The transverse force is small.** Let w = Hu/(u · Hu) − u and α = (a² − b²)/(2ab). Then |w| ≤ α: with m = 1/a²,
+M = 1/b² and t = u_z²,
+
+  |w|² = (M − m)² t(1 − t) / (m + (M − m)t)²,
+
+which is largest at t = m/(m + M), where it equals (M − m)²/(4mM) = α².
+
+**The equation.** Let v be a unit normal of the plane through the centre and the two endpoints u(0) and u(L), and
+y = v · u, the sine of the angular distance from u to that plane. Then y(0) = y(L) = 0 and
+
+  y″ + q y = −q v · w,  with |q v · w| ≤ α/b².
+
+**Comparison.** B(σ) = α (cos((σ − L/2)/b) / cos(L/2b) − 1) is nonnegative, vanishes at the ends, and satisfies
+B″ + B/b² = −α/b², so B″ + qB ≤ −α/b². For z = B ± y this gives z″ + qz ≤ 0, with z = 0 at the ends.
+- Multiply by the negative part z⁻ and integrate by parts: ∫ (z⁻′)² ≤ ∫ q (z⁻)² ≤ (1/b²) ∫ (z⁻)².
+- The Poincaré inequality on [0, L] gives ∫ (z⁻′)² ≥ (π²/L²) ∫ (z⁻)², and π²/L² > 1/b².
+- So z⁻ = 0, and
+
+  **|y| ≤ W = α (sec(L/2b) − 1) = Y(L)/a,  with Y(s) = (e² a² / 2b) · (sec(s / 2b) − 1)**
+
+(e²a²/2b = 21 420.7 m for WGS 84; αa = e²a²/2b.)
+
+**From y to a distance on the surface.** Assume W < 1. Let U = (u − y v)/√(1 − y²), the projection of u onto the
+great circle of the plane.
+- U covers the minor arc. The angular distances from u to the two endpoints add up to at most L/b < π, so u has a
+  positive dot product with the sum of the endpoints, and so has U. The path U therefore stays in the open
+  semicircle around that sum, and it joins the endpoints.
+- The angle between u and U is asin |y| ≤ asin W.
+- A multiplies lengths by at most a. So every point of the geodesic is within a · asin W of the point AU of the
+  great elliptic arc, and every point of the arc is AU(σ) for some σ.
+
+**Result.** For L < πb, the geodesic and the great elliptic arc are within
+
+  **a · asin(Y(L)/a)**
+
+of each other, in both directions, measured on the surface. On WGS 84, asin(W)/W ≤ 1.000277 for L ≤ 19 000 km, so
+the separation is at most 1.000277 · Y(L).
 
 | Edge length s | 10 km | 100 km | 1 000 km | 3 000 km | 10 000 km |
 |---|---|---|---|---|---|
@@ -91,31 +131,35 @@ The result, for s < πb:
 The bound is reached to within 1% up to 3 000 km. The largest separation occurs for edges at about 45° latitude
 running east–west, where φ − ψ is largest.
 
-The bound is first order in Y. The neglected terms are of relative size K·Y² and Y′². That is below 10⁻⁵ up to
-1 000 km, and below 10⁻³ at 10 000 km.
+The bound is for exact endpoints and arithmetic. The position of inserted vertices and the rounding of endpoints
+are separate terms (§4).
 
 ### 3.3 Length
 
-`length` uses the geodesic length of each edge. The great elliptic arc is longer. To first order,
+`length` uses the geodesic length of each edge. The great elliptic arc is longer, by a bounded amount.
 
-  L_C − L_γ = ½ ∫ (Y′² − K Y²) dx ≤ ½ ∫ Y′² dx.
+With the notation of §3.2, let c = √(1 − y²), c₀ = √(1 − W²), P = AU and Δ = P − X. The length of the path P is at
+least the length L_C of the minor arc, because P covers it.
+- Since |X′| = 1, |P′| ≤ 1 + X′ · Δ′ + |Δ′|²/2.
+- ∫ X′ · Δ′ = −∫ X″ · Δ ≤ 0: Δ vanishes at the ends, X″ points inward, and P lies on the inner side of the tangent
+  plane at X, because the ellipsoid is convex.
+- Δ = A((1 − c)U − y v), where U, U′ and v are mutually orthogonal, |U′| ≤ 1/(bc) and c′ = −y y′/c. Hence
+  |Δ′|² ≤ (a²/c₀²) ((1 − c₀)²/b² + y′²).
+- ∫ y′² = −∫ y y″ ≤ L (W² + αW)/b², by the equation of §3.2.
 
-Integrating by parts with Y(0) = Y(s) = 0 gives
+Together:
 
-  ∫ Y′² = −∫ Y Y″ = −∫ Y (κ_g − K Y) ≤ k s Y_max + K_max s Y_max².
-
-So
-
-  **L_C − L_γ ≤ ½ (k s Y(s) + s Y(s)² / b²)**.
+  **0 ≤ L_C − L ≤ L a² ((1 − c₀)² + W² + αW) / (2 b² c₀²)**
 
 | Edge length | 10 km | 100 km | 1 000 km | 3 000 km |
 |---|---|---|---|---|
-| Bound | 1.8·10⁻⁸ m | 1.8·10⁻⁵ m | 1.77 cm | 0.49 m |
+| Bound | 1.8·10⁻⁸ m | 1.8·10⁻⁵ m | 1.77 cm | 0.50 m |
 | Largest measured | 1.2·10⁻⁸ m | 1.2·10⁻⁵ m | 1.15 cm | 0.31 m |
 
-So the geodesic length is also the length of the edge in the great elliptic model, to within a relative 2·10⁻⁸ for
-edges up to 1 000 km. This is much less than the uncertainty of typical coordinates. (`geographic-snap-bound.md` §1.1
-first estimated "millimetres for a 1 000 km edge"; it is about 1 cm, and that note now refers here.)
+The relative bound increases with L. So the geodesic length is also the length of the edge in the great elliptic
+model, to within a relative 1.77·10⁻⁸ for edges up to 1 000 km. This is much less than the uncertainty of typical
+coordinates. (`geographic-snap-bound.md` §1.1 first estimated "millimetres for a 1 000 km edge"; it is about 1 cm,
+and that note now refers here.) The numerical error of GeographicLib is separate from this model difference.
 
 ## 4. Geodesic densification
 
@@ -134,7 +178,7 @@ resulting edge, as a great elliptic arc, lies within t of the geodesic between t
 s/n ≤ s_max. Its great elliptic arc therefore lies within Y(s/n) ≤ t′ of that sub-arc (§3.2). Two margins cover the
 remaining effects:
 - **100 nm** covers the position error of the inserted vertices (GeographicLib: 15 nm) and their rounding to doubles.
-- **The factor 1.01** covers the neglected higher-order terms of §3.2.
+- **The factor 1.01** covers the step from Y to the distance on the surface, a · asin(Y/a) ≤ 1.000277 · Y (§3.2).
 
 The smallest accepted t is 1 µm. For a sphere (f = 0), great elliptic arcs are geodesics, and nothing is inserted.
 
@@ -156,6 +200,7 @@ The smallest accepted t is 1 µm. For a sphere (f = 0), great elliptic arcs are 
   - **Densification:** for t from 1 µm to 100 m, the inserted vertices lie on the geodesic (within 100 nm), and every
     new edge stays within t.
   - **Other cases:** short edges, preserved types, the antimeridian, and interpolated heights.
-  - **Measurement:** the separation is measured as the distance to the plane through the centre and the edge's
-    endpoints, computed as (x − p)·(p × (q − p))/|p × (q − p)|. This avoids the cancellation of p × q for short
-    edges.
+  - **Measurement:** the separation is measured as the distance in space from sampled points of the geodesic to
+    the plane through the centre and the edge's endpoints, which is at most the distance on the surface. The test
+    is a check of the bound, not a proof of it. It is computed as (x − p)·(p × (q − p))/|p × (q − p)|, which
+    avoids the cancellation of p × q for short edges.

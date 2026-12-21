@@ -4,6 +4,10 @@
 columns track the implementation. All phases are done (3 December 2026); the research items R4 and R5 (§7) remain
 open. For users, the [manual](manual.md#operations-on-geographic-geometries) describes the operations.*
 
+*Revised 21 December 2026, after a validation of the design notes against the implementation. It found
+counterexamples to several guarantees that this plan stated. The statements below are corrected, the fixes are
+phases G10–G13 (§6), and what is still open is listed in §7 (R7–R11).*
+
 Related documents:
 - [`geographic-snap-bound.md`](geographic-snap-bound.md): the edge model (section 1.1) and the snap bound.
 - [`exact-cga.md`](exact-cga.md): the exact planar foundation that this plan mirrors.
@@ -17,15 +21,15 @@ The goal is a `GeographicGeometryOperations` interface for `Geometry<P extends G
 - **constructions:** intersection, union, difference, symmetric difference, `unaryUnion` and buffer;
 - **utilities:** geodesic densification, and a helper for polygons that follow the PostGIS orientation convention.
 
-Out of scope: heights and measures are carried as in the projected operations (2D results, Z and M NaN), and
-geocentric CRSs are not covered.
+Heights and measures play no role in the operations. The overlay carries Z and M to its result
+(`geographic-overlay.md` §7); the other constructions return 2D results. Geocentric CRSs are out of scope.
 
 ## 2. Decisions
 
 | # | Decision | Date | Rationale |
 |---|---|---|---|
-| D1 | **Edge model: great elliptic arcs on the CRS ellipsoid.** An edge is the section of the ellipsoid by the plane through its centre and both endpoints. | 18 Nov 2026 | It is the only ellipsoidal edge model with exact predicates and constructions (D2). It is SQL Server's documented model, and in effect that of PostGIS geography and BigQuery. Proof: `geographic-snap-bound.md` §1.1. |
-| D2 | **Exact predicates.** All topological decisions are exact for the edge model. They are computed on the surface normals U(λ, φ) = (cos φ cos λ, cos φ sin λ, sin φ) with expansion arithmetic. | 17–18 Nov 2026 | Provable validity of the output on the stored lon/lat doubles, the same guarantee as the planar operations. Section 3 gives the impact on precision. |
+| D1 | **Edge model: great elliptic arcs on the CRS ellipsoid.** An edge is the section of the ellipsoid by the plane through its centre and both endpoints. | 18 Nov 2026 | Its predicates and constructions are signs and ratios of polynomials in the position vectors, so they can be decided exactly (D2). It is SQL Server's documented model. PostGIS geography and BigQuery document great circle edges on a sphere and apply them to geodetic coordinates, which gives the same edges; their measures and operations differ. Proof: `geographic-snap-bound.md` §1.1. |
+| D2 | **Exact predicates.** All topological decisions are exact for the *represented positions*: the vectors V(λ, φ) that are computed from the lon/lat doubles (`geographic-kernel.md` §1), evaluated with expansion arithmetic. V is within e_V = 4.92·10⁻¹⁶ rad of the surface normal U(λ, φ) = (cos φ cos λ, cos φ sin λ, sin φ). A sign that is zero for U can therefore differ for V (§3.1). | 17–18 Nov 2026; restated 21 Dec 2026 | Provable validity of the output on the stored lon/lat doubles, the same guarantee as the planar operations. Section 3 gives the impact on precision. |
 | D3 | **Polygon interior: S2's orientation rule.** The interior lies to the left of counter-clockwise rings, and regions larger than a hemisphere are allowed. | 17 Nov 2026 | Overlay results can be larger than a hemisphere. PostGIS's rule (the smaller region, ignoring orientation) cannot represent them. A helper converts PostGIS-convention input. |
 | D4 | **Snap rounding modelled on the design of S2Builder** (sites, snap radius, Voronoi-based edge snapping) onto the lon/lat double grid, with sites that carry their lon/lat. Implemented independently, with exact predicates throughout. | 17 Nov 2026 | It preserves topology, and its guarantees hold on the stored doubles. The snap bound δ is derived in `geographic-snap-bound.md`. |
 | D5 | **Labelling in our own `OverlayGraph`**, extended for the sphere of normals with a reference point R that carries the depth of each input. S2BooleanOperation is not used. | 17 Nov 2026 | S2BooleanOperation decides some cases heuristically: full versus empty, and its floating point `EdgeChainOnLeft`. The winding-number labelling of our planar overlay and buffer carries over. |
@@ -34,8 +38,9 @@ geocentric CRSs are not covered.
 | D8 | **Pluggable implementations.** The interface fixes the semantics. Precision and edge model are properties of an implementation, so a tolerance-based implementation can be added later (section 5). | 18 Nov 2026 | Requested by the maintainer; this mirrors `JTSGeometryOperations` next to the default projected implementation. |
 
 Alternatives that were rejected:
-- **Geodesic edges with tolerance predicates:** geodesics have no closed form, so no exact predicates exist for
-  them (D2).
+- **Geodesic edges with tolerance predicates:** the side of a geodesic is not the sign of a polynomial in the
+  coordinates. Deciding it needs certified evaluations of elliptic integrals or series, and crossings need
+  iteration. Great elliptic arcs reduce every decision to a polynomial sign (D2).
 - **Gnomonic projection, and PostGIS's "best SRID" projection:** the result depends on the projection centre, and
   projecting back loses the guarantees on the stored lon/lat.
 - **Spherical earth for topology:** not needed, because D1 is exact on the ellipsoid.
@@ -45,8 +50,11 @@ Alternatives that were rejected:
 ### 3.1 What is exact
 
 - **Side of an edge, edge crossing, order of edges around a vertex, containment, and coincidence of points.**
-  These are exact signs of polynomials in the normals of the input doubles. By §1.1 of the snap-bound note they
-  are also exact on the ellipsoid.
+  These are exact signs of polynomials in the vectors V of the input doubles. By §1.1 of the snap-bound note they
+  are the same signs for the positions N·D·V on the ellipsoid.
+  - They are not always the signs for the exact normals U. Where a determinant of exact normals is zero or
+    within the conversion error of zero, the sign for V decides. Nearly antipodal positions are the
+    ill-conditioned case: there a conversion error of e_V can turn the plane of an edge by much more.
 - **Ordering of implicit crossing points.** As in the planar relate engine, this is decided without constructing
   the points.
 - **Input vertices** are kept bit for bit, always. An edge that passes within the snap radius ρ of a vertex is
@@ -61,14 +69,14 @@ WGS84, so they are upper bounds.
 |---|---|---|---|
 | Topological decisions | 0 | 0 | by construction |
 | Snapping to the lon/lat double grid, δ | 7.40·10⁻¹⁶ (checked radius `SNAP_RADIUS` = 7.4·10⁻¹⁶) | ≤ 4.74 nm | derived and tested |
-| Crossing point construction, e_X | 1.1103·10⁻¹⁶ (exactly rounded); 8.9·10⁻¹⁶ with S2's construction | ≤ 0.71 nm; 5.7 nm | derived and tested (G3; snap note §8) |
+| Crossing point construction, e_X | 1.1103·10⁻¹⁶ (exactly rounded); 8.9·10⁻¹⁶ with S2's construction | ≤ 0.711 nm; 5.7 nm | derived and tested (G3; snap note §8) |
 | Displacement of a crossing point to its site, r_X ≥ e_X + δ | 8.51·10⁻¹⁶ | ≤ 5.45 nm (10.4 nm with S2's construction) | follows (G3) |
 | Snap radius ρ: edges are rerouted through the sites within ρ | 1.0·10⁻¹⁵ | ≤ 6.4 nm | G5 (`geographic-snap-rounding.md`) |
-| Output edge deviation, κρ | 1.1·10⁻¹⁵ | ≤ 7.0 nm | derived and enforced (G5) |
+| Output edge deviation, κρ: a snapped edge from its own input edge | 1.1·10⁻¹⁵ | ≤ 7.04 nm | derived and enforced (G5) |
 | Geodesic distance and length (GeographicLib) | — | ≈ 15 nm per geodesic | published by Karney |
-| Area of a polygon with great elliptic edges | — | ≤ 1.2·10⁻⁸ m × perimeter + 10⁻¹⁵ × area (measured: 1.1·10⁻⁹ m × perimeter) | derived and tested (G7, `geographic-area-distance.md`) |
-| Distance between geometries (`SPHEROID`) | — | ≤ max(1 µm, 10⁻⁹ × distance) + 15 nm above the minimum | certified search (G7) |
-| Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) and the inner margin | — | inside the true buffer (round styles); covers (1 − 10⁻³) d cos(3π/8q) − 2h, ≤ 1.2 % of the distance with q = 8 | proven containment, derived coverage (G8, `geographic-buffer.md`) |
+| Area of a polygon with great elliptic edges | — | ≤ 1.2·10⁻⁸ m × perimeter + 10⁻¹⁵ × area (measured: 1.1·10⁻⁹ m × perimeter), for edges that are not close to a half-turn (R7) | derived and tested (G7, `geographic-area-distance.md`) |
+| Distance between geometries (`SPHEROID`) | — | ≤ max(1 µm, 10⁻⁹ × distance) + 15 nm above the minimum, for edges that are not close to a half-turn (R7) | certified search (G7) |
+| Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) and the inner margin | — | inside the true buffer (round styles); covers (1 − 10⁻³) d cos(3π/8q) − 2h: 98.8 % of d with q = 8 without simplification, 96.8 % with the default h = 0.01 d | derived, with open proof steps (G8, `geographic-buffer.md` §2; R9) |
 
 For comparison:
 - a coordinate rounded to 7 decimal digits of a degree is uncertain by about 1 cm, 10⁶ times more than the
@@ -76,8 +84,9 @@ For comparison:
 - the separation between a great elliptic arc and the geodesic with the same endpoints is the model difference
   of D1: 6.6 mm at 10 km, 0.66 m at 100 km and 66 m at 1 000 km.
 
-**In practice, exactness costs no measurable precision.** All error terms are at the nanometre level. The
-differences users will notice come from the model (D1) and from arc approximation in buffers, not from arithmetic.
+**In practice, exactness costs no measurable precision.** The error terms of the topology are at the nanometre
+level. The differences users will notice come from the model (D1) and from arc approximation in buffers, not from
+arithmetic. The exceptions are the open items of §7.
 
 ### 3.3 What exactness costs
 
@@ -98,11 +107,17 @@ differences users will notice come from the model (D1) and from arc approximatio
 
 - Results of the constructions are valid, under the rules of `isValid` with the orientation rule D3, checked
   exactly on the stored doubles.
-- Predicates are consistent with each other and with the constructions. For example, the intersection is empty
-  if and only if `intersects` is false, apart from parts that collapse in the snap rounding, which by definition
-  are smaller than r.
-- Every construction states its bound: input vertices never move, crossing points move at most r_X, and edges
-  deviate at most κρ = 1.1·10⁻¹⁵ (7 nm) from the exact result.
+- Predicates are consistent with each other: they are read from one DE-9IM matrix of the represented positions.
+- Every construction states its bound: input vertices never move, crossing points move at most r_X, and every
+  snapped edge deviates at most κρ = 1.1·10⁻¹⁵ (7.04 nm) from **its own input edge**.
+- **Not guaranteed: a bound between the result and the exact Boolean result.** The overlay snap rounds both
+  operands and then selects the result in the snapped arrangement. Parts within ρ of each other can merge, and
+  the operation is then applied to the merged parts.
+  - Example: the lines (−1 0, 1 0) and (−0.5 10⁻¹⁴, 0.5 10⁻¹⁴) are disjoint, and `intersects` is false. Snapping
+    routes the first line through the endpoints of the second, so the two share 111 km.
+  - G13 returns the right result when the operands are wholly disjoint. For operands that intersect elsewhere the
+    defect remains until the result is selected in the exact arrangement, before snap rounding (R10).
+- The results are closed point sets. The difference of a line and a point on it is the whole line.
 - An overlay whose result is the whole ellipsoid (for example the union of a polygon and its complement) throws an
   `IllegalArgumentException`: a `Polygon` cannot represent it, as it has no boundary.
 
@@ -121,10 +136,12 @@ Notes for the kernel and algorithms:
   that are computed per edge.
 - **Antimeridian and poles.** The output normalises longitude to (−180, 180]. For a pole, the longitude is the one
   the site carries.
-- **The `SPHEROID` / `SPHERE` enum only affects measures.** Topology is independent of the earth model (D1).
-- **Units.** The kernel works in degrees. Topological operations (G4 and later) require a CRS in degrees,
-  because converting another angular unit is not exact and would change the input vertices. The measures (G2)
-  convert other units.
+- **The `SPHEROID` / `SPHERE` enum affects the measures and the distance of the buffer.** Topology is independent
+  of the earth model (D1).
+- **Units.** The kernel works in degrees. Topological operations (G4 and later), the distance between geometries
+  other than two points, and the buffer require a CRS in degrees, because converting another angular unit is not
+  exact and would change the input vertices. Length, perimeter, area and the distance between points convert
+  other units.
 
 ## 5. Pluggable implementations and a future tolerance-based implementation
 
@@ -137,10 +154,10 @@ results.
 | Level | Applies to | Content |
 |---|---|---|
 | Semantics | every implementation | the CRS ellipsoid; the orientation rule D3; units (m, m²); handling of empty geometries and different CRSs; result types; exceptions |
-| Declared properties | every implementation | `EdgeModel edgeModel()`: `GREAT_ELLIPTIC` or `GEODESIC`. `Precision precision()`: `EXACT` (with its constants r and e_X) or `TOLERANCE` (with ε in metres or radians) |
+| Declared properties | every implementation | `EdgeModel getEdgeModel()`: `GREAT_ELLIPTIC` or `GEODESIC`. `Precision getPrecision()`: `EXACT` (with its constants r and e_X) or `TOLERANCE` (with ε in metres or radians) |
 | Guarantees | per implementation | the exact implementation offers section 3.4. A tolerance implementation documents its own, typically: predicates are correct when features are more than ε apart, and validity holds after its own cleaning step |
 
-- `edgeModel()` matters for a tolerance implementation that uses geodesic edges. Its results then differ from the
+- `getEdgeModel()` matters for a tolerance implementation that uses geodesic edges. Its results then differ from the
   exact implementation by up to the separation in D1, and the declared property makes that visible.
 - A method such as `densifyGeodesic` is in the interface and has a default in shared code, so both kinds of
   implementation produce the same densification.
@@ -186,6 +203,13 @@ Status values: done, in progress, open.
 | G7 | Area and distance between geometries | `GeographicArea`: Stokes on the sphere of normals, Area = R_q²(Ω − Σ n_z ∫ G(s) dθ) with a cancellation-free series for the authalic correction and Gauss–Legendre quadrature with a proven bound; Ω from apex triangles on difference vectors in double-double, with an exact branch decision near 0 and 4π (reference position, `leftOf`). `GeographicDistance`: 0 on exact intersection; best-first search over pairs of `BoxTree` nodes; closed form on the sphere; on the ellipsoid a certified branch-and-bound over cells of pairs of arcs, with a chord bound (Schur, slope of the geodesic excess) for near cells and a semi-concavity bound for far cells. API: `area` and geometry `distance` on `GeographicGeometryOperations`. Design and proofs: `geographic-area-distance.md`. Tests: `GeographicAreaTest` (exact lunes, octants, hemispheres; 60-digit references; complements; additivity under overlay; sphere), `GeographicDistanceTest` (brute-force references, nearly parallel and nearly antipodal arcs, symmetry, sphere closed forms); scratch stress of 3,000 areas and 6,400 distances | done |
 | G8 | Buffer | `GeographicBuffer` (also on `GeographicGeometryOperations`, both earth models, all `BufferParameters` styles, \|d\| ≤ 5,000 km): offset points by GeographicLib `Direct` (true geodesic circles) at r = d − ε, joined by great elliptic arcs; `GeographicOffsetCurve` ports `OffsetCurve` with exact turn kinds, shortcuts and long-spike chunks united by the overlay; the pieces lie inside the buffer by a second-variation lemma (index-form comparison with K ≤ 1/b², geodesic curvature of great ellipses), with arcs subdivided until the bulge is ≤ 10⁻³ d; the union by winding number in the overlay graph, with the exact depth at the reference position from the input polygons and the winding numbers of the pieces; exact Douglas–Peucker simplification on normals. Design and proofs: `geographic-buffer.md`. Tests: `GeographicBufferTest` (point buffers against the geodesic circle, every style, poles and antimeridian, long edges and large distances, dense noisy lines, erosion, holes closing, larger than a hemisphere, sphere; containment and coverage checked with the certified distance of G7); scratch stress of 10,500 buffers; about 3× the planar buffer | done |
 | G9 | Documentation | `manual.md`: the section *Operations on geographic geometries* (the model: edges, the orientation rule, positions, the CRS, earth models; the measures with their accuracy; topological operations and buffer; an example checked by running it). `migration.md`: the operations are new, and differ from PostGIS `geography` in the orientation rule, the area (great elliptic instead of geodesic edges, measured), and overlay and buffer on the ellipsoid instead of in a projection; the edge model is the same. README: features and the link to this plan | done |
+| G10 | Validation of the notes | Counterexamples as tests (`GeographicValidationTest`; cases that are not fixed yet are ignored with their open item). The design notes corrected: what is exact (D2, §3.1), the guarantees (§3.4), the proofs with gaps marked as open | done |
+| G11 | Buffer corrections | The depth at the reference counts every piece, from a far point that is certified to lie outside it (a large point buffer was empty); distances below 1 µm are rejected; the simplification tests the dropped arcs, not only their vertices (a 2.5 km bulge was dropped). `geographic-buffer.md` §1, §4, §5 | open |
+| G12 | Positions as exact products | `NVector` keeps the four factors of `sincosd`; the position is the ray of (cφ·cλ, cφ·sλ, sφ) with exact products, so that every meridian is an exact plane. Predicates, constructions and the grid check use these components. `geographic-kernel.md` §1, §3 | open |
+| G13 | Overlay of disjoint operands | Intersection, difference and symmetric difference of operands that `relate` finds disjoint do not pass through the joint snap rounding. `geographic-overlay.md` §1 | open |
+| G14 | The exact arrangement | The arrangement of the relate engine as a shared structure; selection of the result on its faces, edges and nodes (R10) | open |
+| G15 | Snap rounding of the selected parts | Chains of selected subarcs between junctions that are not sites; shared with the fixed grid (F2 of `geographic-fixed-grid.md`, whose §5 has the proof changes) (R10) | open |
+| G16 | Assembly from the selection; `complement` | The result built from signed result boundaries; a polygonal complement that can change the number of polygons (R10) | open |
 
 Order: G1 → G2 makes the measures usable early. G3 → G4 → G5 → G6 is the critical path for topology. G7 and G8
 depend on G3 and G6 respectively.
@@ -220,6 +244,19 @@ depend on G3 and G6 respectively.
   has to be decided.
 - **R6: `SPHERE` measures.** Resolved in G2: the mean radius (2a + b)/3 with geodetic latitudes, as PostGIS uses
   for `use_spheroid = false` (`geographic-measures.md` §2).
+- **R7: measures with edges close to a half-turn.** The area and the distance lose accuracy when the endpoints of
+  an edge are nearly antipodal (`geographic-area-distance.md` §2.5, §3.4): a distance of 20 m where it is below
+  12 µm, and an area error of 7·10⁵ m² on 1.3·10¹⁴ m². The plane of such an edge must be computed with an
+  error-bounded cross product, and the area needs the form |a + b|²/2 of its denominator.
+- **R8: `SPHERE` distances.** The point–arc angle recovers a cosine from a sine near 1 (11 mm error at the pole),
+  and the point–point angle of two adjacent doubles is only accurate in absolute terms
+  (`geographic-area-distance.md` §3.2).
+- **R9: the buffer lemma.** The proof that the pieces lie inside the buffer has open steps: the assumption
+  h ≤ d, the absence of interior maxima, and the length of the spokes (`geographic-buffer.md` §2).
+- **R10: the result of an overlay relative to the exact Boolean result** (§3.4): G14–G16.
+- **R11: the proofs of the snap rounding.** The accuracy of the anchor construction is not certified, so
+  termination is conditional (`geographic-snap-rounding.md` §7, §9); the window theorem of the snap bound needs
+  scaled vectors and a subnormal case (`geographic-snap-bound.md` §3).
 
 ## 8. References
 

@@ -47,7 +47,9 @@ import java.util.Objects;
  *     <li>the result is valid;</li>
  *     <li>each vertex is a vertex or point of an operand, which does not move, or lies within
  *     10<sup>&minus;15</sup> rad (6.4 nm) of a crossing of two edges, or of an input edge;</li>
- *     <li>each edge lies within 1.1&middot;10<sup>&minus;15</sup> rad (7.0 nm) of the exact result;</li>
+ *     <li>each edge lies within 1.1&middot;10<sup>&minus;15</sup> rad (7.04 nm) of the input edge it comes from;
+ *     the operation is applied to the snap rounded operands, so the result is not within a bound of the exact
+ *     result where parts of the operands are that close without touching;</li>
  *     <li>parts that are thinner than that can collapse; they are dropped;</li>
  *     <li>points are located in the snapped operands: exactly as in the input, unless an edge snaps onto them.</li>
  * </ul>

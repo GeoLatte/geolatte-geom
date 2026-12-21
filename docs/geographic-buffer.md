@@ -1,7 +1,8 @@
 # Geographic buffer
 
 *Design note for phase G8 of [`geographic-operations.md`](geographic-operations.md), 3 December 2026. Status:
-implemented.*
+implemented. Corrected 21 December 2026: the containment proof has open steps, which are marked (§2, item R9 of
+the plan); the defects of §1 are fixed in G11.*
 
 This note covers the buffer of geographic geometries. It follows the planar `Buffer`
 ([`exact-cga.md`](exact-cga.md), §`Buffer`) on the ellipsoid:
@@ -52,11 +53,19 @@ bevel joins, the mitre limit, and the simplify factor. Their ellipsoidal definit
 
 | | Statement | Status |
 |---|---|---|
-| Containment | with round joins and caps, every point of the result lies within distance d of the geometry; for d < 0, every point of the result lies in a polygon at distance at least d_in from its boundary | proven (§2), up to GeographicLib's 15 nm, which the margin covers |
-| Coverage | the result contains every point within d_in = (1 − 10⁻³) d cos(3π/8q) − 2h of the geometry, with h the simplification tolerance; for d < 0, every point of the polygons farther than d from their boundary | derived as in the plane, and tested with the certified distance of G7 |
+| Containment | with round joins and caps, every point of the result lies within distance d of the geometry; for d < 0, every point of the result lies in a polygon at distance at least d_in from its boundary | derived (§2), with open proof steps; up to GeographicLib's 15 nm, which the margin covers |
+| Coverage | with round joins and caps, the result contains every point within d_in = (1 − 10⁻³) d cos(3π/8q) − 2h of the geometry, with h the simplification tolerance; for d < 0, every point of the polygons farther than \|d\| from their boundary | derived as in the plane, and tested with the certified distance of G7 |
 | Topology | the result is valid, every decision is exact, and the output is snap rounded (G5, G6) | by construction |
 
-Mitres and square caps reach beyond d by their definition, as in the plane.
+Mitres and square caps reach beyond d by their definition, as in the plane. A flat cap of a point gives nothing.
+
+**Known defects at G9, fixed in G11** (`GeographicValidationTest`):
+- The reference depth skipped pieces by a box filter that does not contain their interior (§4): `POINT(90 0)` with
+  d = 5,000 km and q = 16 gave an empty result.
+- The simplification tested the dropped vertices and not the arcs between them (§5): a line with a 179.6° arc
+  lost a bulge of 2.5 km, so the result contained a point 2.5 km away and missed part of the line.
+- For d = 10 nm the reduced distance r of §2.1 is negative, and `Direct` then moves the other way; at d = 1 µm the
+  absolute margin breaks the coverage statement.
 
 ## 2. The pieces lie inside the buffer
 
@@ -105,8 +114,21 @@ If h ≤ d on [0, 1], with d ≤ 5,000 km, then
    squared speed. So |⟨γ″, T⟩| ≤ k|C|², and the same holds for e.
 4. **Conclusion.** Hence h″ ≥ −Λ, so h(t) ≤ (1 − t) h(0) + t h(1) + Λ t(1 − t)/2. □
 
-The assumption h ≤ d holds by continuity: h starts at most r, and where the bound applies it stays at most
-r + Λ/8 < d.
+Notes on the proof:
+- The boundary terms have these signs for the geodesic from e(t) to γ(t).
+- The last inequality of step 2 needs c = cos(√K h) ≥ 0, that is, h ≤ π/(2√K), about 9,985 km.
+- h can have a corner where it is 0. The estimate of step 4 is applied on the intervals where h > 0, with the
+  value 0 at their ends.
+
+**Open: the assumption h ≤ d.** An earlier version of this note derived it by continuity: "h starts at most r, and
+where the bound applies it stays at most r + Λ/8 < d". That is circular. The bound of the lemma on [0, t₀] needs
+the value at t₀, and at a first exit that value is d. A lower bound on h″ where h ≤ d does not stop h from
+leaving through d and returning.
+- A sufficient replacement: by the triangle inequality, h(t) ≤ D = max(h(0), h(1)) + (|C| + |E|)/2. Require D
+  below the limits of step 1 and step 2, apply the lemma with D in place of d, and subdivide until Λ(D)/8 is
+  within the allowance.
+- This changes the acceptance test of `GeographicOffsets.offset`, and is not implemented (R9 of the plan). The
+  tests of §6 have found no violation.
 
 ### 2.3 Application to the pieces
 
@@ -124,7 +146,11 @@ for d ≤ 5,000 km with q ≥ 1.
 **The spokes**, from a vertex to its offset point, are great elliptic arcs of length at most about r. Take E = v
 again: their points are within r + k d²/8 ≤ d.
 
-**The interior.** The distance f to the arc E of a piece has no local maximum within the distances of interest.
+**The interior (open steps).** The distance f to the arc E of a piece has no local maximum within the distances of
+interest. This argument is incomplete (R9): two minimizing segments to different feet can meet at an angle, and
+the statement about one perpendicular geodesic does not exclude three feet. It needs a convexity or uniqueness
+result on a neighbourhood of the piece. The spokes also need an upper bound on their length: a great elliptic arc
+is longer than the geodesic between its ends.
 - A local maximum needs feet on E in directions that do not lie in an open half-plane at the point: two opposite
   directions, or three.
 - A geodesic that leaves E perpendicularly, or at an endpoint away from E, does not come back to E within about
@@ -194,9 +220,11 @@ position R:
   D(R) = (number of input polygons containing R) + sign(d) · Σ_pieces w_piece(R).
 
 - **w_piece(R)** is the number of signed crossings of the walk from the antipode of the piece's first position to R
-  (`Walks.crossing`, exact). A piece lies within a hemisphere around its first position, because every point is
-  within 9,000 km of it. So w is its winding number, 0 far from it.
-- **Filtering.** A box tree of the pieces skips those whose box does not contain R.
+  (`Walks.crossing`, exact). This assumes that the antipode lies outside the piece. The reason given at G9, that
+  every point of a piece is within 9,000 km of its first position, fails for long arcs: the quadrilateral of an
+  arc of 120° is more than 13,000 km long. G11 replaces the far point by one that is certified.
+- **Filtering.** At G9 a box tree of the pieces skipped those whose box does not contain R. The box was that of
+  the boundary edges, which does not contain the interior of a large piece. G11 removes the filter.
 - **Where R lies.** R is chosen more than 10⁻¹³ rad from every curve and every piece edge. That makes the walks
   well-defined, and lets the G6 homotopy argument carry D(R) to the snapped curves.
 

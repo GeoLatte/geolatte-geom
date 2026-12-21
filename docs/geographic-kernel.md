@@ -23,7 +23,8 @@ the bound on the crossing construction is its §8.
 U = (cos φ cos λ, cos φ sin λ, sin φ), an n-vector. The position on the ellipsoid is a positive multiple of D·U with
 D = diag(1, 1, 1 − e²), so every determinant of normals has the sign of the determinant of the positions. Planes
 through the centre correspond to planes through the origin in the space of normals (`geographic-snap-bound.md`
-§1.1). Everything below therefore works on the sphere of normals, and is exact on the ellipsoid.
+§1.1). Everything below therefore works on the sphere of normals. It is exact for the positions that the
+vectors represent, on the ellipsoid as on the sphere.
 
 **`NVector`.** Three doubles, finite, with the largest magnitude in [1/4, 2]. The vector need not have unit length:
 no predicate assumes it, since |V| − 1 reaches 3.83 u for toVector (`geographic-snap-bound.md` §4.2).
@@ -41,8 +42,9 @@ therefore require degree units; the measures of G2 convert other units.
 
 ## 2. Predicates
 
-Notation: [abc] = a · (b × c), the orientation of a, b and c. It is positive when c lies to the left of the great
-ellipse from a to b, seen from outside. n = a × b is the normal of the plane of an edge a–b.
+Notation: [abc] = a · (b × c) is the determinant of a, b and c, and σ(abc) ∈ {−1, 0, 1} its sign, the
+*orientation*. It is positive when c lies to the left of the great ellipse from a to b, seen from outside.
+n = a × b is the normal of the plane of an edge a–b.
 
 **Edges.** An edge is the shorter arc between two positions. Its endpoints must be different and not antipodal:
 then a × b ≠ 0, and the edge is the set of positive combinations αa + βb (α, β ≥ 0, not both 0), normalised.
@@ -69,9 +71,9 @@ expansion a × (n × m) = n (a·m) − m (a·n) and a · n = 0:
 So X lies inside a–b iff [cda] > 0 > [cdb], and inside c–d iff [abd] > 0 > [abc]. For −X all four signs flip.
 When no orientation is zero, the edges therefore cross if and only if
 
-  **[cda] = −[cdb] = −[abc] = [abd]**,
+  **σ(cda) = −σ(cdb) = −σ(abc) = σ(abd) ≠ 0**,
 
-and the crossing point is [cda] · X. The first two equalities alone are not enough: they also hold when the
+and the crossing point is σ(cda) · X. The four determinants differ in size; only their signs are compared. The first two equalities alone are not enough: they also hold when the
 great ellipses meet on the antipodal side of both edges.
 
 The remaining cases:
@@ -111,7 +113,7 @@ Positions p and q whose projections lie on a–b (or are less than half a turn a
 (p × q) · n, which is degree 4 by Binet–Cauchy. Components along n do not contribute, so no projection is computed.
 
 Crossing points are ordered without constructing them:
-- **A position p and the crossing X = s (n × m)** with c–d, where s = [cda]:
+- **A position p and the crossing X = s (n × m)** with c–d, where s = σ(cda):
   (p × X) · n = s ((p·m)|n|² − (m·n)(p·n)), which has degree 7.
 - **Two crossings X₁ = s₁ (n × m₁) and X₂ = s₂ (n × m₂):** by (n × m₁) × (n × m₂) = [n m₁ m₂] n,
 
@@ -136,7 +138,7 @@ Distances are angles between normals. They are compared, never computed:
 
 ### 2.6 Directions at a crossing point (added in G4)
 
-Where two edges a–b and c–d cross at X = s (n × m), with n = a × b, m = c × d and s = [cda], the relate engine
+Where two edges a–b and c–d cross at X = s (n × m), with n = a × b, m = c × d and s = σ(cda), the relate engine
 orders the four ends without constructing X (`compareDirectionsAtCrossing`). An end lies on a great ellipse with
 normal u = p × q, and it leaves X in the tangent direction t(u) = u × X. With
 (A × X) × (B × X) = [A B X] X and n · X = 0:
@@ -194,8 +196,8 @@ When no product underflows:
 - The products a_i m_i and the two additions add at most γ₃ Σ|a_i m_i| with γ₃ = 3u/(1 − 3u). And
   |a_i m_i| ≤ (1 + 2u + u²)|a_i| S_i.
 - Together: |det − exact| ≤ (2u + u² + γ₃(1 + 2u + u²)) P ≤ (5u + 18u²) P.
-- The computed permanent P̂ is a sum of positive rounded terms with at most five roundings each, so P ≤ (1 + 5u +
-  15u²) P̂.
+- The computed permanent P̂ is a sum of positive rounded terms with at most five roundings each, so
+  P ≤ (1 − u)⁻⁵ P̂ ≤ (1 + 5u + 16u²) P̂.
 
 The bound used is fl(E·P̂) with **E = (5 + 64u) u**, which covers (5u + 46u²) P̂ including its own rounding.
 
@@ -254,7 +256,7 @@ rings with many crossings. Relate was unaffected.
 ## 4. The crossing construction
 
 `EllipsoidConstructions.crossing(a, b, c, d)` requires a crossing (§2.2). It computes X = s (a × b) × (c × d),
-with s = [cda], exactly as three `Summation`s. Each component is a polynomial of degree 4. It then finds the
+with the sign s = σ(cda), exactly as three `Summation`s. Each component is a polynomial of degree 4. It then finds the
 exponent e of the largest component, and returns the components multiplied by 2⁻ᵉ and correctly rounded
 (`Summation.round(−e)`).
 - The largest component lies in [1, 2], so the result satisfies the range of §1.
@@ -267,8 +269,18 @@ within r = e_X + 7.4·10⁻¹⁶ = 8.51·10⁻¹⁶ rad of the exact crossing, a
 
 **The anchor point** of the snap rounding, `EllipsoidConstructions.bisector(a, d, b, c)`, is the point of the edge
 a–d equidistant from b and c: ±n × (b̂ − ĉ). For nearby b and c, b̂ − ĉ cancels to the size of their distance, so
-it is computed with `BigDecimal` at 80 digits (anchors are rare), normalised, and rounded to doubles once. The
-result is within `BISECTOR_ERROR` = 1.12·10⁻¹⁶ of the exact point.
+it is computed with `BigDecimal` at 80 digits (anchors are rare), normalised, and rounded to doubles once.
+
+**The accuracy of the anchor point is not certified.** `BISECTOR_ERROR` = 1.12·10⁻¹⁶ is the error of the final
+rounding. It bounds the result only when 80 digits resolve b̂ − ĉ, and no fixed precision does that for all
+doubles:
+- Take the equator from (−45, 0) to (45, 0), b = (0, 10⁻⁶⁰) and c = (10⁻¹²², 0), with vectors (1, 0, z) and
+  (1, y, 0). The equidistant longitude β satisfies tan β = (√(1 + y²)/√(1 + z²) − 1)/y ≈ −z²/2y, so
+  β ≈ −0.7175 rad. At 80 digits both lengths round to 1, and the construction returns longitude 0.
+- This pair is not known to occur as an anchor: anchors are requested for chain sites about ρ apart, for which
+  80 digits are ample. A bound on the conditioning for the pairs that the snap rounding requests, or a
+  precision that is raised until the error is certified, is open (R11 of the plan). The termination proof of the
+  snap rounding depends on it (`geographic-snap-rounding.md` §7).
 
 The rounding uses BigInteger arithmetic. That is simple and provably correct, but not fast. A first rough timing
 (a plain loop, no JMH, one machine) gives 2.2 µs per crossing and 0.4 µs more for snapping it, against 3 ns for an

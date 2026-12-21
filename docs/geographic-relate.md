@@ -167,8 +167,13 @@ per ring evaluates the depth vector of every face. The walk between sites keeps 
 - **`GeographicBoundary`** applies the Mod-2 rule to line endpoints, grouped by `samePosition`. It returns the first
   position of each group, so (0, 90) and (90, 90) cancel. The other types delegate to the planar `Boundary`, which
   needs no geometry.
-- **`reverse`** is the planar `Reverse`. Under the orientation rule, the reverse of a polygon is the closure of its
-  complement. That is documented, not hidden.
+- **`reverse`** is the planar `Reverse`. Under the orientation rule, the reverse of a polygon **with a single
+  ring** is the closure of its complement. That is documented, not hidden.
+  - It is not the complement of a polygon with holes. With k rings the depth is f = Σℓᵢ − (k − 1) (§2). Reversing
+    every ring replaces ℓᵢ by 1 − ℓᵢ, which gives 2 − k − f, and that is 1 − f only for k = 1.
+  - The complement of a square with a hole has two parts, the outside of the square and the hole, so it is a
+    multipolygon. The reverse of that polygon is not valid.
+  - A complement that can change the number of polygons is planned (G16).
 
 ## 8. PostGIS orientation
 

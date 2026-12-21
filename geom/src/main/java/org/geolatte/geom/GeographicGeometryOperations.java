@@ -37,7 +37,7 @@ import java.util.Objects;
  * <ul>
  *   <li><b>The surface</b> is the ellipsoid of the CRS's datum. A CRS without a datum uses the WGS 84 ellipsoid.
  *   Coordinates in another angular unit than the degree are converted with the unit's conversion factor. Heights
- *   and measures (Z and M) are ignored.</li>
+ *   and measures (Z and M) play no role in the decisions; the overlay operations carry them to their result.</li>
  *   <li><b>Edges.</b> How an edge between two vertices is interpreted is a property of the implementation,
  *   {@link #getEdgeModel()}. The default implementation interprets an edge as the shorter great elliptic arc
  *   between its vertices: the section of the ellipsoid by the plane through its centre and the two vertices (as
@@ -379,7 +379,9 @@ public interface GeographicGeometryOperations {
 
     /**
      * Returns the {@code Geometry} with its positions in reverse order. Note that, by the orientation rule, the
-     * reverse of a polygon is a different polygon: the closure of its complement.
+     * reverse of a polygon is a different polygon. For a polygon with a single ring it is the closure of its
+     * complement. For a polygon with holes it is not: that complement consists of the outside of the exterior ring
+     * and of each hole, and is not a polygon; the reverse of such a polygon is not valid.
      *
      * @param geometry the Geometry
      * @return a geometry of the same type and coordinate reference system
@@ -497,10 +499,13 @@ public interface GeographicGeometryOperations {
      * and {@code unaryUnion}) of {@link DefaultGeographicGeometryOperations} decide exactly, and snap round the result
      * to positions with double longitudes and latitudes (see
      * {@link org.geolatte.geom.cga.geographic.GeographicOverlay}): the result is valid, input vertices do not move,
-     * and edges deviate at most 1.1&middot;10<sup>&minus;15</sup> rad (7 nm) from the exact result. The result may
+     * and every edge deviates at most 1.1&middot;10<sup>&minus;15</sup> rad (7 nm) from the input edge it comes
+     * from. The operation is applied to the snap rounded operands, so parts of the operands that are within that
+     * distance of each other without touching can be treated as coincident; the result is not within a bound of
+     * the exact result then. The results are closed point sets. The result may
      * mix dimensions (as a {@code GeometryCollection}), and the operands may be collections (with union semantics).
      * Polygons of the result follow the orientation rule, and may be larger than a hemisphere; the exterior ring of
-     * each is its ring with the largest region on its right (for a polygon smaller than a hemisphere: its outer
+     * each is its ring with the largest region on its right (for a polygon within a hemisphere: its outer
      * boundary).</p>
      *
      * @param geometry the first Geometry

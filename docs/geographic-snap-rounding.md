@@ -1,7 +1,8 @@
 # Geographic snap rounding
 
 *Design note for phase G5 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Status:
-implemented in `GeographicSnapRounder` (§13).*
+implemented in `GeographicSnapRounder` (§13). Corrected 21 December 2026: several proof steps are completed, and
+termination is stated as conditional on the accuracy of the anchor construction, which is not certified (§7).*
 
 The overlay (G6) computes crossing points of great elliptic arcs. These have to become lon/lat doubles (*sites*),
 and the edges have to be rerouted through them without changing the topology. This note defines such a snap
@@ -25,9 +26,10 @@ properties:
      within ρ of each other may come to share pieces.
 4. **Edge deviation.** Every point of a snapped edge lies within κρ of its input edge, and the other way round,
    with κ = 1.1. This bound is fixed in advance.
-5. **Termination.** The procedure always ends (§7).
-6. **Identity.** Input without crossings, in which no vertex lies within ρ of an edge that does not contain it,
-   is returned unchanged.
+5. **Termination.** The procedure ends, provided the anchor construction has its stated accuracy (§7).
+6. **Identity.** Input without crossings, in which no vertex lies within ρ of an edge of which it is not an
+   endpoint, is returned unchanged. A vertex inside an edge of another chain (a T-junction) is inserted into that
+   edge, even at distance 0.
 
 Constants (in radians of angle between normals; the conversion to ground distance is as in the plan, §3.2):
 
@@ -53,7 +55,8 @@ For a point of the great circle,
 
   cos d(u(t), s) = q_s · (cos t, sin t) = cos h_s cos(t − t_s).  (∗)
 
-In particular d(u(t), s) ≥ |t − t_s| for |t − t_s| ≤ π.
+In particular d(u(t), s) ≥ |t − t_s| for |t − t_s| ≤ π/2. (Beyond π/2 the inequality reverses: for |t − t_s| = π
+and h_s ≠ 0, d = π − |h_s|.) It is used for points within ρ of s, where cos d > 0 gives |t − t_s| < π/2.
 
 **Sites** S are:
 - the distinct input vertices;
@@ -118,6 +121,9 @@ The *candidates* are the sites within ρ of e, with azimuth in (0, L), plus a an
 - Hence the sites that win somewhere on e are the vertices of the boundary of conv({0} ∪ {q_s}) other than 0.
   They appear in azimuth order (the *envelope*), and a stack scan over the candidates sorted by azimuth finds
   them (Graham's scan with pivot 0).
+  - A site whose projection lies inside an edge of that boundary, between x and z, ties with both at their
+    bisector point and wins nowhere else. It is a chain site only if ≺ gives it that point; the scan keeps or
+    pops it accordingly (the pop test is not strict for it).
   - The pop test for y between x and z is the orientation of q_x, q_y, q_z. By the computation in Lemma 1, it
     has the sign of "y beats x and z at their bisector point".
   - For equal azimuths, keep the larger |q_s|, with ≺ deciding mirror images.
@@ -136,8 +142,8 @@ the chord b–c at azimuth t_q. Then |h_Z| < |h_q|.
 
 So only sites that beat b and c at β can lie strictly between e and the chord bc. In the plane this follows from the
 convexity of the band around a segment; on the sphere that band is not convex, and a site just beyond ρ can still
-beat b and c at β. That is the *chord bulge*: two sites at height h give a chord that peaks at h/cos(θ/2), for a
-chord of length θ.
+beat b and c at β. That is the *chord bulge*: two sites at height h give a chord of length θ whose midpoint has
+height h_mid with sin h_mid = sin h / cos(θ/2), about h/cos(θ/2).
 
 ## 4. Slivers
 
@@ -146,7 +152,8 @@ region, so D > ρ on it. The **sliver curve** C_bc is the closed curve [b, g_b] 
 Its connectors lie in the closures of H(b) and H(c).
 
 **ES (empty slivers):** no site other than b and c lies on C_bc or has a non-zero winding number with respect to
-it.
+it. The sphere has no outside, so the winding number is taken relative to a base point away from the sliver: C_bc
+lies within κρ + ρ of the arc e[t_b, t_c], and the base point is any point farther than that from it.
 
 ### Lemma 4 (the exact test)
 
@@ -184,8 +191,11 @@ every chord. **Then** guarantees 2 and 3 of §1 hold.
   bc of e and pq of f with four distinct sites. Chords that share a site meet nowhere else, because great arcs
   shorter than π meet at most once, or lie on one great circle; then ES excludes a site on the other chord.
 - **P_e ∩ P_f = ∅.**
-  - Connectors lie in the closures of distinct hot regions; these meet only in points with D ≤ ρ that are no
-    site and not on a gap.
+  - Connectors lie in the closures of distinct hot regions. These closures can meet, so one more step is needed.
+    Every point of the connector [b, g_b] other than g_b is strictly nearer to b than to any other site, since
+    g_b is in the closure of V(b) and V(b) is star-shaped from b. So two connectors of different sites can only
+    meet at a common gap end. That point lies on both e and f, so it is a contact, and hot. Its owner under ≺
+    then belongs to {b, c} and to {p, q}, which contradicts four distinct sites.
   - Gaps contain no hot points.
   - Two gaps meet only where e and f meet outside hot regions, that is, on an overlap. On an overlap the great
     circles coincide, and so do the hot intervals and chains. The overlap ends at vertices, which are sites on
@@ -208,8 +218,12 @@ every chord. **Then** guarantees 2 and 3 of §1 hold.
 - Hence the winding number of q is Σ winding(C_bc, q) = 0.
 - q is not on e′, by ES, and not on e, since a site on e is a chain site. ∎
 
+Guarantee 3 is about sites that the edge is not snapped onto. A site that an edge is snapped onto moves from one
+side of the edge to its boundary.
+
 The proof needs only that the regions are fixed, disjoint, star-shaped from their sites, and contain all contacts.
-Fixed regions exclude this failure of per-edge Voronoi diagrams:
+Fixed regions exclude a failure that diagrams built per edge can have in principle. (It is a property of the
+design, and is not claimed here as a defect of a particular S2 version.)
 - Two edges a few ulps apart resolve a near-tie differently. One snaps to a site, the other does not, and their
   order flips between two shared sites.
 - Here this is impossible. Suppose f meets H(s) and e does not, with s on the other side of e. Then the segment
@@ -235,8 +249,9 @@ equidistant from b and c, and β̃ is a double vector within e_β of it. Then d(
 
 If chord bc triggers, then D(β) > ρ.
 
-*Proof.* By Lemma 1, β lies in the closed gap [g_b, g_c]. Suppose r = d(β, b) = d(β, c) ≤ ρ.
-- **β is not in the open gap,** since D ≤ r ≤ ρ at β. Say β = g_c; the case β = g_b is symmetric.
+*Proof.* By Lemma 1, β lies in the closed gap [g_b, g_c]. Suppose D(β) ≤ ρ.
+- **β is not in the open gap,** where D > ρ. Say β = g_c; the case β = g_b is symmetric. Then β is in the closure
+  of J_c, so c is a nearest site of β, and r = d(β, b) = d(β, c) = D(β) ≤ ρ.
 - **The gap is a single point.** D > ρ on the open gap, and by continuity D(g_b) ≥ ρ, D(g_c) ≥ ρ. With
   D(g_b) ≤ d(g_b, b) ≤ ρ and d(β, b) = r ≤ ρ, this gives d(g_b, b) = d(g_c, b) = ρ. But d(·, b) > ρ in between
   contradicts the fact that cap(b, ρ) meets the great circle in an arc. So g_b = β = g_c.
@@ -260,6 +275,13 @@ which the theorem applies once no chord triggers. Crossings stay hot, because D 
 - They also lie within ρ_F of input edges. Caps of radius (ρ − ρ_F)/2 around them are disjoint, so there are
   finitely many.
 - Each round adds an anchor, so the procedure ends.
+
+**The condition.** Lemma 6 needs d(m, β) ≤ ρ_F < ρ, that is, a construction of β with a certified error e_β. The
+implemented construction has a fixed precision of 80 digits, and its error is not bounded for all doubles
+(`geographic-kernel.md` §4 gives a pair of sites for which it is 0.7 rad). For the pairs b, c that trigger, which
+are consecutive chain sites of one edge, no failure is known, but a bound on their conditioning has not been
+proven. Until then termination is conditional (R11 of the plan). Guarantees 1–4 are not affected: they hold for
+the final set of sites, and the output is checked exactly.
 
 The bound this gives is finite but astronomically large. In practice, anchors only arise for sites between ρ and κρ
 from long chords, and are rare.
@@ -297,12 +319,15 @@ A sum of three terms α√X + β√Y + γ√Z reduces to this form by squaring o
     s. Since z·s = |s|[n s u], this is
     [n s u]² ≥ c·(X + √(SU)·Y), with S = |s|², U = |u|², c = 1 − sin²ρ,
     X = 2|n|²SU − U(n·s)² − S(n·u)² and Y = 2(n·s)(n·u) − 2|n|²(s·u). The degree is 8; 16 after squaring.
-- **ES test** (Lemma 4) and **bulge test** (§6): polynomial, of degree ≤ 7.
+- **ES test** (Lemma 4) and **bulge test** (§6): polynomial, of degrees 7 and 8.
 - **Anchor construction:** β ∥ ±n × (b|c| − c|b|), with the sign that puts it on e. It is computed in `BigDecimal`
   (anchors are rare) and rounded to a double vector. The rounding error is at most 2⁻⁵³·(1 + 10⁻²⁰) in angle, so
-  e_β ≤ 1.12·10⁻¹⁶. Doubles do not suffice: for nearby b and c, b|c| − c|b| cancels to size ≈ ρ.
+  e_β ≤ 1.12·10⁻¹⁶ when the 80 digits resolve b|c| − c|b| (§7). Doubles do not suffice: for nearby b and c,
+  b|c| − c|b| cancels to size ≈ ρ.
 
-The constants sin²ρ, s_κ and c are doubles, rounded in the safe direction, and are used as exact rationals.
+The radii are defined by their thresholds: sin²ρ and s_κ are doubles, rounded in the safe direction, and are used
+as exact rationals. c = 1 − sin²ρ is not a double (it would round to 1); it is formed exactly, as an interval and
+as a `Summation`.
 
 ## 10. Algorithm
 
@@ -329,11 +354,11 @@ Without crossings or near-coincidences, every chain is {a, d}, nothing triggers,
 
 ## 11. Differences from S2Builder
 
-- **Hot regions** are global and fixed. S2Builder uses per-edge Voronoi diagrams, which have the order-flip failure
-  of §5.
+- **Hot regions** are global and fixed. S2Builder evaluates its Voronoi diagram per edge, on the sites near
+  that edge; §5 describes the order flip that fixed regions rule out by construction.
 - **Input vertices never move.** S2Builder merges sites that are closer than the snap radius.
 - **Extra sites** are placed only at points that are not hot (bisector points in gaps). This gives separation, and
-  therefore a termination proof (§7). It also covers the spherical chord bulge exactly, with no margins.
+  therefore a termination proof (§7, conditional on the accuracy of the construction). It also covers the spherical chord bulge exactly, with no margins.
 - **Every decision is exact**, including the Voronoi decisions, which need square roots of |s|².
 - **The deviation bound** κ = 1.1 is enforced by trigger (ii), not assumed.
 

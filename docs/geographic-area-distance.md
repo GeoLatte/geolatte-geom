@@ -1,7 +1,8 @@
 # Geographic area and distance
 
 *Design note for phase G7 of [`geographic-operations.md`](geographic-operations.md), 3 December 2026. Status:
-implemented.*
+implemented. Corrected 21 December 2026: the accuracy statements exclude edges close to a half-turn (§2.5, §3.4,
+open item R7), and several proof steps are restated.*
 
 This note covers two measures of geographic geometries whose edges are great elliptic arcs (decision D1):
 - the **area** of polygons, which resolves research item R1;
@@ -45,12 +46,13 @@ A great elliptic arc is the image of a great circle arc of the surface normals U
 
 **The area element.** With β the authalic latitude:
 - sin β = q(s)/q_p, where q(s) = (1 − e²)(s/(1 − e²s²) + atanh(e s)/e);
-- the ellipsoid's area element is R_q² d(sin β) ∧ dλ, with R_q² = a² q_p / 2;
-- the area element of the sphere of normals is ds ∧ dλ.
+- the ellipsoid's area element is R_q² dλ ∧ d(sin β), with R_q² = a² q_p / 2;
+- the area element of the sphere of normals is dλ ∧ ds. Both are positive for the outward orientation.
 
 **The difference term.** Let h(s) = sin β − s.
-- h is odd and vanishes to second order at the poles.
-- So h dλ = G(s)(x dy − y dx), with G(s) = h(s)/(1 − s²). This is a smooth 1-form on the whole sphere.
+- h is odd, and has simple zeros at s = ±1 (for e > 0, h′(1) = 2/((1 − e²) q_p) − 1 ≠ 0). In the angular
+  distance from the pole that is a zero of second order.
+- So h dλ = G(s)(x dy − y dx), with G(s) = h(s)/(1 − s²) smooth. This is a smooth 1-form on the whole sphere.
 
 **Theorem.** By Stokes' theorem, for a region D bounded by great circle arcs of normals:
 
@@ -61,7 +63,8 @@ where:
 - n is the unit normal of the plane of the edge, and θₑ is the angle of the edge;
 - s(θ) = (cos θ · a + sin θ · p)_z is a sinusoid along the edge.
 
-The sign is minus because dλ ∧ dz is the positive orientation on the sphere.
+The sign is minus because dλ ∧ dh = −d(h dλ): the area is R_q² ∫ dλ ∧ d(s + h), and Stokes' theorem turns the
+second term into −∮ h dλ.
 
 There are no special cases for the poles. Meridians (n_z = 0) and the equator (s ≡ 0) contribute nothing. Lunes
 between meridians, octants and hemispheres bounded by the equator therefore have their exact areas, which the tests
@@ -83,22 +86,31 @@ integrate it with Gauss–Legendre quadrature.
 - The number of nodes comes from the bound for analytic integrands in a Bernstein ellipse (Trefethen, *Approximation
   Theory and Approximation Practice*, Thm 19.3). That theorem is stated for the (n + 1)-point rule, so the exponent
   is 2(k − 1) for k nodes. At least 2 nodes are used.
-- The ellipse parameter is r = max(1.5, 0.5/e). The target error is 2⁻⁶⁰ · θₑ.
+- The integrand is bounded on the ellipse through r = max(1.5, 0.5/e), a bound on |s|: the imaginary part of θ
+  in the ellipse of parameter ρ is at most θₑ(ρ − 1/ρ)/4, and a sinusoid of unit amplitude is at most cosh of
+  that. So ρ solves θₑ(ρ − 1/ρ)/4 = acosh r, and M = Σ|g_k| r^{2k+1}. The bound is multiplied by θₑ/2 for the
+  interval. The target error is 2⁻⁶⁰ · θₑ.
+- The theorem bounds the truncation of the quadrature. The rounding of the nodes, weights and evaluations is part
+  of the measured accuracy (§2.5), not of a proven bound.
 - The resulting table is about 2 to 4 nodes for short edges and up to about 20 for edges near π.
 
 ### 2.3 Ω accurately, without pole cases
 
 **Each edge** ab contributes the signed area of the triangle from the pole on its side: N if a_z + b_z > 0, else
-S. The denominator below is then at least 2 − |d|²/2, so the apex is never near the antipode of the edge, where the
-formula is ill-conditioned. The two choices satisfy T_N ≡ T_S + 2Δλ (mod 4π), so mixing them is consistent modulo
-4π.
+S. The denominator below is then at least 2 − |d|²/2 = 1 + a · b. The choice keeps the apex away from the
+antipodes of a and b. The two choices satisfy T_N ≡ T_S + 2Δλ (mod 4π), away from the poles, so mixing them is
+consistent modulo 4π.
 
-**The triangle** is computed from the difference vector d = b − a:
-- det = a_x d_y − a_y d_x;
+**The triangle** is the formula of Van Oosterom and Strackee for unit vectors, computed from the difference vector
+d = b − a:
+- det = ±(a_x d_y − a_y d_x), with the minus sign for the apex S;
 - den = 2 + |a_z + b_z| − |d|²/2 (from 1 + a · b ± (a_z + b_z), with a · b = 1 − |d|²/2);
 - T = 2 atan2(det, den).
 
-Its error is about u · θₑ, not u.
+Its error is about u · θₑ, not u, **for edges that are not close to a half-turn.** The lower bound 1 + a · b
+tends to 0 as θₑ tends to π, and on the equator the denominator is exactly 1 + cos Δλ. The subtraction
+2 − |d|²/2 then loses the small result. For unit vectors, |a + b|²/2 is the same quantity without the
+subtraction; it is not used yet (R7 of the plan).
 
 **Runs of S-apex edges** add 2(λ_end − λ_start). This is evaluated as 2 atan2(s × (e − s), s · e) on the projections
 onto the equatorial plane, so it is accurate relative to the distance between the two vertices. An earlier version
@@ -117,7 +129,9 @@ If the reduced value lies within E of 0 or 4π, the branch is decided exactly:
 1. Take a reference position R more than 10⁻¹⁰ rad from every edge (`Walks.reference`), and the apex O = −R.
 2. Then Ω = Σ T_O + 4π · depth(R), with depth(R) = Σ_rings leftOf(ring, R) − (k − 1) from the exact
    `GeographicRelateComputer.leftOf`.
-3. The sum Σ T_O only has to be accurate to better than 2π, which it is because O is far from the edges.
+3. The sum Σ T_O only has to be accurate to better than 2π. It is computed in doubles; that this accuracy is
+   reached is not certified for edges close to a half-turn, where the distance from R to the edge does not control
+   the conditioning of the triangle.
 
 ### 2.5 Accuracy
 
@@ -126,6 +140,11 @@ elliptic edges.
 
 **The a priori bound** from the analysis is about 1.2·10⁻⁸ m × perimeter + 10⁻¹⁵ × area. Most of the first term is
 the rounding of the normals of the vertices to doubles, which moves each edge by about a nanometre.
+
+**The bound does not hold for edges close to a half-turn** (§2.3). The triangle (0 0, 179.999999 0, 0 90) is the
+fraction Δλ/2π of the northern hemisphere, so its area is R_q² Δλ = 127 516 404 722 597.65 m². The computed area
+is 708 424 m² less, a relative 5.6·10⁻⁹, against a bound of 0.61 m². The equatorial edge is 0.11 m short of a
+half-turn. This is open (R7); `GeographicValidationTest` has the case.
 
 **Measured**, against the formula evaluated with 60 significant digits (`BigDecimal`):
 
@@ -166,7 +185,14 @@ endpoint. The distance between two primitives is therefore the minimum of point�
 - point–point: atan2(|p × (q − p)|, p · q);
 - point–arc: a determinant of difference vectors.
 
-The result is that minimum times R₁, accurate to a few ulps.
+Why an endpoint: at an interior minimum of two arcs that do not cross, both tangents are perpendicular to the
+plane of the two radii. Moving both points along that common direction by an angle t changes p · q to
+(p · q) cos²t + sin²t > p · q, so the angle decreases.
+
+The result is that minimum times R₁. Its accuracy is limited in two cases (R8 of the plan):
+- **point–arc**, when the angle is near π/2: the cosine is recovered from a sine that rounds to 1. From
+  (0, 89.9999999) to the equator the result is 11.1 mm too large;
+- **arcs close to a half-turn**, as in §3.4.
 
 ### 3.3 `SPHEROID`: a certified branch-and-bound
 
@@ -179,7 +205,9 @@ Each cell gets the larger of the lower bounds below, depending on the chord c be
 
 **The constants**
 - ρ = a²/b bounds the speed |dX/dθ|.
-- κ = a/b² bounds the normal curvature, hence the space curvature of geodesics and great ellipses.
+- κ = a/b² bounds the normal curvature, hence the space curvature of geodesics. It also bounds the curvature of
+  a great ellipse, by a separate argument: its semi-axes are a and some B with b ≤ B ≤ a, so its curvature is at
+  most a/B² ≤ a/b².
 - C₁ = a e²/(2√(1 − e²)) · (1 + 2d + 3d²/4) + a²(a² − b²)/b³, with d = (a² − b²)/b², bounds the tangential
   acceleration of the parametrization. It is about 65 km for WGS 84.
 
@@ -190,6 +218,8 @@ length s. Then the second variation of the distance satisfies F″ ≤ (b − a)
 - The proof: the length of a variation of the geodesic bounds F from above. On a surface of nonnegative Gaussian
   curvature, the index form is at most the flat one.
 - This holds for every minimizing geodesic, including across the cut locus, where F is a minimum of branches.
+  There F″ need not exist; the bound is used as an upper bound on second differences (each branch is a smooth
+  upper support of F).
 
 **Consequence.** F − ½λ|x − x_c|² is concave on a cell, with λ = 2ρ²/s_lo + C₁, where s_lo is a lower bound of F
 on the cell. A concave function attains its minimum over a rectangle at a corner, so:
@@ -216,8 +246,14 @@ over the chord.
   chord distance between the segments.
 - Subtracting the sagittas and a rounding margin gives c_lo for the whole cell.
 
-**The excess g is bounded above.** By Schur's comparison theorem, a curve of curvature ≤ κ with chord c is at most
-U(c) = (2/κ) asin(κc/2) long. So 0 ≤ g ≤ U(c) − c. For c = 40 km this is about 1 mm.
+**The excess g is bounded above.** Schur's comparison theorem compares arcs of equal length: a curve of curvature
+≤ κ and length F ≤ π/κ has a chord c ≥ (2/κ) sin(κF/2). So F ≤ U(c) = (2/κ) asin(κc/2), and 0 ≤ g ≤ U(c) − c.
+For c = 40 km this is 66 mm.
+- **The length condition** F ≤ π/κ is needed (most of a circle has a short chord). It holds here: on the sphere
+  obtained by stretching the ellipsoid (`geographic-measures.md` §3.2), the chord is at most c/b, so
+  F ≤ 2a asin(c/2b). For c ≤ 2/κ that is at most 2a asin(b/a) = 18 993 km < π/κ = 19 903 km on WGS 84.
+- Near cells are selected by their smallest corner chord (≤ 40 km). The largest chord of such a cell can exceed
+  40 km; the bounds below use c_max, not 40 km.
 
 **The excess g varies slowly.** Move one end P by a unit tangent vector w.
 - dF = −⟨T_P, w⟩, where T_P is the initial unit tangent of the geodesic.
@@ -254,6 +290,15 @@ valley therefore cost no geodesic evaluation at all.
 τ = max(1 µm, 10⁻⁹ × best). The result is a geodesic distance between a point of each geometry, and exceeds the
 exact minimum by at most τ plus the 15 nm of GeographicLib. The geocentric positions carry a margin of 10⁻⁸ m for
 rounding.
+
+**This does not hold for arcs close to a half-turn.** The search parametrizes each arc in a basis (a, q) of its
+plane, with the normal computed as a × (b − a) in doubles. For nearly antipodal a and b that cross product is
+tiny compared with its terms, and normalizing it amplifies the error: the search then runs on a different arc.
+- Example, with δ = 2⁻³⁰°: the line (−45 + δ, 40) → (135 − δ, −40) passes through Q = (45, 0), because the sum of
+  its endpoint normals is a positive multiple of (1, 1, 0). The point P = (45, 10⁻¹⁰) is 11 µm from Q. The result
+  is 20.03 m on `SPHEROID` and 10.73 m on `SPHERE`.
+- The plane of such an arc must come from an exact or error-bounded cross product of the original vectors. This
+  is open (R7); `GeographicValidationTest` has the case.
 
 ### 3.5 Measurements
 

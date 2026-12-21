@@ -35,21 +35,35 @@ and `unaryUnion`. Different CRSs throw an `IllegalArgumentException`, as for rel
 - An empty result has the dimension of the result: the lower dimension for an intersection, that of the first
   operand for a difference, otherwise the higher one.
 
-**Guarantees.** All decisions are exact for the input doubles.
+**Guarantees.** All decisions are exact for the positions that the input doubles represent
+(`geographic-kernel.md` §1).
 - The result is valid under the rules of `isValid` (D3).
 - Every vertex is one of:
   - an input vertex or point, which does not move;
   - a crossing site, within ρ = 10⁻¹⁵ rad of the exact crossing;
   - an anchor, within ρ of the input edge.
-- Every edge lies within κρ = 1.1·10⁻¹⁵ rad (7 nm) of the exact result. Parts thinner than that may collapse, and
-  are then dropped.
+- Every snapped chain lies within κρ = 1.1·10⁻¹⁵ rad (7.04 nm) of **its own input edge**, and the other way round.
+- The operation selects cells of the **snapped** arrangement, and the result is a closed point set.
 - Isolated points are located in the snapped operands. That is exactly as in the input, unless an edge snaps onto
   them (§2).
 
+**What is not guaranteed.** The result is not within a bound of the exact Boolean result.
+- Parts of the two operands that are within ρ of each other can snap onto common sites, and the operation is then
+  applied to the merged parts. The lines (−1 0, 1 0) and (−0.5 10⁻¹⁴, 0.5 10⁻¹⁴) are disjoint: the second lies
+  strictly north of the equator. Snap rounding routes the first through the endpoints of the second, so the
+  snapped lines share 111 km, which is then their intersection, and is missing from their differences.
+- Parts thinner than κρ may collapse, and are then dropped.
+- A difference is closed: the difference of the line (0 0, 30 0) and the point (15 0) is the whole line. This
+  holds without any rounding.
+
+The remedy is to select the result in the exact arrangement of the operands and to snap round only what is
+selected (phases G14–G16 of the plan).
+
 **Conventions.**
 - Every result ring has the result on its left (D3).
-- The exterior ring of each polygon is its ring with the smallest region to its left (§6). For a polygon smaller
-  than a hemisphere, this is its outer boundary.
+- The exterior ring of each polygon is its ring with the smallest region to its left (§6). For a polygon that
+  lies within a hemisphere, this is its outer boundary. A small area alone does not make a ring an outer boundary:
+  a narrow belt around the equator has a small area and two rings, each with a large disk on its right.
 - A result that is the whole ellipsoid has no boundary, and a `Polygon` cannot represent it. The operations throw an
   `IllegalArgumentException` (§6).
 
@@ -111,7 +125,9 @@ inside B.
 The signed intersection number of a path with a closed curve is invariant under homotopies of the curve that avoid
 the path's endpoints. ∎
 
-R and every node visited from R lie outside B: R is ε ≫ κρ away from the input. Walks therefore anchor the depth
+R lies outside B: it is ε ≫ κρ away from the input. The nodes of the graph do not: every node on an input ring
+lies in B. So the lemma anchors the depth at R only, and the sectors at the nodes are labelled by walking through
+the snapped arrangement from R (§5). Walks therefore anchor the depth
 function of the snapped arrangement at R with the input value d_g(R). This is also the depth of the snapped
 geometry far from the input. A snapped ring may be non-simple (a collapsed spike runs back and forth), but only
 signed crossing counts are used, which need no simplicity.
@@ -166,13 +182,21 @@ c₁ … c_m. Then:
 - the regions R(c_i) are pairwise disjoint, and F = ∩ L(c_i);
 - if R ∉ F̄, R lies in exactly one R(c_i); if R ∈ F, it lies in none.
 
-*Proof.* The cycles do not cross, and F lies to the left of each of them. Each complementary component of F is an
-open disk bounded by one simple cycle, after the splitting at pinch nodes. On the sphere, every connected open set
-has complementary components with connected boundaries. These disks are the R(c_i): disjoint, with
-F = S² ∖ ∪ R̄(c_i). R lies off all cycles, so it lies either in F, or in exactly one of the disks. ∎
+*Proof.* The cycles are simple, after the splitting at pinch nodes. They do not cross, and F lies to the left of
+each of them, so each open right side R(c_i) is disjoint from F. (A complementary component of F need not be a
+disk: two right sides that touch at a node have closures with a connected union. So the argument is on the
+cycles.)
+- **Disjoint.** Two right sides cannot be nested: an arc of the inner cycle would then lie inside the right side of
+  the outer one, and could not border F. Since the cycles do not cross, right sides that are not nested are
+  disjoint.
+- **Exhaustive.** Take a point x off the cycles that lies in no R(c_i), so to the left of every cycle, and a path
+  from x to a point of F that avoids the nodes and crosses the cycles transversally. If it meets a cycle, it
+  first does so from the left of that cycle, where F is. So the part of the path before that meeting is in F,
+  and x ∈ F. If it meets no cycle, x ∈ F as well.
+- So F = ∩ L(c_i), and R, which is off all cycles, lies in F or in exactly one R(c_i). ∎
 
-**Containment** h ⊂ L(s) is decided as in the plane, with one node of h that is not on s. h and s do not cross,
-and share at most nodes. The test is `leftOf(s, node)`, exact.
+**Containment** h ⊂ L(s) is decided as in the plane, with one node of h that is not on s (containment is only
+defined off shared nodes). h and s do not cross, and share at most nodes. The test is `leftOf(s, node)`, exact.
 
 **Candidate filter.** The candidate shells for a hole are pruned with caps, in floating point:
 - Each shell gets a cap: the normalized mean of its unit vectors as center, and the largest chord to a vertex as

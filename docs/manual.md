@@ -544,7 +544,8 @@ See [Exact computational geometry](exact-cga.md) for the guarantees, the algorit
 
 `GeographicGeometryOperations` computes on the ellipsoid of the coordinate reference system (WGS 84 if the CRS has
 no datum), in metres and square metres. It is the counterpart of `ProjectedGeometryOperations`, with the same
-guarantees: the topological decisions are exact, and the constructions are valid.
+guarantees: the topological decisions are exact for the positions as represented (see *Positions* below), and the
+constructions are valid.
 
 ```java
 GeographicGeometryOperations ggo = GeometryOperations.geographicGeometryOperations();
@@ -572,15 +573,23 @@ first: `densifyGeodesic(geometry, 0.01)` inserts vertices so that every edge lie
 **Polygons** follow the *orientation rule*: the interior lies to the left of each ring, seen from outside the
 ellipsoid. So the exterior ring is counterclockwise and the holes are clockwise, and a polygon can be larger than a
 hemisphere: a clockwise exterior ring encloses the complement of the region it bounds counterclockwise, and
-`reverse` turns a polygon into the closure of its complement. A polygon can contain a pole or cross the
+`reverse` turns a polygon without holes into the closure of its complement. (The complement of a polygon with holes
+is a multipolygon, and its `reverse` is not valid.) A polygon can contain a pole or cross the
 antimeridian without special treatment. Data that follows the PostGIS convention (each ring bounds the smaller of its two
 regions, whatever its orientation) is converted with `fromPostGisOrientation`.
 
 **Positions.** Two positions are the same if they are the same point on the ellipsoid: the poles at any longitude,
 and the longitudes −180 and 180. Consecutive positions must not be antipodal, as the edge between them is not
-defined. Latitudes must be in [−90, 90]; longitudes wrap around. Z and M are ignored.
+defined. Latitudes must be in [−90, 90]; longitudes wrap around. Z and M play no role in the decisions; the set
+operations carry them to their result.
 
-**The CRS.** The measures convert other angular units to degrees. The topological operations (the predicates,
+A position is represented by a vector that is computed from its longitude and latitude, in the direction of the
+normal of the ellipsoid to within 5·10⁻¹⁶ rad (3 nm). The decisions are exact for these vectors. Positions that
+are exactly on one great ellipse in real arithmetic can therefore be found slightly off it: the points
+(10, 10), (10, 20) and (10, 30) are not found collinear.
+
+**The CRS.** `length`, `perimeter`, `area` and the `distance` between points convert other angular units to
+degrees. The topological operations (the predicates,
 `isSimple`, `isValid`, `boundary`, the set operations, `buffer`, and `distance` between geometries other than two
 points) require a CRS in degrees, because converting another unit would move the vertices. Operations on two
 geometries with different CRSs throw an `IllegalArgumentException`.
@@ -600,16 +609,25 @@ Topology is the same for both.
 - `distance` is the minimum geodesic distance between the geometries, to within max(1 µm, 10⁻⁹ × distance), and 0
   if they intersect. Between two points it is the geodesic distance.
 
+These accuracies of `area` and `distance` do not hold for geometries with an edge that is nearly half a turn long
+(endpoints within about a metre of being antipodal): there the area can be wrong by a relative 10⁻⁸, and the
+distance by metres.
+
 The length and area of an empty geometry are 0, its perimeter and the distance to it are NaN.
 
 #### Topological operations
 
 The predicates, `relate`, `isSimple`, `isValid` and `boundary` behave as for projected geometries: a geometry is the
 union of its elements, and the boundary of lines follows the Mod-2 rule. The set operations return the point set
-for which the operation holds, possibly as a `GeometryCollection` of mixed dimensions; they snap round the result to
-double longitudes and latitudes, so that input vertices do not move, edges deviate at most 7 nm from the exact
-result, and the result is valid. A result that is the whole ellipsoid cannot be represented as a `Polygon`, and
-throws an `IllegalArgumentException`.
+for which the operation holds, possibly as a `GeometryCollection` of mixed dimensions; they snap round to double
+longitudes and latitudes, so that input vertices do not move, every edge deviates at most 7 nm from the input edge
+it comes from, and the result is valid. The results are closed: the difference of a line and a point on it is the
+whole line. A result that is the whole ellipsoid cannot be represented as a `Polygon`, and throws an
+`IllegalArgumentException`.
+
+The operation is applied after the snap rounding. Parts of the two geometries that are within 6 nm of each other
+without touching can therefore be treated as coincident: two parallel lines that close together have their common
+stretch as intersection, although `intersects` is false.
 
 `buffer` returns the points within a distance in metres of the geometry (|d| at most 5,000 km), with the styles of
 `BufferParameters`. A negative distance erodes the polygons. Round joins and caps are chords of true geodesic

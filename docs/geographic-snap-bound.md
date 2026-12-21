@@ -1,7 +1,8 @@
 # Snapping to the lon/lat double grid: a bound on the displacement
 
-*Research note for the geographic operations (not implemented yet), 17 November 2026; section 1.1 added
-18 November 2026.*
+*Research note for the geographic operations, 17 November 2026; section 1.1 added 18 November 2026. Implemented in
+G3 (`NVector`, `LonLatGrid`). Corrected 21 December 2026: the theorem is restricted to scaled vectors and has a
+subnormal case (§3, §4.3), and the constants are rounded outward.*
 
 ## 1. Context
 
@@ -93,9 +94,8 @@ and a²/b = 6 399.6 km on WGS84. So an angle α corresponds to a ground distance
 
 **Assumptions.**
 - **A1:** `StrictMath.sin` and `cos` are within 1 ulp of the exact result, and `StrictMath.atan2` within 2 ulps.
-  - These are `Math`'s specification (`Math.java`).
-  - `Math` simply calls `StrictMath` by default ("By default many of the Math methods simply call the equivalent
-    method in StrictMath"), and every `Math` implementation "must conform to the specification for Math".
+  - This is an assumption about `StrictMath` (fdlibm). The error bounds in the Javadoc are those of `Math`; that
+    `Math` may delegate to `StrictMath` does not prove them for `StrictMath`. §7 measures 0.80 and 1.44 ulp.
   - Section 5 removes the dependence on A1 for correctness.
 - **A2:** `sqrt` is correctly rounded (IEEE 754). Since Java 17 all floating point is strict (JEP 306): no FMA
   contraction and no extended precision.
@@ -108,9 +108,9 @@ and a²/b = 6 399.6 km on WGS84. So an angle α corresponds to a ground distance
 
 ## 3. Result
 
-**Theorem.** Let p be a finite non-zero vector of doubles, ℓ̂ = toLatLon(p), and W the window of grid points whose
-longitude is within k_λ = 6 doubles of λ̂ and whose latitude is within k_φ = 8 doubles of φ̂, clipped to the
-range. Then
+**Theorem.** Let p be a vector of doubles whose largest component has a magnitude in [1/4, 2], as `NVector`
+requires. Let ℓ̂ = toLatLon(p), and W the window of grid points whose longitude is within k_λ = 6 doubles of λ̂ and
+whose latitude is within k_φ = 8 doubles of φ̂, clipped to the range. Then
 
   min over ℓ ∈ W of ∠(p, V(ℓ)) ≤ δ = c + e_V,
 
@@ -118,15 +118,21 @@ where:
 
 | Constant | rad | u | nm on WGS84, at most (ρ ≤ a²/b) |
 |---|---|---|---|
-| c, covering radius of the grid | 2.4803·10⁻¹⁶ | 2.234 | 1.59 |
-| e_V, error of toVector | 4.9165·10⁻¹⁶ | 4.428 | 3.15 |
-| **δ** | **7.3968·10⁻¹⁶** | **6.662** | **4.73** |
+| c, covering radius of the grid | 2.4803·10⁻¹⁶ | 2.2341 | 1.59 |
+| e_V, error of toVector | 4.9166·10⁻¹⁶ | 4.4285 | 3.15 |
+| **δ** | **7.3968·10⁻¹⁶** | **6.663** | **4.74** |
+
+The constants are upper bounds, rounded up in the last digit shown.
+
+**The restriction matters.** The theorem is false for arbitrary finite vectors: for p = (10⁻²⁰⁰, 0, 10⁻²⁰⁰) the
+latitude is 45°, but both squares in toLatLon underflow and it returns 90°. Vectors made by `NVector.of`, and
+constructed vectors, which are scaled by a power of two, are in the range.
 
 Measured maxima, for comparison: 3.18·10⁻¹⁶ for the window search, and 4.71·10⁻¹⁶ for the plain conversion with
 no search (section 7).
 
-**Proof.** Let ℓₙ = (λₙ, φₙ) consist of the doubles nearest to the exact longitude and latitude of p. Section 4.4
-shows ℓₙ ∈ W. Then
+**Proof.** Let ℓₙ = (λₙ, φₙ) consist of the doubles nearest to the exact longitude and latitude of p. Section 4.3
+shows ℓₙ ∈ W, or, in its subnormal case, a point of W that is as good. Then
 
   min over W ≤ ∠(p, V(ℓₙ)) ≤ ∠(p, U(ℓₙ)) + ∠(U(ℓₙ), V(ℓₙ)) ≤ c + e_V,
 
@@ -176,7 +182,7 @@ binade from −1074 to 6.
 Write the computed pair as (Ĉ, Ŝ) = (1 + ρ)·(cos θ̃, sin θ̃). Then:
 - the angular error is
   |θ̃ − x·π/180| ≤ (|κ| + u)·(π/4)(1 + 4u) + max over r of [ulp(sin r)·cos r + ulp(cos r)·sin r]
-  ≤ **A = 2.319 u**;
+  ≤ **A = 2.3192 u**;
 - the radial error is |ρ| ≤ ulp(sin r)|sin r| + ulp(cos r)|cos r| ≤ √2·u.
 
 **The products.** In V = (fl(Ĉ_φĈ_λ), fl(Ĉ_φŜ_λ), Ŝ_φ):
@@ -191,7 +197,7 @@ So the displacement on the unit sphere of normals has two components:
 
 and ∠(U, V) ≤ √(E² + N²). Its maximum over φ is reached near 28°:
 
-  **e_V = 4.428 u = 4.9165·10⁻¹⁶ rad** (with the 10⁻⁵ margin).
+  **e_V = 4.4285 u = 4.9166·10⁻¹⁶ rad** (with the 10⁻⁵ margin; both rounded up).
 
 **Unit length.** By the same terms, | |V| − 1 | ≤ ρ_φ + ρ_λ + u ≤ (2√2 + 1)·u = 3.83 u, at most 7.66 u in |V|².
 - S2's predicate filters assume |p| = 1 within 4 u (`s2predicates.cc:600-608`). That holds, but with little to
@@ -227,8 +233,16 @@ between them divided by the smallest gap in between. With g the gap in the binad
 So k_λ = ⌊ρ_a + 1⌋ = **6** and k_φ = ⌊ρ_a + 3⌋ = **8**.
 
 **Special cases.**
-- If |x| and |y| are below about 2⁻⁵¹¹, their squares underflow. Then p lies within 10⁻¹⁵⁰ rad of a pole, φ̂ and φₙ
-  are both ±90, and nothing goes wrong.
+- If |x| and |y| are below about 2⁻⁵¹¹, their squares underflow. The largest component is then z, with
+  |z| ≥ 1/4, so p lies within 10⁻¹⁵⁰ rad of a pole, φ̂ and φₙ are both ±90, and nothing goes wrong. This uses the
+  range of the theorem.
+- **Subnormal angles.** The counts above assume that the gap between doubles is proportional to the value. Below
+  2⁻¹⁰²² the gap is the constant 2⁻¹⁰⁷⁴, and a relative error of ρ_a·u is a small fraction of a gap, but the
+  conversion to degrees multiplies the gap count by 180/π. For p = (2, 2⁻¹⁰⁷⁴, 0) the exact longitude is
+  28.65·2⁻¹⁰⁷⁴°, `atan2` returns 0, and the nearest double is 29 doubles from λ̂ = 0, outside the window. The
+  theorem holds all the same, with λ̂ in place of λₙ in the proof: when the exact reduced angle is below 2⁻¹⁰²⁰°,
+  the computed one is too, so |λ̂ − λ\*| < 2⁻¹⁰¹⁹° < h_λ/2, and §4.1 only uses that bound. The same holds for a
+  subnormal latitude. A1 is assumed in absolute terms there: an error of at most a few units of 2⁻¹⁰⁷⁴.
 - At φ = ±90°, sincosd gives cos φ = 0 exactly, so every longitude gives the same V = (0, 0, ±1). The longitude
   window does not matter there.
 - λ = 180 and λ = −180 give the same V, so they count as one value.
@@ -267,7 +281,7 @@ SnapPoint(p):
    - z = 0 exactly on the equator;
    - a smaller e_V.
 2. **Multiply by K and M explicitly** (A3), and use `StrictMath`.
-3. **Snap radius r ≥ 7.40·10⁻¹⁶ rad**, at most 4.73 nm on the WGS84 ellipsoid.
+3. **Snap radius r ≥ 7.40·10⁻¹⁶ rad**, at most 4.74 nm on the WGS84 ellipsoid.
    - It is separate from the error of intersection points. S2 uses kIntersectionError = 8u = 8.9·10⁻¹⁶ rad, which
      would dominate.
    - An exactly rounded crossing construction (exact components, one rounding) brings that down to about u. It is
@@ -327,7 +341,7 @@ displacement. `EllipsoidConstructions.crossing` (`geographic-kernel.md` §4) mak
 rounding allows.
 
 **Construction.** For a crossing of a–b and c–d, the exact crossing direction is X = s (a × b) × (c × d) with
-s = [cda]. Its components are polynomials of degree 4 in the input doubles and are computed exactly. With e the
+the sign s = σ(cda) of the determinant [cda]. Its components are polynomials of degree 4 in the input doubles and are computed exactly. With e the
 exponent of the largest |X_i|, let X′ = 2⁻ᵉ X; this scaling is exact, and the largest |X′_i| lies in [1, 2). The
 result is X̂_i = fl(X′_i), correctly rounded.
 
@@ -340,7 +354,7 @@ angle of at most asin(ε / |X′|) with it, and |X′| ≥ 1, so
 
   ∠(X̂, X) ≤ asin(u + 2⁻¹⁰⁷⁴) ≤ **e_X = 1.1103·10⁻¹⁶ rad** = 1.0001 u,
 
-at most 0.71 nm on the WGS 84 ellipsoid (ρ ≤ a²/b).
+at most 0.711 nm on the WGS 84 ellipsoid (ρ ≤ a²/b).
 
 **Comparison.** S2's `GetIntersection` has kIntersectionError = 8u = 8.9·10⁻¹⁶ rad. A site made from a crossing is
 within r = e_X + `SNAP_RADIUS` = 1.1103·10⁻¹⁶ + 7.4·10⁻¹⁶ = 8.51·10⁻¹⁶ rad of the exact crossing: at most 5.45 nm on

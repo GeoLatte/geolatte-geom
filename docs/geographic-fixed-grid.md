@@ -13,6 +13,16 @@ The main result: **the G5 snap rounding works unchanged on a fixed grid if the s
 input vertex moves to the site nearest to it.** The snap radius becomes the covering radius of the grid, about
 0.71 g at the equator. Five proof steps of G5 need small changes (§5). No new kind of predicate is needed.
 
+**Dependencies on open items** (plan §7, noted 21 December 2026):
+- The accuracy e_β of the anchor construction is not certified (R11), so ρ_F in §4 and the separation in §5 (e)
+  are conditional on it, as termination is in G5 §7.
+- The overlay selects its result in the snapped arrangement, so it has no bound relative to the exact Boolean
+  result (R10). On a fixed grid, merging what lies within ρ is intended; the remedy of R10 (selection before
+  snap rounding) still applies to parts that are farther apart than ρ and must not interact.
+- §5 treats chains whose ends are not sites. Snap rounding of selected subarcs (G15) needs the same changes, so
+  F2 and G15 are one piece of work. They differ on edges close to a half-turn: here they are rejected (§4), and
+  G15 has to accept them.
+
 ## 1. Purpose
 
 Lon/lat data is stored and exchanged with a fixed number of decimals: 6 or 7 in GeoJSON files, many databases and
@@ -33,7 +43,7 @@ differences. It also gives the geographic operations the `Grid` overloads that t
   within 2⁻⁴⁶° of the decimal values, because doubles below 256 are 2⁻⁴⁵ apart.
 - **Vector.** The position of a node is V(ℓ) = `toVector`(ℓ), the computed normal, as for every lon/lat double
   ([`geographic-snap-bound.md`](geographic-snap-bound.md) §2). Its direction is within e_V = 4.9165·10⁻¹⁶ rad of
-  the exact normal U(ℓ).
+  the exact normal U(ℓ) (4.9166·10⁻¹⁶ rounded up; the difference is far below the margins used here).
 - **Poles.** All nodes with φ = ±90 have the same vector (0, 0, ±1) and are one site, as now (G6 §3). Their
   output longitude is 0 (decision D5).
 - **Antimeridian.** Longitude −180 is not a node; it rounds to 180, which has the same vector.
@@ -57,7 +67,8 @@ Sites are made from positions in two ways:
 
 *Proof.* Let ℓ* = (λ*, φ*) be the exact lon/lat of the direction of p, and q = (λ_q, φ_q) the node as doubles.
 - **Per coordinate.** For a constructed p, `toLatLon` is within 6 doubles of λ* and 8 doubles of φ*
-  ([`geographic-snap-bound.md`](geographic-snap-bound.md) §4.3), so within 8·2⁻⁴⁵°. Rounding moves by at most g/2,
+  ([`geographic-snap-bound.md`](geographic-snap-bound.md) §4.3; for subnormal angles the absolute error is far
+  smaller), so within 8·2⁻⁴⁵°. Constructed vectors are scaled to the range that §4.3 requires. Rounding moves by at most g/2,
   and the node's doubles are within 2⁻⁴⁶° of k g and j g. Hence |λ_q − λ*| ≤ g/2 + 8.5·2⁻⁴⁵°, with the
   difference taken modulo 360, and the same for φ. For an input vertex, the carried lon/lat replaces `toLatLon`,
   with no conversion error; the direction of p = V(ℓ) is within e_V of U(ℓ).
