@@ -38,6 +38,7 @@ final class CgaDatasets {
     static final String GRID_CROSSING = "/cga/datasets/v1/grid_crossing2d.jsonl";
     static final String RING_ORIENTATION = "/cga/datasets/v1/ring_orientation2d.jsonl";
     static final String LENGTH_SUM = "/cga/datasets/v1/length_sum2d.jsonl";
+    static final String EXACT_SUM = "/cga/datasets/v1/exact_sum.jsonl";
 
     private CgaDatasets() {
     }
@@ -407,6 +408,44 @@ final class CgaDatasets {
             cases.add(new LengthCase((String) record.get("id"), xs, ys,
                     length.isEmpty() ? null : Rational.parse(length), squared.isEmpty() ? null : Rational.parse(squared),
                     decode((String) record.get("rounded"))));
+        }
+        return cases;
+    }
+
+    /**
+     * A case of the exact sum dataset: a sum of products of doubles, with its exact value.
+     *
+     * @param id       the unique case identifier: {@code <family>_e<scale exponent>_<variant>}
+     * @param terms    the terms, each the array of its 1 to 4 factors
+     * @param value    the exact value
+     * @param sign     the sign of the value
+     * @param exponent the e with 2^e &le; |value| &lt; 2^(e+1), or 0 if the value is zero
+     * @param rounded  the value, correctly rounded
+     */
+    record SumCase(String id, double[][] terms, Rational value, int sign, int exponent, double rounded) {
+        String family() {
+            return id.substring(0, id.indexOf("_e"));
+        }
+
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    static List<SumCase> sumCases() {
+        List<SumCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(EXACT_SUM)) {
+            List<?> terms = (List<?>) record.get("terms");
+            double[][] factors = new double[terms.size()][];
+            for (int i = 0; i < factors.length; i++) {
+                List<?> term = (List<?>) terms.get(i);
+                factors[i] = new double[term.size()];
+                for (int j = 0; j < term.size(); j++) factors[i][j] = decode((String) term.get(j));
+            }
+            cases.add(new SumCase((String) record.get("id"), factors, Rational.parse((String) record.get("value")),
+                    ((BigDecimal) record.get("sign")).intValueExact(),
+                    ((BigDecimal) record.get("exponent")).intValueExact(), decode((String) record.get("rounded"))));
         }
         return cases;
     }

@@ -17,6 +17,7 @@ octave-cli -qf --eval 'generate_grid_round ()'
 octave-cli -qf --eval 'generate_grid_crossing2d ()'
 octave-cli -qf --eval 'generate_ring_orientation2d ()'
 octave-cli -qf --eval 'generate_length_sum2d ()'
+octave-cli -qf --eval 'generate_exact_sum ()'
 python3 tests/test_orientation2d.py          # independent exact-rational verification
 python3 tests/test_segment_intersection2d.py
 python3 tests/test_polygon_moments2d.py
@@ -29,6 +30,7 @@ python3 tests/test_grid_round.py
 python3 tests/test_grid_crossing2d.py
 python3 tests/test_ring_orientation2d.py
 python3 tests/test_length_sum2d.py
+python3 tests/test_exact_sum.py
 ```
 
 Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, most significant digit first
@@ -48,7 +50,8 @@ Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, mo
 | `grid_crossing2d.jsonl` | 88 | `{id, size, segments: [[A, B], [C, D]], index, point}` | the indices of the cell containing the exact crossing point of the two segments, and the cell's representative |
 | `ring_orientation2d.jsonl` | 181 | `{id, ring, closed, area, sign}` | the exact signed area of the closed polyline through the positions (`closed`: the last repeats the first) as a reduced fraction `"num/den"`, and its sign: +1 counterclockwise, −1 clockwise, 0 for zero area |
 | `length_sum2d.jsonl` | 70 | `{id, path, length, squared_length, rounded}` | the sum of the segment lengths, correctly rounded (ties to even); exactly as `"num/den"` in `length` when rational, else the squared length of the single segment in `squared_length` |
+| `exact_sum.jsonl` | 137 | `{id, terms, value, sign, exponent, rounded}` | the exact value of the sum of the products of the factors of each term, as a reduced fraction `"num/den"`, its sign and exponent, and the value correctly rounded (ties to even, −0 for an underflowing negative value) |
 
 They are used by `OrientationDatasetTest`, `SegmentIntersectionDatasetTest`, `PolygonMomentsDatasetTest`,
 `InCircleDatasetTest`, `CircumcenterDatasetTest`, `PointSegmentDistanceDatasetTest`,
-`RoundingCellDatasetTest`, `GridCellDatasetTest`, `RingOrientationDatasetTest` and `LengthSumDatasetTest` in `org.geolatte.geom.cga.exact`, which explain the case families.
+`RoundingCellDatasetTest`, `GridCellDatasetTest`, `RingOrientationDatasetTest`, `LengthSumDatasetTest` and `ExactSumDatasetTest` in `org.geolatte.geom.cga.exact`, which explain the case families.
