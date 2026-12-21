@@ -100,8 +100,8 @@ public class SegmentIntersectionDatasetTest {
         for (SegmentCase c : CASES) {
             assertTrue("Duplicate id " + c.id(), ids.add(c.id()));
             Rational[][] p = endpoints(c);
-            assertFalse(c.id() + ": A = B", compare(p[0], p[1]) == 0);
-            assertFalse(c.id() + ": C = D", compare(p[2], p[3]) == 0);
+			assertNotEquals( c.id() + ": A = B", 0, compare( p[0], p[1] ) );
+			assertNotEquals( c.id() + ": C = D", 0, compare( p[2], p[3] ) );
             assertEquals(c.id(), !c.kind().equals("disjoint"), c.intersects());
             Answer answer = solve(p[0], p[1], p[2], p[3]);
             boolean ok = answer.kind.equals(c.kind()) && answer.proper == c.proper()
@@ -323,16 +323,12 @@ public class SegmentIntersectionDatasetTest {
     }
 
     private static SegmentIntersection expectedKind(SegmentCase c) {
-        switch (c.kind()) {
-            case "point":
-                return c.proper() ? CROSSING : TOUCHING;
-            case "overlap":
-                return OVERLAPPING;
-            case "disjoint":
-                return DISJOINT;
-            default:
-                throw new IllegalStateException("Unknown kind " + c.kind());
-        }
+		return switch ( c.kind() ) {
+		    case "point" -> c.proper() ? CROSSING : TOUCHING;
+		    case "overlap" -> OVERLAPPING;
+		    case "disjoint" -> DISJOINT;
+		    default -> throw new IllegalStateException( "Unknown kind " + c.kind() );
+		};
     }
 
     private static LineSegment<C2D> segment(double[] p, int offset) {
@@ -439,28 +435,8 @@ public class SegmentIntersectionDatasetTest {
         return Double.doubleToRawLongBits(a) == Double.doubleToRawLongBits(b);
     }
 
-    // independent check that r is the correctly rounded (to nearest, ties to even) value of exact
     private static void checkRounded(List<String> failures, SegmentCase c, String what, double r, Rational exact) {
-        String prefix = c.id() + ": " + what + " = " + r + " for exact " + exact;
-        if (!Double.isFinite(r)) {
-            failures.add(prefix + " is not finite");
-            return;
-        }
-        if (Double.doubleToRawLongBits(r) == Double.doubleToRawLongBits(-0.0)) {
-            failures.add(prefix + " is negative zero");
-            return;
-        }
-        Rational diff = exact.subtract(Rational.of(r));
-        int side = diff.signum();
-        if (side == 0) return;
-        double gap = side > 0 ? Math.nextUp(r) - r : r - Math.nextDown(r);
-        Rational halfGap = Rational.of(gap).divide(Rational.of(2));
-        Rational distance = side > 0 ? diff : Rational.ZERO.subtract(diff);
-        int cmp = distance.compareTo(halfGap);
-        if (cmp > 0) {
-            failures.add(prefix + " is not the nearest double");
-        } else if (cmp == 0 && (Double.doubleToRawLongBits(r) & 1) != 0) {
-            failures.add(prefix + " is a tie that is not rounded to even");
-        }
+        String error = CgaDatasets.roundingError(r, exact);
+        if (error != null) failures.add(c.id() + ": " + what + " = " + r + " for exact " + exact + " " + error);
     }
 }

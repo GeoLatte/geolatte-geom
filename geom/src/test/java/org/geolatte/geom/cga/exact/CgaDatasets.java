@@ -28,6 +28,7 @@ final class CgaDatasets {
 
     static final String ORIENTATION = "/cga/datasets/v1/orientation2d.jsonl";
     static final String SEGMENT_INTERSECTION = "/cga/datasets/v1/segment_intersection2d.jsonl";
+    static final String POLYGON_MOMENTS = "/cga/datasets/v1/polygon_moments2d.jsonl";
 
     private CgaDatasets() {
     }
@@ -76,6 +77,71 @@ final class CgaDatasets {
             double[] xy = coordinates(record.get("points"), 3);
             cases.add(new OrientationCase((String) record.get("id"), xy,
                     ((BigDecimal) record.get("expected_sign")).intValueExact()));
+        }
+        return cases;
+    }
+
+    /**
+     * A ring of a polygon moments case. It is closed implicitly: the last position may repeat the first, but need
+     * not.
+     *
+     * @param hole whether the ring is a hole (its area is subtracted) or a shell (its area is added)
+     * @param xs   the X coordinates
+     * @param ys   the Y coordinates
+     */
+    record MomentsRing(boolean hole, double[] xs, double[] ys) {
+        int size() {
+            return xs.length;
+        }
+
+        boolean isClosed() {
+            int n = xs.length;
+            return xs[0] == xs[n - 1] && ys[0] == ys[n - 1];
+        }
+    }
+
+    /**
+     * A case of the polygon moments dataset: a set of rings, with the exact area and centroid.
+     *
+     * @param id       the unique case identifier: {@code <family>_e<scale exponent>_v<reverse><rotate><close>}
+     * @param rings    the rings, shells and holes in any order
+     * @param area     the exact area: the sum of the absolute shoelace areas of the shells minus that of the holes
+     * @param areaSign the sign of the area
+     * @param cx       the exact X coordinate of the centroid, null if the area is zero
+     * @param cy       the exact Y coordinate of the centroid, null if the area is zero
+     */
+    record MomentsCase(String id, List<MomentsRing> rings, Rational area, int areaSign, Rational cx, Rational cy) {
+
+        String family() {
+            return id.substring(0, id.indexOf("_e"));
+        }
+
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    static List<MomentsCase> momentsCases() {
+        List<MomentsCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(POLYGON_MOMENTS)) {
+            List<MomentsRing> rings = new ArrayList<>();
+            for (Object r : (List<?>) record.get("rings")) {
+                Map<?, ?> ring = (Map<?, ?>) r;
+                List<?> points = (List<?>) ring.get("points");
+                double[] xy = coordinates(points, points.size());
+                double[] xs = new double[points.size()], ys = new double[points.size()];
+                for (int i = 0; i < xs.length; i++) {
+                    xs[i] = xy[2 * i];
+                    ys[i] = xy[2 * i + 1];
+                }
+                rings.add(new MomentsRing((Boolean) ring.get("hole"), xs, ys));
+            }
+            List<?> centroid = (List<?>) record.get("centroid");
+            Rational cx = centroid.isEmpty() ? null : Rational.parse((String) centroid.get(0));
+            Rational cy = centroid.isEmpty() ? null : Rational.parse((String) centroid.get(1));
+            cases.add(new MomentsCase((String) record.get("id"), rings, Rational.parse((String) record.get("area")),
+                    ((BigDecimal) record.get("area_sign")).intValueExact(), cx, cy));
         }
         return cases;
     }
@@ -138,6 +204,41 @@ final class CgaDatasets {
 
     // ---------------------------------------------------------------------------------------------------------
 
+    // 2^1024 - 2^970: exact values of at least this magnitude round to infinity (the tie rounds away from the odd
+    // largest double)
+    private static final Rational OVERFLOW_THRESHOLD = Rational.of(Double.MAX_VALUE)
+            .add(Rational.of(Math.ulp(Double.MAX_VALUE)).divide(Rational.of(2)));
+
+    /**
+     * Checks, independently of the implementation, that r is the correctly rounded (to nearest, ties to even) value
+     * of exact: the exact value lies within half the gap to the neighbouring double on its side, and in case of a
+     * tie r is even. Values beyond the range of doubles round to infinity. A zero result has the sign of the exact
+     * value, and is positive for an exact zero.
+     *
+     * @return null if r is correctly rounded, otherwise a description of the error
+     */
+    static String roundingError(double r, Rational exact) {
+        if (Double.isNaN(r)) return "is NaN";
+        boolean overflows = exact.abs().compareTo(OVERFLOW_THRESHOLD) >= 0;
+        if (Double.isInfinite(r) || overflows) {
+            boolean ok = overflows && Double.isInfinite(r) && (r > 0) == (exact.signum() > 0);
+            return ok ? null : overflows ? "should be infinite" : "should be finite";
+        }
+        if (r == 0) {
+            boolean negativeZero = Double.doubleToRawLongBits(r) != 0;
+            if (negativeZero != (exact.signum() < 0)) return "has the wrong sign of zero";
+        }
+        Rational diff = exact.subtract(Rational.of(r));
+        int side = diff.signum();
+        if (side == 0) return null;
+        double gap = side > 0 ? Math.nextUp(r) - r : r - Math.nextDown(r);
+        if (Double.isInfinite(gap)) gap = Math.ulp(r);   // beyond the largest double, the gap continues
+        int cmp = diff.abs().compareTo(Rational.of(gap).divide(Rational.of(2)));
+        if (cmp > 0) return "is not the nearest double";
+        if (cmp == 0 && (Double.doubleToRawLongBits(r) & 1) != 0) return "is a tie that is not rounded to even";
+        return null;
+    }
+
     /**
      * An exact rational number, in lowest terms with a positive denominator.
      */
@@ -195,6 +296,10 @@ final class CgaDatasets {
 
         int signum() {
             return num.signum();
+        }
+
+        Rational abs() {
+            return num.signum() < 0 ? new Rational(num.negate(), den) : this;
         }
 
         @Override
