@@ -580,6 +580,47 @@ public class PredicatesTest {
         }
     }
 
+    /**
+     * Near the interior of a segment with coordinates beyond 2^512, the cross product and the squared length both
+     * overflow, so the plain interval evaluation gives inf / inf. The enclosure must then be computed in a rescaled
+     * frame: it is tight when the squared distance is a double, [MAX_VALUE, inf] beyond, and [0, 0] for a point on
+     * the segment. The same holds for subnormal coordinates, where the squared length underflows.
+     */
+    @Test
+    public void squaredDistanceEnclosureSurvivesOverflowAndUnderflow() {
+        for (int k : new int[]{600, 900, -1074, -600}) {
+            double s = Math.scalb(1.0, k);
+            // segment (0, 0)-(6s, 8s); points on the segment and at distance 5s beside the interior; and the point
+            // (s, s) at squared distance s^2 / (2n^2 - 2n + 1) from the segment 0-2(n, n-1)
+            double n = 0x1p27;
+            double[][] cases = {
+                    {0, 0, 6 * s, 8 * s, 3 * s, 4 * s},
+                    {0, 0, 6 * s, 8 * s, -s, 7 * s},
+                    {0, 0, 2 * n * s, (2 * n - 2) * s, s, s}};
+            for (double[] c : cases) {
+                BigDecimal[] d = squaredDistance(c[0], c[1], c[2], c[3], c[4], c[5]);
+                String msg = String.format("scale 2^%d, %s", k, java.util.Arrays.toString(c));
+                Interval single = Predicates.squaredDistanceToSegment(c[0], c[1], c[2], c[3], c[4], c[5]);
+                double[] lo = new double[1], hi = new double[1];
+                Predicates.squaredDistancesToSegment(c[0], c[1], c[2], c[3], new double[]{c[4]}, new double[]{c[5]},
+                        0, 1, lo, hi);
+                for (double[] e : new double[][]{{single.lo(), single.hi()}, {lo[0], hi[0]}}) {
+                    assertTrue(msg + ": not an interval [" + e[0] + ", " + e[1] + "]", e[0] <= e[1]);
+                    assertEnclosed(msg + ": [" + e[0] + ", " + e[1] + "]", e[0], e[1], d);
+                    // tight: the bounds are within a relative 2^-40 of each other, or (beyond the double range)
+                    // [MAX_VALUE, inf]
+                    if (d[0].signum() == 0) {
+                        assertTrue(msg, e[0] == 0 && e[1] == 0);
+                    } else if (e[1] == Double.POSITIVE_INFINITY) {
+                        assertTrue(msg, e[0] == Double.MAX_VALUE);
+                    } else if (e[1] >= 0x1p-900) {
+                        assertTrue(msg + ": [" + e[0] + ", " + e[1] + "]", e[1] - e[0] <= e[1] * 0x1p-40);
+                    }
+                }
+            }
+        }
+    }
+
     private void checkTolerance(double ax, double ay, double bx, double by, double px, double py, double tolerance) {
         BigDecimal[] d = squaredDistance(ax, ay, bx, by, px, py);
         int expected = d[0].subtract(big(tolerance).multiply(big(tolerance)).multiply(d[1])).signum();

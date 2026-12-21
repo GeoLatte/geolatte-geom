@@ -744,13 +744,62 @@ public final class Predicates {
     public static Interval squaredDistanceToSegment(double ax, double ay, double bx, double by, double px, double py) {
         checkFinite(ax, ay, bx, by);
         checkFinite(px, py);
-        Interval abx = Interval.difference(bx, ax), aby = Interval.difference(by, ay);
-        Interval apx = Interval.difference(px, ax), apy = Interval.difference(py, ay);
+        Interval d = encloseSquaredDistance(Interval.of(ax), Interval.of(ay), Interval.of(bx), Interval.of(by),
+                Interval.of(px), Interval.of(py));
+        // a NaN or infinite bound means that a product overflowed or a squared length underflowed: then enclose
+        // the distance in a rescaled frame
+        if (d.lo() <= d.hi() && d.hi() < Double.POSITIVE_INFINITY) return d;
+        return rescaledSquaredDistance(ax, ay, bx, by, px, py);
+    }
+
+    /**
+     * Encloses the squared distance in a frame scaled by 2^k, such that the largest coordinate is about 2^200: all
+     * squared terms are then at most about 2^800, and squared lengths of non-degenerate segments far from underflow.
+     * Scaling by a power of two is exact, except where a scaled coordinate becomes subnormal, which is enclosed by
+     * its neighbours. The enclosure is scaled back by 2^-2k with outward rounding.
+     */
+    private static Interval rescaledSquaredDistance(double ax, double ay, double bx, double by, double px, double py) {
+        double max = Math.max(Math.max(Math.max(Math.abs(ax), Math.abs(ay)), Math.max(Math.abs(bx), Math.abs(by))),
+                Math.max(Math.abs(px), Math.abs(py)));
+        if (max == 0) return Interval.ZERO;
+        int k = 200 - Math.getExponent(max);
+        Interval d = encloseSquaredDistance(scaled(ax, k), scaled(ay, k), scaled(bx, k), scaled(by, k),
+                scaled(px, k), scaled(py, k));
+        if (!(d.lo() <= d.hi())) return Interval.of(0, Double.POSITIVE_INFINITY);
+        return Interval.of(scaleDown(d.lo(), -2 * k), scaleUp(d.hi(), -2 * k));
+    }
+
+    // an interval containing v 2^k: exact unless the result is subnormal (or zero), where Math.scalb rounds
+    private static Interval scaled(double v, int k) {
+        double r = Math.scalb(v, k);
+        if (v != 0 && Math.abs(r) < Double.MIN_NORMAL) return Interval.of(Math.nextDown(r), Math.nextUp(r));
+        return Interval.of(r);
+    }
+
+    // a lower bound of the non-negative value v 2^e
+    private static double scaleDown(double v, int e) {
+        if (v <= 0) return 0;
+        double r = Math.scalb(v, e);
+        if (r == Double.POSITIVE_INFINITY) return Double.MAX_VALUE;
+        return Math.abs(r) < Double.MIN_NORMAL ? Math.max(0, Math.nextDown(r)) : r;
+    }
+
+    // an upper bound of v 2^e
+    private static double scaleUp(double v, int e) {
+        double r = Math.scalb(v, e);
+        return v != 0 && Math.abs(r) < Double.MIN_NORMAL ? Math.nextUp(r) : r;
+    }
+
+    // encloses the squared distance of p to the segment (a, b), for coordinates given as intervals
+    private static Interval encloseSquaredDistance(Interval ax, Interval ay, Interval bx, Interval by,
+                                                   Interval px, Interval py) {
+        Interval abx = bx.sub(ax), aby = by.sub(ay);
+        Interval apx = px.sub(ax), apy = py.sub(ay);
         // the region of p: on the boundary of a region both distance formulae agree, so if the region can not
         // be decided, the hull of the candidate formulae contains the distance.
         Interval dotA = apx.mul(abx).add(apy.mul(aby));             // (p - a) . (b - a)
         if (dotA.hi() <= 0) return apx.sqr().add(apy.sqr());
-        Interval bpx = Interval.difference(px, bx), bpy = Interval.difference(py, by);
+        Interval bpx = px.sub(bx), bpy = py.sub(by);
         Interval dotB = bpx.mul(abx).add(bpy.mul(aby)).negate();    // (p - b) . (a - b)
         if (dotB.hi() <= 0) return bpx.sqr().add(bpy.sqr());
         Interval segLen2 = abx.sqr().add(aby.sqr());
