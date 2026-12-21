@@ -10,11 +10,13 @@ octave-cli -qf --eval 'generate_segment_intersection2d ()'
 octave-cli -qf --eval 'generate_polygon_moments2d ()'
 octave-cli -qf --eval 'generate_incircle2d ()'
 octave-cli -qf --eval 'generate_circumcenter2d ()'
+octave-cli -qf --eval 'generate_point_segment_distance2d ()'
 python3 tests/test_orientation2d.py          # independent exact-rational verification
 python3 tests/test_segment_intersection2d.py
 python3 tests/test_polygon_moments2d.py
 python3 tests/test_incircle2d.py
 python3 tests/test_circumcenter2d.py
+python3 tests/test_point_segment_distance2d.py
 ```
 
 Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, most significant digit first
@@ -27,6 +29,7 @@ Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, mo
 | `polygon_moments2d.jsonl` | 184 | `{id, rings: [{hole, points}], area, area_sign, centroid}` | `area` is Σ \|A(shell)\| − Σ \|A(hole)\| (rings with zero signed area count for nothing), `centroid` the centroid of that area, both as reduced fractions `"num/den"`; `centroid` is empty when the area is zero |
 | `incircle2d.jsonl` | 432 | `{id, points: [A, B, C, D], expected_sign}` | sign of the determinant with rows (x, y, x² + y², 1): for counterclockwise A, B, C +1 inside, −1 outside, 0 on their circle |
 | `circumcenter2d.jsonl` | 90 | `{id, points: [A, B, C], collinear, center}` | the exact centre of the circle through A, B, C as reduced fractions `"num/den"`; empty when they are collinear |
+| `point_segment_distance2d.jsonl` | 202 | `{id, segment: [A, B], point, squared_distance, dot_a, dot_b}` | the exact squared distance of P to the closed segment AB as a reduced fraction `"num/den"`, and the signs of (P − A)·(B − A) and (P − B)·(B − A) |
 
 They are used by `OrientationDatasetTest`, `SegmentIntersectionDatasetTest`, `PolygonMomentsDatasetTest`,
-`InCircleDatasetTest` and `CircumcenterDatasetTest` in `org.geolatte.geom.cga.exact`, which explain the case families.
+`InCircleDatasetTest`, `CircumcenterDatasetTest` and `PointSegmentDistanceDatasetTest` in `org.geolatte.geom.cga.exact`, which explain the case families.

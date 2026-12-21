@@ -31,6 +31,7 @@ final class CgaDatasets {
     static final String POLYGON_MOMENTS = "/cga/datasets/v1/polygon_moments2d.jsonl";
     static final String IN_CIRCLE = "/cga/datasets/v1/incircle2d.jsonl";
     static final String CIRCUMCENTER = "/cga/datasets/v1/circumcenter2d.jsonl";
+    static final String POINT_SEGMENT_DISTANCE = "/cga/datasets/v1/point_segment_distance2d.jsonl";
 
     private CgaDatasets() {
     }
@@ -186,6 +187,47 @@ final class CgaDatasets {
         }
     }
 
+    /**
+     * A case of the point-segment distance dataset.
+     *
+     * @param id       the unique case identifier: {@code <family>_e<scale exponent>_<ab|ba>_<point label>}
+     * @param xy       the coordinates ax, ay, bx, by, px, py
+     * @param squared  the exact squared distance of P to the closed segment AB
+     * @param dotA     the sign of (P - A) . (B - A)
+     * @param dotB     the sign of (P - B) . (B - A)
+     */
+    record DistanceCase(String id, double[] xy, Rational squared, int dotA, int dotB) {
+        /**
+         * @return the group of the case: the cases with the same segment, scale and direction
+         */
+        String group() {
+            return id.substring(0, id.lastIndexOf('_'));
+        }
+
+        String family() {
+            return id.substring(0, id.indexOf("_e"));
+        }
+
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    static List<DistanceCase> distanceCases() {
+        List<DistanceCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(POINT_SEGMENT_DISTANCE)) {
+            double[] segment = coordinates(record.get("segment"), 2);
+            double[] point = coordinates(List.of(record.get("point")), 1);
+            double[] xy = {segment[0], segment[1], segment[2], segment[3], point[0], point[1]};
+            cases.add(new DistanceCase((String) record.get("id"), xy,
+                    Rational.parse((String) record.get("squared_distance")),
+                    ((BigDecimal) record.get("dot_a")).intValueExact(),
+                    ((BigDecimal) record.get("dot_b")).intValueExact()));
+        }
+        return cases;
+    }
+
     static List<InCircleCase> inCircleCases() {
         List<InCircleCase> cases = new ArrayList<>();
         for (Map<String, Object> record : read(IN_CIRCLE)) {
@@ -301,6 +343,29 @@ final class CgaDatasets {
     }
 
     /**
+     * Checks, independently of the implementation, that r is the correctly rounded (to nearest, ties to even)
+     * square root of the non-negative exact value: the exact value lies between the squares of the midpoints from r
+     * to its neighbouring doubles, and in case of a tie r is even. The square root of zero is positive zero.
+     *
+     * @return null if r is correctly rounded, otherwise a description of the error
+     */
+    static String sqrtRoundingError(double r, Rational square) {
+        if (square.signum() < 0) throw new IllegalArgumentException("Negative square " + square);
+        if (square.signum() == 0) return Double.doubleToRawLongBits(r) == 0 ? null : "should be positive zero";
+        if (!(r > 0) || Double.isInfinite(r)) return "is not a positive finite double";
+        Rational half = Rational.of(2);
+        Rational below = Rational.of(r).subtract(Rational.of(r - Math.nextDown(r)).divide(half));
+        double up = Math.nextUp(r) - r;
+        Rational above = Rational.of(r).add(Rational.of(Double.isInfinite(up) ? Math.ulp(r) : up).divide(half));
+        int lo = square.compareTo(below.multiply(below)), hi = square.compareTo(above.multiply(above));
+        if (lo < 0 || hi > 0) return "is not the nearest double";
+        if ((lo == 0 || hi == 0) && (Double.doubleToRawLongBits(r) & 1) != 0) {
+            return "is a tie that is not rounded to even";
+        }
+        return null;
+    }
+
+    /**
      * An exact rational number, in lowest terms with a positive denominator.
      */
     record Rational(BigInteger num, BigInteger den) implements Comparable<Rational> {
@@ -370,6 +435,18 @@ final class CgaDatasets {
 
         int compareTo(double v) {
             return compareTo(of(v));
+        }
+
+        /**
+         * A double near the square root of this non-negative value (not necessarily correctly rounded). Only used to
+         * pick reference values.
+         */
+        double approximateSqrt() {
+            return toBigDecimal().sqrt(MathContext.DECIMAL128).doubleValue();
+        }
+
+        private BigDecimal toBigDecimal() {
+            return new BigDecimal(num).divide(new BigDecimal(den), new MathContext(60));
         }
 
         /**
