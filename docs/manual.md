@@ -629,10 +629,11 @@ The operation is applied after the snap rounding. Parts of the two geometries th
 without touching can therefore be treated as coincident: two parallel lines that close together have their common
 stretch as intersection, although `intersects` is false.
 
-`buffer` returns the points within a distance in metres of the geometry (|d| at most 5,000 km), with the styles of
+`buffer` returns the points within a distance in metres of the geometry (|d| between 1 µm and 5,000 km, or 0), with the styles of
 `BufferParameters`. A negative distance erodes the polygons. Round joins and caps are chords of true geodesic
 circles, built slightly inside: the result lies within the distance of the geometry, and contains the points
-within (1 − 10⁻³) d cos(3π/8q) − 2h of it, with q the segments per quadrant and h the simplification tolerance.
+within (1 − 10⁻³) d cos(3π/8q) − 2h − 10⁻⁷ m of it, with q the segments per quadrant and h the simplification
+tolerance.
 As in the plane, round joins first simplify the input by 1 % of the distance (`withSimplifyFactor`, 0 to turn it
 off), so with the defaults the result contains the points within 96.8 % of d; without simplification, 98.8 %.
 

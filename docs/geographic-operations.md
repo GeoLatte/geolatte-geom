@@ -76,7 +76,7 @@ WGS84, so they are upper bounds.
 | Geodesic distance and length (GeographicLib) | — | ≈ 15 nm per geodesic | published by Karney |
 | Area of a polygon with great elliptic edges | — | ≤ 1.2·10⁻⁸ m × perimeter + 10⁻¹⁵ × area (measured: 1.1·10⁻⁹ m × perimeter), for edges that are not close to a half-turn (R7) | derived and tested (G7, `geographic-area-distance.md`) |
 | Distance between geometries (`SPHEROID`) | — | ≤ max(1 µm, 10⁻⁹ × distance) + 15 nm above the minimum, for edges that are not close to a half-turn (R7) | certified search (G7) |
-| Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) and the inner margin | — | inside the true buffer (round styles); covers (1 − 10⁻³) d cos(3π/8q) − 2h: 98.8 % of d with q = 8 without simplification, 96.8 % with the default h = 0.01 d | derived, with open proof steps (G8, `geographic-buffer.md` §2; R9) |
+| Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) and the inner margin | — | inside the true buffer (round styles); covers (1 − 10⁻³) d cos(3π/8q) − 2h − 10⁻⁷ m: 98.8 % of d with q = 8 without simplification, 96.8 % with the default h = 0.01 d | derived, with open proof steps (G8, `geographic-buffer.md` §2; R9) |
 
 For comparison:
 - a coordinate rounded to 7 decimal digits of a degree is uncertain by about 1 cm, 10⁶ times more than the

@@ -42,7 +42,8 @@ Two things have no planar counterpart:
   latitude. `Direct` is computed with GeographicLib for f = 0.
 
 **The result** is a valid `Polygon` or `MultiPolygon`, possibly empty, without Z or M.
-- |d| is at most 5,000 km.
+- |d| is at most 5,000 km, and at least 1 µm unless it is 0. Other distances throw. Below the absolute margin
+  of §2.1 the reduced distance would be negative.
 - A buffer that is the whole ellipsoid throws, as in G6.
 - The CRS must be in degrees, as for the other topological operations.
 
@@ -54,7 +55,7 @@ bevel joins, the mitre limit, and the simplify factor. Their ellipsoidal definit
 | | Statement | Status |
 |---|---|---|
 | Containment | with round joins and caps, every point of the result lies within distance d of the geometry; for d < 0, every point of the result lies in a polygon at distance at least d_in from its boundary | derived (§2), with open proof steps; up to GeographicLib's 15 nm, which the margin covers |
-| Coverage | with round joins and caps, the result contains every point within d_in = (1 − 10⁻³) d cos(3π/8q) − 2h of the geometry, with h the simplification tolerance; for d < 0, every point of the polygons farther than \|d\| from their boundary | derived as in the plane, and tested with the certified distance of G7 |
+| Coverage | with round joins and caps, the result contains every point within d_in = (1 − 10⁻³) d cos(3π/8q) − 2h − 10⁻⁷ m of the geometry, with h the simplification tolerance (the last term is the absolute margin of §2.1, which matters below a millimetre); for d < 0, every point of the polygons farther than \|d\| from their boundary | derived as in the plane, and tested with the certified distance of G7 |
 | Topology | the result is valid, every decision is exact, and the output is snap rounded (G5, G6) | by construction |
 
 Mitres and square caps reach beyond d by their definition, as in the plane. A flat cap of a point gives nothing.
@@ -64,8 +65,8 @@ Mitres and square caps reach beyond d by their definition, as in the plane. A fl
   d = 5,000 km and q = 16 gave an empty result.
 - The simplification tested the dropped vertices and not the arcs between them (§5): a line with a 179.6° arc
   lost a bulge of 2.5 km, so the result contained a point 2.5 km away and missed part of the line.
-- For d = 10 nm the reduced distance r of §2.1 is negative, and `Direct` then moves the other way; at d = 1 µm the
-  absolute margin breaks the coverage statement.
+- For d = 10 nm the reduced distance r of §2.1 was negative, and `Direct` then moves the other way; at d = 1 µm
+  the absolute margin broke the coverage statement, which did not have its 10⁻⁷ m term.
 
 ## 2. The pieces lie inside the buffer
 

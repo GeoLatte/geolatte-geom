@@ -596,7 +596,7 @@ public interface GeographicGeometryOperations {
      * operations.</p>
      *
      * @param geometry the Geometry
-     * @param distance the distance in metres, at most 5 000 km in absolute value
+     * @param distance the distance in metres: 0, or between 1 &micro;m and 5 000 km in absolute value
      * @param parameters the style
      * @param model the model of the earth
      * @return a Polygon or MultiPolygon, possibly empty, without Z or M

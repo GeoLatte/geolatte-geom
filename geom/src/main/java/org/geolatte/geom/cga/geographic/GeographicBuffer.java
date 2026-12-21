@@ -78,7 +78,8 @@ public final class GeographicBuffer {
      * The buffer with the given parameters and model of the earth.
      *
      * @return a Polygon or MultiPolygon, possibly empty, without Z or M
-     * @throws IllegalArgumentException if the distance is NaN, or larger than 5 000 km in absolute value; if the
+     * @throws IllegalArgumentException if the distance is NaN, larger than 5 000 km in absolute value, or not 0 and
+     *                                  smaller than 1 &micro;m in absolute value; if the
      *                                  unit of the CRS is not the degree, or a coordinate is invalid; or if the
      *                                  buffer is the whole ellipsoid
      */
@@ -90,6 +91,10 @@ public final class GeographicBuffer {
         if (!(Math.abs(distance) <= GeographicOffsets.MAX_DISTANCE)) {
             throw new IllegalArgumentException("The buffer distance must be at most "
                     + GeographicOffsets.MAX_DISTANCE + " m in absolute value: " + distance);
+        }
+        if (distance != 0 && Math.abs(distance) < GeographicOffsets.MIN_DISTANCE) {
+            throw new IllegalArgumentException("The buffer distance must be 0, or at least "
+                    + GeographicOffsets.MIN_DISTANCE + " m in absolute value: " + distance);
         }
         Frame frame = Frame.forTopology(geometry);
         CoordinateReferenceSystem<P> crs = geometry.getCoordinateReferenceSystem();

@@ -141,7 +141,6 @@ public class GeographicValidationTest {
         }
     }
 
-    @Ignore("G11: reject buffer distances below the margin")
     @Test
     public void bufferDistancesBelowAMicrometreAreRejected() {
         try {

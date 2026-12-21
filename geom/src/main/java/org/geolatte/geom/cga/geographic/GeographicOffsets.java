@@ -54,6 +54,11 @@ final class GeographicOffsets {
 
     /** The largest buffer distance in metres. */
     static final double MAX_DISTANCE = 5e6;
+    /**
+     * The smallest buffer distance in metres, other than 0. The pieces are built at a distance that is reduced by
+     * an absolute margin of 10<sup>&minus;7</sup> m; below that margin the reduced distance would be negative.
+     */
+    static final double MIN_DISTANCE = 1e-6;
     /** The largest distance of a mitre or square corner from its vertex, in metres. */
     static final double MAX_EXTENT = 9e6;
     /** The relative allowance for the bulge of the chords. */
