@@ -7,6 +7,10 @@ what came out of building the benchmarks: a slowdown in overlay, and the stale t
 
 The raw results are not kept: the commands under [Setup](#setup) regenerate them.
 
+> **Update, 21 December 2026:** the overlay slowdown of commit `1d58571` is fixed by the commit "Sort whole chains
+> along the Hilbert curve in snap rounding". Overlay is now 18–30% faster than in the tables below, and buffers 1–21%
+> faster. See [the fix](#the-fix). The tables are kept as measured.
+
 ## In short
 
 - **GeoLatte is fastest at writing WKB** (11–20×), at easy orientation tests, and at Delaunay triangulation
@@ -21,8 +25,8 @@ The raw results are not kept: the commands under [Setup](#setup) regenerate them
 - **Buffer** is 10–12× slower than JTS at 1,000 vertices. At 10,000 vertices it is 2–5× slower, or even faster than
   JTS on the noisy shape.
 - **Hard orientation tests** (near-collinear points) take 66 ns, against 12 ns in JTS.
-- **A known slowdown inflates every overlay number by about 40%.** It comes from commit `1d58571`; you decided to fix
-  it later.
+- **A known slowdown inflated every overlay number by about 40%.** It came from commit `1d58571`, and is now fixed
+  (see the update above).
 
 ## Setup
 
@@ -155,8 +159,46 @@ Measured with the compare script (6 forks per side, 1,000 vertices):
 | Union, SMOOTH | 565 µs | 791 µs | +40.0% |
 | Union, SQUARES | 1,077 µs | 1,473 µs | +36.8% |
 
-The fix was postponed on purpose. A likely solution is to sort only when it pays off (for many chains, as in
-buffers of many points), but this has not been tried.
+#### Why the sorts made overlay slower
+
+Profiling (async-profiler) and counting gave two causes, for the SMOOTH shapes:
+
+1. **The sort itself.** Each overlay sorted all hot pixels (2,002 at 1,000 vertices, 20,002 at 10,000) and twice all
+   monotone chains. Most of that time goes into the Hilbert key: `HilbertCurve.indexOf` walks 16 levels with branches
+   that depend on the coordinate bits, which costs 44–55 ns per point on fresh data. This was about 60% of the
+   slowdown.
+2. **Worse search trees.** `EnvelopeTree` groups elements that are next to each other in the given order. Along a
+   long ring that order is already local; a Hilbert order mixes the parts of both rings, which run close together. At
+   10,000 vertices the trees needed 52% more box tests to find segment contacts, and 33% more to find hot pixels.
+   For many small rings (SQUARES) it was the other way round: 39% fewer.
+
+#### The fix
+
+The commit "Sort whole chains along the Hilbert curve in snap rounding" sorts whole chains instead of their parts: `SegmentContacts.chainOrder` orders the chains by the
+Hilbert key of the centres of their bounding boxes, and keeps the order along each chain. The snap rounder takes the
+hot pixels chain by chain in that order, by the chain that created each one, with a counting sort instead of a Hilbert
+sort. For two polygons only two items are sorted, and the order is that of before `1d58571`.
+
+Measured with the compare script (6 forks per side), against the commit before the fix:
+
+| Case | Before | After | Change |
+|---|---|---|---|
+| Intersection SMOOTH, 1k | 780 µs | 572 µs | −27% |
+| Intersection NOISY, 1k | 1,044 µs | 797 µs | −24% |
+| Intersection SQUARES, 1k | 1,474 µs | 1,168 µs | −21% |
+| Intersection SMOOTH, 10k | 10.7 ms | 7.6 ms | −29% |
+| Intersection NOISY, 10k | 13.1 ms | 9.2 ms | −30% |
+| Intersection SQUARES, 10k | 13.2 ms | 10.5 ms | −21% |
+| Union and intersection on the grid | | | −18% to −29% |
+| Buffer of points, 1k | 20.9 ms | 16.6 ms | −21% |
+| Buffer of points, 10k | 604 ms | 552 ms | −9% (forks overlap) |
+| Buffers of polygons | | | −1% to −14% |
+
+SMOOTH is back at its speed before `1d58571` (556 µs and 7.4 ms then). SQUARES is still about 9% slower than then
+(1,168 against 1,069 µs); that has not been looked into.
+
+Still open: computing the Hilbert key could be made cheaper (a lookup table, or bit operations, instead of 16
+unpredictable branches per point). That would also help Delaunay triangulation and relate, which use the same sort.
 
 ### JTS geometries made with `JTS.to` are slower
 
@@ -192,8 +234,7 @@ cost this much: it is exact too, and GeoLatte's overlay is already 2–5× faste
 
 **Evidence:** +36% to +40% on all overlay cases (see above).
 
-**Check:** sort only when there are many chains, then use `benchmark-compare.sh` to check both overlay and the
-buffer of points.
+**Done:** fixed, see [the fix](#the-fix).
 
 ### 3. `intersects` does nearly the full work of the matrix
 
@@ -259,9 +300,9 @@ wrong. The gap at 1,000 vertices is GeoLatte's cost per vertex (lead 1), not a f
 
 ## Next steps
 
-1. Profile leads 1, 3 and 4 with async-profiler. The command is in [benchmarks.md](benchmarks.md#running). It has not
-   been tried with the final scripts yet.
-2. Decide on the fix for the 1d58571 slowdown, and measure it with `scripts/benchmark-compare.sh`.
+1. Profile leads 1, 3 and 4 with async-profiler. The command is in [benchmarks.md](benchmarks.md#running); on Linux
+   with `perf_event_paranoid` above 1, add `event=itimer`.
+2. ~~Decide on the fix for the 1d58571 slowdown~~: done. Still open: a cheaper Hilbert key.
 3. Count crossings and result vertices per case, to explain leads 4 and 6.
 4. Run 100,000 vertices, with more forks.
 5. Update the timings in [exact-cga.md](exact-cga.md) or point them to this report.
