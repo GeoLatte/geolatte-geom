@@ -8,9 +8,13 @@ regenerate them in the Octave project and copy them again.
 octave-cli -qf --eval 'generate_orientation2d ()'
 octave-cli -qf --eval 'generate_segment_intersection2d ()'
 octave-cli -qf --eval 'generate_polygon_moments2d ()'
+octave-cli -qf --eval 'generate_incircle2d ()'
+octave-cli -qf --eval 'generate_circumcenter2d ()'
 python3 tests/test_orientation2d.py          # independent exact-rational verification
 python3 tests/test_segment_intersection2d.py
 python3 tests/test_polygon_moments2d.py
+python3 tests/test_incircle2d.py
+python3 tests/test_circumcenter2d.py
 ```
 
 Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, most significant digit first
@@ -21,6 +25,8 @@ Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, mo
 | `orientation2d.jsonl` | 84 | `{id, points: [A, B, C], expected_sign}` | sign of (B − A) × (C − A): +1 counterclockwise, −1 clockwise, 0 collinear |
 | `segment_intersection2d.jsonl` | 152 | `{id, segments: [[A, B], [C, D]], kind, intersects, proper, points}` | `kind` is `point`, `overlap` or `disjoint` for the two closed segments; `proper` is true for a single shared point that is not an endpoint; `points` holds the exact shared point, or the two ends of the shared sub-segment, as reduced fractions `"num/den"` |
 | `polygon_moments2d.jsonl` | 184 | `{id, rings: [{hole, points}], area, area_sign, centroid}` | `area` is Σ \|A(shell)\| − Σ \|A(hole)\| (rings with zero signed area count for nothing), `centroid` the centroid of that area, both as reduced fractions `"num/den"`; `centroid` is empty when the area is zero |
+| `incircle2d.jsonl` | 432 | `{id, points: [A, B, C, D], expected_sign}` | sign of the determinant with rows (x, y, x² + y², 1): for counterclockwise A, B, C +1 inside, −1 outside, 0 on their circle |
+| `circumcenter2d.jsonl` | 90 | `{id, points: [A, B, C], collinear, center}` | the exact centre of the circle through A, B, C as reduced fractions `"num/den"`; empty when they are collinear |
 
-They are used by `OrientationDatasetTest`, `SegmentIntersectionDatasetTest` and `PolygonMomentsDatasetTest` in
-`org.geolatte.geom.cga.exact`, which explain the case families.
+They are used by `OrientationDatasetTest`, `SegmentIntersectionDatasetTest`, `PolygonMomentsDatasetTest`,
+`InCircleDatasetTest` and `CircumcenterDatasetTest` in `org.geolatte.geom.cga.exact`, which explain the case families.

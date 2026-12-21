@@ -29,6 +29,8 @@ final class CgaDatasets {
     static final String ORIENTATION = "/cga/datasets/v1/orientation2d.jsonl";
     static final String SEGMENT_INTERSECTION = "/cga/datasets/v1/segment_intersection2d.jsonl";
     static final String POLYGON_MOMENTS = "/cga/datasets/v1/polygon_moments2d.jsonl";
+    static final String IN_CIRCLE = "/cga/datasets/v1/incircle2d.jsonl";
+    static final String CIRCUMCENTER = "/cga/datasets/v1/circumcenter2d.jsonl";
 
     private CgaDatasets() {
     }
@@ -142,6 +144,65 @@ final class CgaDatasets {
             Rational cy = centroid.isEmpty() ? null : Rational.parse((String) centroid.get(1));
             cases.add(new MomentsCase((String) record.get("id"), rings, Rational.parse((String) record.get("area")),
                     ((BigDecimal) record.get("area_sign")).intValueExact(), cx, cy));
+        }
+        return cases;
+    }
+
+    /**
+     * A case of the in-circle dataset.
+     *
+     * @param id           the unique case identifier: {@code <family>_e<scale exponent>_<point order>}
+     * @param xy           the coordinates ax, ay, bx, by, cx, cy, dx, dy
+     * @param expectedSign the exact sign of the determinant with rows (x, y, x² + y², 1) for a, b, c, d
+     */
+    record InCircleCase(String id, double[] xy, int expectedSign) {
+        String family() {
+            return id.substring(0, id.indexOf("_e"));
+        }
+
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    /**
+     * A case of the circumcenter dataset.
+     *
+     * @param id        the unique case identifier: {@code <family>_e<scale exponent>_<point order>}
+     * @param xy        the coordinates ax, ay, bx, by, cx, cy
+     * @param collinear whether the points are collinear (and there is no circumcenter)
+     * @param x         the exact X coordinate of the circumcenter, null if collinear
+     * @param y         the exact Y coordinate of the circumcenter, null if collinear
+     */
+    record CircumcenterCase(String id, double[] xy, boolean collinear, Rational x, Rational y) {
+        String family() {
+            return id.substring(0, id.indexOf("_e"));
+        }
+
+        @Override
+        public String toString() {
+            return id;
+        }
+    }
+
+    static List<InCircleCase> inCircleCases() {
+        List<InCircleCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(IN_CIRCLE)) {
+            cases.add(new InCircleCase((String) record.get("id"), coordinates(record.get("points"), 4),
+                    ((BigDecimal) record.get("expected_sign")).intValueExact()));
+        }
+        return cases;
+    }
+
+    static List<CircumcenterCase> circumcenterCases() {
+        List<CircumcenterCase> cases = new ArrayList<>();
+        for (Map<String, Object> record : read(CIRCUMCENTER)) {
+            List<?> center = (List<?>) record.get("center");
+            Rational x = center.isEmpty() ? null : Rational.parse((String) center.get(0));
+            Rational y = center.isEmpty() ? null : Rational.parse((String) center.get(1));
+            cases.add(new CircumcenterCase((String) record.get("id"), coordinates(record.get("points"), 3),
+                    (Boolean) record.get("collinear"), x, y));
         }
         return cases;
     }
