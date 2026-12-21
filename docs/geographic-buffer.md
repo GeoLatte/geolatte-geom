@@ -64,7 +64,8 @@ Mitres and square caps reach beyond d by their definition, as in the plane. A fl
 - The reference depth skipped pieces by a box filter that does not contain their interior (§4): `POINT(90 0)` with
   d = 5,000 km and q = 16 gave an empty result.
 - The simplification tested the dropped vertices and not the arcs between them (§5): a line with a 179.6° arc
-  lost a bulge of 2.5 km, so the result contained a point 2.5 km away and missed part of the line.
+  lost a bulge of 2.5 km, so the result contained a point 2.5 km away and missed part of the line. Turning the
+  simplification off avoided it.
 - For d = 10 nm the reduced distance r of §2.1 was negative, and `Direct` then moves the other way; at d = 1 µm
   the absolute margin broke the coverage statement, which did not have its 10⁻⁷ m term.
 
@@ -256,8 +257,29 @@ is unchanged.
 ## 5. Simplification
 
 With round joins the input is first simplified with the tolerance h = simplify factor · |d|.
-- **The test.** The exact Douglas–Peucker keeps a chord if every dropped vertex lies within the normal angle h/ρ of
-  it, by `compareEdgeDistance`. Then the vertex lies within the geodesic distance h of the chord.
+- **The test.** Let ψ = h/ρ, a normal angle. The exact Douglas–Peucker keeps a chord a–b, of normal angle L, if:
+  1. L < π − 4ψ;
+  2. every dropped vertex lies within ψ of the chord (`compareEdgeDistance`);
+  3. no edge of the replaced part has a point farther than ψ from the great circle of the chord: its ends are
+     within ψ, and so is an interior extremum of its height, if it has one (`SnapPredicates.chordExceeds`, the
+     bulge test of G5 §6).
+
+  Otherwise the farthest vertex is kept and the two halves are tried.
+- **Why the edges are tested.** In the plane, vertices within h of a segment have the path between them within h,
+  because the band around a segment is convex. The band around a great circle is not (G5 §3). Two vertices 9 m
+  from the equator and 179.6° apart are joined by an arc that is 2.5 km from it in the middle. At G9 only the
+  vertices were tested, and such a bulge was dropped.
+- **The bound, in both directions.** Use the azimuth t and height along the chord (G5 §2).
+  - A dropped vertex within ψ of the chord has its azimuth in [−ψ, L + ψ]. The azimuth along a great arc shorter
+    than π changes monotonically, by less than π. By (1) the range [−ψ, L + ψ] is shorter than π, so every edge
+    of the replaced part keeps its azimuth in that range: it does not go round the other side.
+  - A point of the replaced part with azimuth in [0, L] is at its height from the chord, at most ψ by (3). Where
+    an edge leaves that range, at azimuth 0 say, it passes within ψ of a; its end beyond is within ψ of a by
+    (2); and the cap of radius ψ around a is convex. So every point of the replaced part is within ψ of the
+    chord.
+  - The replaced part is a continuous path from a to b, so it passes every azimuth in [0, L], at a height of at
+    most ψ. So every point of the chord is within ψ of the replaced part.
+  - A normal angle ψ is at most a distance ρψ = h on the surface.
 - **Far-side chords.** A chord that cut off vertices on the side away from the buffer (by an exact orientation) is
   offset by r − h, as in the plane.
 - **Validity.** The simplified polygons must be valid: per polygon for d > 0, all together for d < 0, checked with

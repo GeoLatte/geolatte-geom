@@ -96,7 +96,6 @@ public class GeographicValidationTest {
 
     // ---- buffer ---------------------------------------------------------------------------------------------------
 
-    @Ignore("G11: simplify on arcs, not vertices")
     @Test
     public void simplificationKeepsTheBufferAroundItsLine() {
         LineString<G2D> line = linestring(WGS84, g(-89.9, 0), g(-89.8, .00008), g(89.8, .00008), g(89.9, 0));

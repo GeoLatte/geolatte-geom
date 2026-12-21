@@ -22,6 +22,7 @@
 package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
+import org.geolatte.geom.cga.geographic.exact.SnapPredicates;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -31,10 +32,20 @@ import static org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates.antipod
 import static org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates.samePosition;
 
 /**
- * Exact Douglas&ndash;Peucker simplification of lines and rings on the ellipsoid, for the buffer: every vertex that
- * is dropped lies within the angle &psi; between normals of the great elliptic arc (chord) that replaces it, decided
- * exactly. With &psi; = h / &rho;, where &rho; bounds the length of a great elliptic arc per radian of the angle
- * between the normals of its ends, the dropped vertices lie within distance h of the chord.
+ * Exact Douglas&ndash;Peucker simplification of lines and rings on the ellipsoid, for the buffer: the part of the
+ * path that a great elliptic arc (chord) replaces lies within the angle &psi; between normals of that chord, and the
+ * chord within &psi; of that part, decided exactly. With &psi; = h / &rho;, where &rho; bounds the length of a great
+ * elliptic arc per radian of the angle between the normals of its ends, the two are within distance h of each other.
+ *
+ * <p>Testing the dropped vertices is not enough, as it is in the plane: the band of half-width &psi; around a great
+ * ellipse is not convex, so an edge between two vertices in the band can leave it (two vertices 9 m from the
+ * equator and 179.6&deg; apart are joined by an arc that is 2.5 km from it in the middle). A chord a-b is therefore
+ * kept only if (see {@code docs/geographic-buffer.md}, &sect;5):</p>
+ * <ul>
+ *     <li>it is shorter than &pi; &minus; 4&psi;;</li>
+ *     <li>every dropped vertex lies within &psi; of the chord;</li>
+ *     <li>no edge of the replaced part has a point farther than &psi; from the great ellipse of the chord.</li>
+ * </ul>
  */
 final class GeographicSimplifier {
 
@@ -143,8 +154,14 @@ final class GeographicSimplifier {
         // a cheap rejection first: the farthest vertex by the approximate distance
         int far = farthest(vs, a, b);
         if (approximateDistance(vs[far], vs[a], vs[b]) > 2 * angle + 1e-15) return false;
+        // the azimuths of the replaced part along the chord stay within a half turn
+        if (!(GeographicOffsets.angle(vs[a], vs[b]) < Math.PI - 4 * angle - 1e-9)) return false;
         for (int v = a + 1; v < b; v++) {
             if (EllipsoidPredicates.compareEdgeDistance(vs[v], vs[a], vs[b], sin2) > 0) return false;
+        }
+        // the edges between them: the band around the great ellipse of the chord is not convex
+        for (int v = a; v < b; v++) {
+            if (SnapPredicates.chordExceeds(vs[a], vs[b], vs[v], vs[v + 1], sin2)) return false;
         }
         return true;
     }
