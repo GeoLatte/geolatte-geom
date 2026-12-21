@@ -1,7 +1,10 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
 import org.geolatte.geom.C2D;
-import org.geolatte.geom.cga.exact.CgaDatasets.InCircleCase;
+import org.geolatte.geom.cga.exact.ExactSum;
+import org.geolatte.geom.cga.exact.Predicates;
+import org.geolatte.geom.cga.exact.Stages;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.InCircleCase;
 import org.junit.Test;
 
 import java.math.BigDecimal;
@@ -105,7 +108,7 @@ public class InCircleDatasetTest {
     @Test
     public void errorBoundStage() {
         check("inCircleErrorBound", true,
-                p -> Predicates.inCircleErrorBound(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
+                p -> Stages.inCircleErrorBound(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
     }
 
     /**
@@ -120,7 +123,7 @@ public class InCircleDatasetTest {
             if (!c.family().startsWith("near-")) continue;
             checked++;
             double[] p = c.xy();
-            if (Predicates.inCircleErrorBound(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]) != Predicates.UNDECIDED) {
+            if (Stages.inCircleErrorBound(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]) != Stages.UNDECIDED) {
                 decided.add(c.id());
             }
         }
@@ -135,7 +138,7 @@ public class InCircleDatasetTest {
     @Test
     public void expansionStage() {
         check("inCircleExpansion", true,
-                p -> Predicates.inCircleExpansion(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
+                p -> Stages.inCircleExpansion(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
     }
 
     /**
@@ -145,12 +148,12 @@ public class InCircleDatasetTest {
     @Test
     public void fallbackStages() {
         check("inCircleFilter", true,
-                p -> Predicates.inCircleFilter(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
+                p -> Stages.inCircleFilter(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
         check("inCircleTerms", true, p -> {
-            ExactSum sum = Predicates.inCircleTerms(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
-            return sum.isExact() ? sum.signum() : Predicates.UNDECIDED;
+            ExactSum sum = Stages.inCircleTerms(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
+            return sum.isExact() ? sum.signum() : Stages.UNDECIDED;
         });
-        check("inCircleBig", false, p -> Predicates.inCircleBig(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
+        check("inCircleBig", false, p -> Stages.inCircleBig(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -160,7 +163,7 @@ public class InCircleDatasetTest {
         for (InCircleCase c : CASES) {
             try {
                 int actual = predicate.applyAsInt(c.xy());
-                if (actual == Predicates.UNDECIDED && mayBeUndecided) continue;
+                if (actual == Stages.UNDECIDED && mayBeUndecided) continue;
                 if (actual != c.expectedSign()) {
                     failures.add(c.id() + ": " + what + " gives " + actual + ", expected " + c.expectedSign());
                 }

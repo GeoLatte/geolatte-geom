@@ -1,7 +1,9 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
-import org.geolatte.geom.cga.exact.CgaDatasets.CircumcenterCase;
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.Constructions;
+import org.geolatte.geom.cga.exact.Stages;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.CircumcenterCase;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -131,7 +133,7 @@ public class CircumcenterDatasetTest {
         check(c -> {
             if (c.collinear()) return null;
             double[] p = c.xy();
-            double[] xy = Constructions.circumcenterDoubleWord(p[0], p[1], p[2], p[3], p[4], p[5]);
+            double[] xy = Stages.circumcenterDoubleWord(p[0], p[1], p[2], p[3], p[4], p[5]);
             String x = Double.isNaN(xy[0]) ? null : roundedError("double-word X", xy[0], c.x());
             String y = Double.isNaN(xy[1]) ? null : roundedError("double-word Y", xy[1], c.y());
             return x == null ? y : y == null ? x : x + "; " + y;
@@ -147,8 +149,8 @@ public class CircumcenterDatasetTest {
             if (c.collinear()) return null;
             double[] p = c.xy();
             return centreError("exact", new double[]{
-                    Constructions.circumcenterExactly(false, p[0], p[1], p[2], p[3], p[4], p[5]),
-                    Constructions.circumcenterExactly(true, p[0], p[1], p[2], p[3], p[4], p[5])}, c);
+                    Stages.circumcenterExactly(false, p[0], p[1], p[2], p[3], p[4], p[5]),
+                    Stages.circumcenterExactly(true, p[0], p[1], p[2], p[3], p[4], p[5])}, c);
         });
     }
 

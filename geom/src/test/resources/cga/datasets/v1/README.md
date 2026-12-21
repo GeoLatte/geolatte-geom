@@ -54,4 +54,4 @@ Every coordinate is the 16-digit hexadecimal bit pattern of a binary64 value, mo
 
 They are used by `OrientationDatasetTest`, `SegmentIntersectionDatasetTest`, `PolygonMomentsDatasetTest`,
 `InCircleDatasetTest`, `CircumcenterDatasetTest`, `PointSegmentDistanceDatasetTest`,
-`RoundingCellDatasetTest`, `GridCellDatasetTest`, `RingOrientationDatasetTest`, `LengthSumDatasetTest` and `ExactSumDatasetTest` in `org.geolatte.geom.cga.exact`, which explain the case families.
+`RoundingCellDatasetTest`, `GridCellDatasetTest`, `RingOrientationDatasetTest`, `LengthSumDatasetTest` and `ExactSumDatasetTest` in `org.geolatte.geom.cga.exact.datasets`, which explain the case families.

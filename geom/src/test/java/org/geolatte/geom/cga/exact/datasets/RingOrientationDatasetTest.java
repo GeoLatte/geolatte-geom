@@ -1,11 +1,13 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
 import org.geolatte.geom.C2D;
 import org.geolatte.geom.PositionSequence;
 import org.geolatte.geom.PositionSequenceBuilder;
 import org.geolatte.geom.PositionSequenceBuilders;
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
-import org.geolatte.geom.cga.exact.CgaDatasets.RingCase;
+import org.geolatte.geom.cga.exact.Predicates;
+import org.geolatte.geom.cga.exact.Stages;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.RingCase;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -119,7 +121,7 @@ public class RingOrientationDatasetTest {
     /**
      * The floating point stages may leave a ring undecided, but never decide it wrongly: the error bound stage (for
      * arrays and for position sequences) and the interval filter return the exact orientation or
-     * {@link Predicates#UNDECIDED}. The 64 slivers, translated slivers and spikes defeat the error bound (as do the
+     * {@link Stages#UNDECIDED}. The 64 slivers, translated slivers and spikes defeat the error bound (as do the
      * overflowing and subnormal squares), so they reach the exact stages.
      */
     @Test
@@ -130,12 +132,12 @@ public class RingOrientationDatasetTest {
             if (n < 3) return null;
             PositionSequenceBuilder<C2D> builder = PositionSequenceBuilders.variableSized(C2D.class);
             for (int i = 0; i < n; i++) builder.add(c.xs()[i], c.ys()[i]);
-            int bound = Predicates.ringOrientationErrorBound(c.xs(), c.ys(), n);
-            int boundSequence = Predicates.ringOrientationErrorBound(builder.toPositionSequence());
-            int filter = Predicates.ringOrientationFilter(c.xs(), c.ys(), n);
-            if (bound == Predicates.UNDECIDED && c.sign() != 0) undecided[0]++;
+            int bound = Stages.ringOrientationErrorBound(c.xs(), c.ys(), n);
+            int boundSequence = Stages.ringOrientationErrorBound(builder.toPositionSequence());
+            int filter = Stages.ringOrientationFilter(c.xs(), c.ys(), n);
+            if (bound == Stages.UNDECIDED && c.sign() != 0) undecided[0]++;
             for (int s : new int[]{bound, boundSequence, filter}) {
-                if (s != Predicates.UNDECIDED && s != c.sign()) {
+                if (s != Stages.UNDECIDED && s != c.sign()) {
                     return "stages give " + bound + ", " + boundSequence + ", " + filter + ", expected " + c.sign();
                 }
             }

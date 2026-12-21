@@ -1,7 +1,8 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
-import org.geolatte.geom.cga.exact.CellOracle.Side;
-import org.geolatte.geom.cga.exact.CgaDatasets.CellsCase;
+import org.geolatte.geom.cga.exact.RoundingCell;
+import org.geolatte.geom.cga.exact.datasets.CellOracle.Side;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.CellsCase;
 import org.junit.Test;
 
 import java.util.ArrayList;

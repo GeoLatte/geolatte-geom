@@ -1,10 +1,11 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
-import org.geolatte.geom.cga.exact.CellOracle.Side;
-import org.geolatte.geom.cga.exact.CgaDatasets.CellsCase;
-import org.geolatte.geom.cga.exact.CgaDatasets.GridCrossingCase;
-import org.geolatte.geom.cga.exact.CgaDatasets.GridRoundCase;
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.GridCell;
+import org.geolatte.geom.cga.exact.datasets.CellOracle.Side;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.CellsCase;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.GridCrossingCase;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.GridRoundCase;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
 import org.junit.Test;
 
 import java.math.BigInteger;

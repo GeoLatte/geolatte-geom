@@ -1,4 +1,4 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
 import java.io.BufferedReader;
 import java.io.IOException;

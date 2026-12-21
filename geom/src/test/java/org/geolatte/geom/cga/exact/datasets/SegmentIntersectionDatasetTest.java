@@ -1,11 +1,13 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
 import org.geolatte.geom.C2D;
 import org.geolatte.geom.LineSegment;
 import org.geolatte.geom.SegmentIntersection;
 import org.geolatte.geom.SegmentIntersectionResult;
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
-import org.geolatte.geom.cga.exact.CgaDatasets.SegmentCase;
+import org.geolatte.geom.cga.exact.Constructions;
+import org.geolatte.geom.cga.exact.Predicates;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.SegmentCase;
 import org.junit.Test;
 
 import java.util.ArrayList;

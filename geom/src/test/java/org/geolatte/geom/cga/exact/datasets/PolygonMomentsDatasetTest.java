@@ -1,11 +1,12 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
 import org.geolatte.geom.*;
 import org.geolatte.geom.cga.Area;
 import org.geolatte.geom.cga.Centroid;
-import org.geolatte.geom.cga.exact.CgaDatasets.MomentsCase;
-import org.geolatte.geom.cga.exact.CgaDatasets.MomentsRing;
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.PolygonMoments;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.MomentsCase;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.MomentsRing;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
 import org.junit.Test;
 
 import java.util.ArrayList;

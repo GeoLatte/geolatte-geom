@@ -1,12 +1,13 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
 import org.geolatte.geom.C2D;
 import org.geolatte.geom.Geometries;
 import org.geolatte.geom.PositionSequenceBuilder;
 import org.geolatte.geom.PositionSequenceBuilders;
 import org.geolatte.geom.cga.Length;
-import org.geolatte.geom.cga.exact.CgaDatasets.LengthCase;
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.LengthSum;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.LengthCase;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
 import org.junit.Test;
 

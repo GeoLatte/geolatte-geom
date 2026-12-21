@@ -1,8 +1,11 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
 import org.geolatte.geom.C2D;
-import org.geolatte.geom.cga.exact.CgaDatasets.DistanceCase;
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.Interval;
+import org.geolatte.geom.cga.exact.MinimumDistance;
+import org.geolatte.geom.cga.exact.Predicates;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.DistanceCase;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
 import org.junit.Test;
 
 import java.util.ArrayList;

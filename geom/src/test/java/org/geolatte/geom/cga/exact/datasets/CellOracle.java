@@ -1,6 +1,8 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.GridCell;
+import org.geolatte.geom.cga.exact.RoundingCell;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -9,7 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * An exact oracle for the cell datasets, independent of {@link RoundingCell}, {@link GridCell} and {@link Clip}: it
+ * An exact oracle for the cell datasets, independent of {@link RoundingCell}, {@link GridCell} and {@code Clip}: it
  * computes cells from their definitions in exact rational arithmetic, and clips segments against them.
  */
 final class CellOracle {

@@ -1,7 +1,11 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
-import org.geolatte.geom.cga.exact.CgaDatasets.Rational;
-import org.geolatte.geom.cga.exact.CgaDatasets.SumCase;
+import org.geolatte.geom.cga.exact.Essa;
+import org.geolatte.geom.cga.exact.ExactSum;
+import org.geolatte.geom.cga.exact.Interval;
+import org.geolatte.geom.cga.exact.Summation;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.Rational;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.SumCase;
 import org.junit.Test;
 
 import java.math.BigInteger;

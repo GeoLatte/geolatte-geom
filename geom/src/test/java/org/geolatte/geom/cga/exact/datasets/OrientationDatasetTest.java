@@ -1,10 +1,11 @@
-package org.geolatte.geom.cga.exact;
+package org.geolatte.geom.cga.exact.datasets;
 
 import org.geolatte.geom.C2D;
 import org.geolatte.geom.PositionSequence;
 import org.geolatte.geom.PositionSequenceBuilders;
 import org.geolatte.geom.cga.NumericalMethods;
-import org.geolatte.geom.cga.exact.CgaDatasets.OrientationCase;
+import org.geolatte.geom.cga.exact.Predicates;
+import org.geolatte.geom.cga.exact.datasets.CgaDatasets.OrientationCase;
 import org.junit.Test;
 
 import java.math.BigDecimal;
