@@ -2,6 +2,7 @@ package org.geolatte.geom.cga.geographic;
 
 import org.junit.Test;
 
+import java.math.BigDecimal;
 import java.util.SplittableRandom;
 
 import static org.junit.Assert.*;
@@ -22,6 +23,55 @@ public class NVectorTest {
         assertEquals(east.getZ(), west.getZ(), 0);
         NVector v = NVector.of(45, 10);
         assertEquals(v.getX(), v.getY(), 0);
+    }
+
+    @Test
+    public void theVectorIsTheExactProductOfItsFactors() {
+        SplittableRandom rnd = new SplittableRandom(5);
+        int exact = 0;
+        for (int i = 0; i < 20000; i++) {
+            NVector v = i % 4 == 0 ? NVector.of(rnd.nextInt(-180, 181), rnd.nextInt(-90, 91))
+                    : NVector.of(rnd.nextDouble(-180, 180), rnd.nextDouble(-90, 90));
+            // the rounded components
+            assertEquals(v.getR() * v.getC(), v.getX(), 0);
+            assertEquals(v.getR() * v.getS(), v.getY(), 0);
+            assertTrue(v.getR() >= 0);
+            BigDecimal x = new BigDecimal(v.getR()).multiply(new BigDecimal(v.getC()));
+            BigDecimal y = new BigDecimal(v.getR()).multiply(new BigDecimal(v.getS()));
+            assertTrue(v.hasErrors());
+            assertEquals(0, x.compareTo(new BigDecimal(v.getX()).add(new BigDecimal(v.getXError()))));
+            assertEquals(0, y.compareTo(new BigDecimal(v.getY()).add(new BigDecimal(v.getYError()))));
+            assertEquals(v.isExact(), v.getXError() == 0 && v.getYError() == 0);
+            assertEquals(x.signum(), v.exact()[0].signum());
+            assertEquals(x.doubleValue(), v.exact()[0].round(), 0);
+            assertEquals(y.doubleValue(), v.exact()[1].round(), 0);
+            assertEquals(v.getZ(), v.exact()[2].round(), 0);
+            assertTrue(v.enclosure()[0].contains(v.getX()) && v.enclosure()[1].contains(v.getY()));
+            assertTrue(v.enclosure()[0].hi() <= Math.nextUp(v.getX()) && v.enclosure()[0].lo() >= Math.nextDown(v.getX()));
+            if (v.isExact()) exact++;
+        }
+        assertTrue(exact > 100 && exact < 10000);
+        // positions with the same longitude have the same factors, whatever the latitude
+        assertEquals(NVector.of(12.3, 45).getC(), NVector.of(12.3, -7).getC(), 0);
+        assertEquals(NVector.of(12.3, 45).getS(), NVector.of(12.3, -7).getS(), 0);
+        // on the equator and at the poles the products are exact
+        assertTrue(NVector.of(12.3, 0).isExact());
+        assertTrue(NVector.of(12.3, 90).isExact() && NVector.of(12.3, 90).isPole());
+        assertFalse(NVector.of(12.3, 89).isPole());
+        // a vector of components is its own factors
+        NVector w = new NVector(0.3, -0.4, 0.5);
+        assertTrue(w.isExact());
+        assertEquals(1, w.getR(), 0);
+        assertEquals(0.3, w.getC(), 0);
+        assertEquals(-0.4, w.getS(), 0);
+        assertTrue(new NVector(0, 0, -1).isPole());
+        // a product that underflows has no representable error
+        NVector small = NVector.of(1e-300, 45);
+        assertFalse(small.hasErrors());
+        assertFalse(small.isExact());
+        assertTrue(small.sameFactors(NVector.of(1e-300, 45)));
+        assertFalse(small.sameFactors(NVector.of(0, 45)));
+        assertTrue(small.enclosure()[1].lo() < small.enclosure()[1].hi());
     }
 
     @Test

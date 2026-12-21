@@ -290,10 +290,12 @@ final class GeographicSnapRounder {
 
     /**
      * A floating point filter: whether p lies certainly farther than &kappa;&rho; from the great circle of a and d,
-     * and so from the edge. The computed normal n = a &times; d has an error below 2&radic;2 u |a| |d| (u =
-     * 2<sup>&minus;53</sup>), which tilts its plane by at most &tau; = 6&middot;10<sup>&minus;16</sup> |a| |d| /
-     * |n|; the sine of the distance is computed within 4&middot;10<sup>&minus;16</sup> + &tau;. A sine above &tau; +
-     * 2.1&middot;10<sup>&minus;15</sup> thus exceeds &kappa;&rho; = 1.1&middot;10<sup>&minus;15</sup>.
+     * and so from the edge. It works on the rounded components, each within a relative u = 2<sup>&minus;53</sup> of
+     * the exact one, so each vector is within &radic;3 u of its position. The computed normal n = a &times; d has an
+     * error below (2&radic;2 + 2&radic;3) u |a| |d|, which tilts its plane by at most &tau; =
+     * 10<sup>&minus;15</sup> |a| |d| / |n|; the sine of the distance is computed within
+     * 6&middot;10<sup>&minus;16</sup> + &tau;. A sine above &tau; + 2.4&middot;10<sup>&minus;15</sup> thus exceeds
+     * &kappa;&rho; = 1.1&middot;10<sup>&minus;15</sup>.
      */
     private static boolean farFromGreatCircle(NVector p, NVector a, NVector d) {
         double ax = a.getX(), ay = a.getY(), az = a.getZ(), dx = d.getX(), dy = d.getY(), dz = d.getZ();
@@ -303,7 +305,7 @@ final class GeographicSnapRounder {
         double aa = ax * ax + ay * ay + az * az, dd = dx * dx + dy * dy + dz * dz;
         double px = p.getX(), py = p.getY(), pz = p.getZ();
         double pn = px * nx + py * ny + pz * nz, pp = px * px + py * py + pz * pz;
-        double threshold = 6e-16 * Math.sqrt(aa * dd / nn) + 2.1e-15;
+        double threshold = 1e-15 * Math.sqrt(aa * dd / nn) + 2.4e-15;
         return pn * pn > threshold * threshold * pp * nn * (1 + 1e-9);
     }
 

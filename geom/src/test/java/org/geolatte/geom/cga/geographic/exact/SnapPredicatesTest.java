@@ -25,7 +25,10 @@ public class SnapPredicatesTest {
     // ---------------------------------------------------------------------------------------------------------
 
     private static BigDecimal[] v(NVector p) {
-        return new BigDecimal[]{new BigDecimal(p.getX()), new BigDecimal(p.getY()), new BigDecimal(p.getZ())};
+        // the exact components: the products of the factors
+        BigDecimal r = new BigDecimal(p.getR());
+        return new BigDecimal[]{r.multiply(new BigDecimal(p.getC())), r.multiply(new BigDecimal(p.getS())),
+                new BigDecimal(p.getZ())};
     }
 
     private static BigDecimal dot(BigDecimal[] u, BigDecimal[] w) {

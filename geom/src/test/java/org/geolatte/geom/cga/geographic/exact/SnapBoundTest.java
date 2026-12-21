@@ -322,7 +322,9 @@ public class SnapBoundTest {
     }
 
     private static BigDecimal[] bd(NVector v) {
-        return new BigDecimal[]{bd(v.getX()), bd(v.getY()), bd(v.getZ())};
+        // the exact components: the products of the factors
+        return new BigDecimal[]{bd(v.getR()).multiply(bd(v.getC())), bd(v.getR()).multiply(bd(v.getS())),
+                bd(v.getZ())};
     }
 
     private static BigDecimal[] bd(double[] v) {

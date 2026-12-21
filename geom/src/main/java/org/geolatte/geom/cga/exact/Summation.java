@@ -33,6 +33,9 @@ public final class Summation {
     private BigInteger big = BigInteger.ZERO;
     private int bigExp = 0;
 
+    // the exact value, kept until the sum changes: the exponent and the rounded value are often both asked for
+    private Dyadic value;
+
     /**
      * Adds a term
      *
@@ -220,6 +223,7 @@ public final class Summation {
 
     // Shewchuk's GROW-EXPANSION with zero elimination; |a| < MAX_TERM, so no partial sum can overflow
     private void grow(double x) {
+        value = null;
         int i = 0;
         for (int j = 0; j < size; j++) {
             double y = partials[j];
@@ -247,6 +251,7 @@ public final class Summation {
 
     // adds s * 2^exp to the BigInteger part
     private void addBig(BigInteger s, int exp) {
+        value = null;
         if (big.signum() == 0) {
             big = s;
             bigExp = exp;
@@ -271,14 +276,15 @@ public final class Summation {
 
     // the exact value of the sum
     private Dyadic exactValue() {
+        if (value != null) return value;
         int exp = big.signum() == 0 ? Integer.MAX_VALUE : bigExp;
         for (int i = 0; i < size; i++) exp = Math.min(exp, exponent(partials[i]));
-        if (exp == Integer.MAX_VALUE) return new Dyadic(BigInteger.ZERO, 0);
-        BigInteger value = big.signum() == 0 ? BigInteger.ZERO : big.shiftLeft(bigExp - exp);
+        if (exp == Integer.MAX_VALUE) return value = new Dyadic(BigInteger.ZERO, 0);
+        BigInteger v = big.signum() == 0 ? BigInteger.ZERO : big.shiftLeft(bigExp - exp);
         for (int i = 0; i < size; i++) {
-            value = value.add(significand(partials[i]).shiftLeft(exponent(partials[i]) - exp));
+            v = v.add(significand(partials[i]).shiftLeft(exponent(partials[i]) - exp));
         }
-        return new Dyadic(value, exp);
+        return value = new Dyadic(v, exp);
     }
 
     // a finite, non-zero double is significand(v) * 2^exponent(v)

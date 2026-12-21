@@ -7,7 +7,7 @@ edges, the exactly rounded crossing construction, and the snapping of vectors to
 
 | Class | Package | Content |
 |---|---|---|
-| `NVector` | `org.geolatte.geom.cga.geographic` (shared) | toVector, toLatLon, the carried lon/lat |
+| `NVector` | `org.geolatte.geom.cga.geographic` (shared) | toVector, toLatLon, the carried lon/lat, the factors of the vector |
 | `EllipsoidPredicates` | `org.geolatte.geom.cga.geographic.exact` | orientation, equality, edge intersection, order around a position, order along an edge, distance comparisons |
 | `EllipsoidConstructions` | same | the exactly rounded crossing point; the anchor point of the snap rounding (G5) |
 | `SnapPredicates`, `RootSigns` | same | the predicates of the snap rounding, and exact signs of sums with square roots (G5) |
@@ -26,15 +26,40 @@ through the centre correspond to planes through the origin in the space of norma
 §1.1). Everything below therefore works on the sphere of normals. It is exact for the positions that the
 vectors represent, on the ellipsoid as on the sphere.
 
-**`NVector`.** Three doubles, finite, with the largest magnitude in [1/4, 2]. The vector need not have unit length:
-no predicate assumes it, since |V| − 1 reaches 3.83 u for toVector (`geographic-snap-bound.md` §4.2).
-- `NVector.of(lon, lat)` is toVector. It carries its lon/lat, which `getLon()` and `getLat()` return unchanged:
-  converting back does not reproduce them in about 21% of the cases, and sites must keep theirs (§5 of the snap
-  note). Its largest component is at least 1/√3 − 4u.
-- A vector built from components (a constructed crossing point) carries NaN. Its lon/lat is computed with
-  toLatLon, with −180 and −0 replaced by 180 and 0.
-- The range [1/4, 2] bounds every product in the filters, which keeps the filter bound of §3.1 simple.
-  Constructions scale their result by a power of two, which is exact.
+**`NVector`: the vector is a product of factors (G12).** A position is the vector
+
+  V = (r·c, r·s, z),
+
+with four doubles r ≥ 0, c, s and z, and **exact** products. The predicates decide on V.
+- `NVector.of(lon, lat)` is toVector: r = cφ, c = cλ, s = sλ and z = sφ, the values that `sincosd` computes. It
+  carries its lon/lat, which `getLon()` and `getLat()` return unchanged: converting back does not reproduce them
+  in about 21% of the cases, and sites must keep theirs (§5 of the snap note).
+- A vector built from components (a constructed crossing point) has r = 1, so V is the three doubles. It carries
+  NaN for the lon/lat, which is computed with toLatLon, with −180 and −0 replaced by 180 and 0.
+- `getX()` and `getY()` are the products rounded to doubles, for the filters and for numerical work. Each is
+  within a relative u of the exact component. They are V itself for vectors of components, on the equator, at
+  the poles, and wherever the products happen to be exact (`isExact()`).
+- The largest magnitude of the components is in [1/4, 2]: at least 1/√3 − 4u for toVector, and constructions
+  scale their result by a power of two, which is exact. This bounds every product in the filters (§3.1).
+- The vector need not have unit length: no predicate assumes it, since |V| − 1 reaches 2.83 u for toVector
+  (`geographic-snap-bound.md` §4.2).
+
+**Why the products are not rounded.** Until G12 the vector was (fl(cφ·cλ), fl(cφ·sλ), sφ). Positions with the same
+longitude then did not lie in one plane: the two products were rounded differently for each latitude. Of the points
+(10, 10), (10, 20) and (10, 30) the middle one was not on the edge between the others, and `intersects` of a
+meridian and a point on it was false. Only the meridians 0, 90, 180 and the plane x = y were exact.
+
+With exact products:
+- **A meridian is an exact great ellipse.** Positions with the same longitude double have the same c and s. The
+  minor x y′ − y x′ of two of them is r r′ (c s − s c) = 0, so three of them have determinant 0, and so has any
+  position on the opposite meridian whose longitude is 180° away exactly.
+- **The equator is an exact great ellipse**, as before: z = sin 0 = 0.
+- **A parallel is not a great ellipse**, and nothing is claimed for it.
+- Two different longitude doubles can have the same c and s, and are then the same meridian: near 45° the sine
+  and the cosine both change by less than one ulp between adjacent doubles. This is consistent with the bound
+  e_V: the positions are closer than the conversion error.
+- A stored geometry is classified by the new vectors. Where the earlier, rounded vectors gave another answer,
+  the answer changes; the difference between the two vectors is below 2·10⁻¹⁶ rad (1.3 nm).
 
 **Units.** The kernel works in degrees. A CRS in another angular unit (grads, say) needs a conversion that is not
 exact, which would break the reproduction of input vertices. The topological operations of G4 and later will
@@ -49,7 +74,8 @@ n = a × b is the normal of the plane of an edge a–b.
 **Edges.** An edge is the shorter arc between two positions. Its endpoints must be different and not antipodal:
 then a × b ≠ 0, and the edge is the set of positive combinations αa + βb (α, β ≥ 0, not both 0), normalised.
 Positions with the same direction (the poles with different longitudes, ±180, or a vector and its double) are the
-same position; `samePosition` tests a × b = 0 and the sign of the direction exactly.
+same position; `samePosition` tests a × b = 0 and the sign of the direction exactly. Since G12 a position of
+toVector and the vector of its rounded components are in general *not* the same position.
 
 ### 2.1 A position on an edge
 
@@ -186,7 +212,7 @@ would underflow goes to a BigInteger part. So the predicates need no further fal
 ### 3.1 The orientation filter
 
 Orientation is the most frequent predicate, so its filter is a static error bound instead of interval arithmetic.
-The determinant is evaluated as
+The determinant is evaluated on the rounded components â, b̂, ĉ (`getX()`, `getY()`, `getZ()`), as
 
   m_i = fl(fl(p_i) − fl(q_i)),  det = fl(fl(fl(a_x m₁) + fl(a_y m₂)) + fl(a_z m₃)),
 
@@ -195,15 +221,36 @@ When no product underflows:
 - |m_i − M_i| ≤ u|M_i| + u(1 + u)S_i ≤ (2u + u²) S_i, where M_i is the exact minor.
 - The products a_i m_i and the two additions add at most γ₃ Σ|a_i m_i| with γ₃ = 3u/(1 − 3u). And
   |a_i m_i| ≤ (1 + 2u + u²)|a_i| S_i.
-- Together: |det − exact| ≤ (2u + u² + γ₃(1 + 2u + u²)) P ≤ (5u + 18u²) P.
+- Together: |det − [âb̂ĉ]| ≤ (2u + u² + γ₃(1 + 2u + u²)) P ≤ (5u + 18u²) P, with P the permanent of the rounded
+  components.
 - The computed permanent P̂ is a sum of positive rounded terms with at most five roundings each, so
-  P ≤ (1 − u)⁻⁵ P̂ ≤ (1 + 5u + 16u²) P̂.
+  P ≤ (1 − u)⁻⁵ P̂ ≤ (1 + 5u + 16u²) P̂. So |det − [âb̂ĉ]| ≤ (5u + 46u²) P̂.
+- **The rounding of the components (G12).** Each rounded component is within a relative u of the exact one. Each
+  of the six terms of the determinant is a product of three components, so it changes by at most
+  (1 + u)³ − 1 = 3u + 3u² + u³ of its exact magnitude, and that magnitude is at most (1 − u)⁻³ times that of the
+  rounded term. So |[âb̂ĉ] − [abc]| ≤ (3u + 3u² + u³)(1 − u)⁻³ P ≤ (3u + 13u²) P ≤ (3u + 29u²) P̂.
+- In all: |det − [abc]| ≤ (8u + 75u²) P̂.
 
-The bound used is fl(E·P̂) with **E = (5 + 64u) u**, which covers (5u + 46u²) P̂ including its own rounding.
+The bound used is fl(E·P̂) with **E = (8 + 96u) u**, which covers this including its own rounding. Before G12 it
+was (5 + 64u) u. The same constant is used for vectors of components, for which the last step adds nothing.
 
 **Underflow.** A product that underflows has an absolute error of at most 2⁻¹⁰⁷⁵. With components of magnitude at
-most 2 (§1), the nine products contribute less than 2⁻¹⁰⁷⁰. The margin 2⁻¹⁰⁶⁰ is added to the bound, so the filter
-never decides a determinant that is zero or tiny; those go to the exact stage.
+most 2 (§1), the nine products contribute less than 2⁻¹⁰⁷⁰. A component that is rounded to a subnormal is off by
+at most 2⁻¹⁰⁷⁵ instead of a relative u; its cofactor is at most 8, so the six components contribute less than
+2⁻¹⁰⁶⁹. The margin 2⁻¹⁰⁵⁸ is added to the bound, so the filter never decides a determinant that is zero or tiny;
+those go to the exact stage.
+
+**Exact zeros and the exact stage.** When the filter does not decide:
+- two vectors with the same factors give 0 (a shared vertex);
+- three vectors with z = 0 give 0 (the equator);
+- otherwise the determinant is expanded along the third column:
+
+    [abc] = z_a M(b, c) − z_b M(a, c) + z_c M(a, b),  M(u, v) = r_u r_v (c_u s_v − s_u c_v).
+
+  The factor c_u s_v − s_u c_v is computed first, exactly. It is 0 for two positions on one meridian, and the term
+  is then skipped; for three positions on a meridian nothing is left. Otherwise the term is a product of five
+  doubles, formed as a product of two sums.
+- For three vectors with exact components the six products of three doubles are summed, as before.
 
 ### 3.2 The other filters
 
@@ -212,13 +259,14 @@ encloses the exact result. They are called less often. G6 benchmarks will show w
 deriving for any of them.
 
 Two additions from the G4 benchmarks, where edges that share a vertex are compared all the time:
-- **Equal coordinates.** When the filter does not decide, and two of the vectors have identical coordinates (a
-  shared vertex), the result is exact without the exact stage. A determinant with two equal rows is 0, as is a cross
+- **Equal factors.** When the filter does not decide, and two of the vectors have identical factors (a
+  shared vertex), the result is exact without the exact stage. Equal rounded components are not enough since G12. A determinant with two equal rows is 0, as is a cross
   product of equal vectors, and an endpoint lies on its closed edge. Before this, every pair of consecutive edges went
   to `Summation`, because a filter cannot certify an exact zero.
 - **The 2×2 minors** of the same-position test: with p = aᵢbⱼ and q = aⱼbᵢ rounded,
-  |fl(p − q) − (p − q)| ≤ (2u + u²)(|p| + |q|) + 3·2⁻¹⁰⁷⁵. A minor whose computed value exceeds
-  3u(|p̂| + |q̂|) + 2⁻¹⁰⁶⁰ is not zero. For distinct positions, one minor nearly always passes this test, so the
+  |fl(p − q) − (p − q)| ≤ (2u + u²)(|p| + |q|) + 3·2⁻¹⁰⁷⁵. With the rounding of the components (G12), each
+  product is within another 2u + u² of the exact one, so a minor whose computed value exceeds
+  6u(|p̂| + |q̂|) + 2⁻¹⁰⁵⁸ is not zero. For distinct positions, one minor nearly always passes this test, so the
   interval stage is skipped.
 
 Together these made relate about three times faster.
@@ -230,6 +278,12 @@ a 0.01° edge is a relative error of 10⁻¹². No height of order 10⁻¹⁵ co
 - It encloses (x − y) + (e_x − e_y) with two narrowest differences, which is accurate to about one ulp of the
   result.
 - Products below 2⁻⁹⁶⁸, whose fma error may be inexact, keep the plain interval product.
+- **With factors (G12):** the exact component is the rounded one plus the error e = fma(r, c, −x), a double. The
+  minors with z are those of the rounded components, as above, plus the interval products of the errors with z.
+  The third minor is the interval of c s′ − s c′, computed the same way, times r r′; it is exactly [0, 0] for two
+  positions on one meridian. So the normals of short edges keep their relative accuracy. A vector with a product
+  below 2⁻⁹⁶⁸ (a longitude below 10⁻²⁹⁰ degrees, say) has no representable error and uses plain interval products.
+- The other interval filters take enclosures of the components, one ulp wide, where they took the doubles.
 
 Together with a better hash set in the snap rounder, this halved the time of the snap rounding on 100 000-vertex
 rings with many crossings. Relate was unaffected.
@@ -238,7 +292,7 @@ rings with many crossings. Relate was unaffected.
 
 | Predicate | Degree | Exact stage |
 |---|---|---|
-| orientation | 3 | 6 products of 3 doubles |
+| orientation | 3 | 6 products of 3 doubles; with factors 3 products of 5 |
 | same position | 2 | 3 minors of degree 2 |
 | on an edge, order of positions along an edge | 4 | Binet–Cauchy |
 | direction around a position | 2–4 | the half, then orientation |
@@ -252,6 +306,40 @@ rings with many crossings. Relate was unaffected.
 | distance of an equidistant point against a radius | 8, with √ of degree 4 | A + B√C; 16 after squaring |
 | below a chord, chord against a band | 7, 8 | polynomial |
 | crossing point (construction) | 4 per component | correctly rounded, §4 |
+
+The degrees count components. A component of toVector is itself a product of two doubles, so in doubles the degrees
+are up to twice as high (5 for orientation, as z is a single double). The exact stages take the components as sums
+of two doubles; `Summation` multiplies sums exactly, so nothing else changes.
+
+**Cost (G12).** Measured with `GeographicOrientationBenchmark` (1,024 calls) and `GeographicBenchmark`
+(n = 1,000) against the commit before, 3 forks each:
+
+| Benchmark | Before | After | |
+|---|---|---|---|
+| orientation, random positions | 2.37 µs | 2.38 µs | the filter decides |
+| orientation, on a meridian | 137 µs | 35.9 µs | exact zero from the factors |
+| orientation, on the equator | 8.91 µs | 4.06 µs | exact zero from z |
+| orientation, within rounding of an edge | 149 µs | 458 µs | the exact stage, of degree 5 |
+| relate, noisy polygons | 281–289 µs | 281–365 µs | the two runs of the same computation differ this much |
+| relate, tiles on a meridian | 1,406 µs | 658 µs | |
+| intersection, noisy polygons | 1,862 µs | 1,990 µs | |
+| intersection, tiles | 7,360 µs | 7,009 µs | |
+| union, noisy polygons | 1,890 µs | 1,979 µs | |
+| buffer, noisy polygon | 6,741 µs | 9,056 µs | exact crossings of offset arcs |
+| buffer, tile | 1,652 µs | 2,706 µs | |
+
+- The filter is unchanged for positions in general position, so operations on such data cost the same.
+- The exact stage is about three times as slow. It is reached for positions within rounding of a great ellipse
+  that is not a meridian or the equator, which is rare in data.
+- The buffer constructs many crossing points, each exactly rounded from components of twice the degree. It is a
+  third slower, and two thirds on a tile.
+- Three measures keep the rest level:
+  - The order of positions along an edge (`crossDotSign`) has a static filter on the rounded components, like
+    orientation: each of its four dot products is within 6u times the sum of the magnitudes of its terms of the
+    exact one. Before it, relate on the tiles took 3,700 µs.
+  - The crossing point is computed as [abd] c − [abc] d: two determinants and six products, instead of a cross
+    product of cross products.
+  - The exact dot and cross products multiply the factors directly, as products of three and four doubles.
 
 ## 4. The crossing construction
 
@@ -303,14 +391,22 @@ normalised to (−180, 180] afterwards, which does not change the vector.
 ## 6. Verification
 
 - **`EllipsoidPredicatesTest`:**
-  - **Exact configurations:** on the equator, on the meridians 0, 90 and 180 and the plane x = y (the only
-    meridian planes that are exact in doubles), poles, the antimeridian, antipodal positions, edges of 10⁻³⁰⁰°.
+  - **Exact configurations:** on the equator, on the meridians 0, 90 and 180 and the plane x = y, poles, the
+    antimeridian, antipodal positions, edges of 10⁻³⁰⁰°.
+  - **Meridians (G12):** 20 000 random longitudes, with three positions on the meridian, one on the opposite
+    meridian, and one 10⁻⁹ degrees to the east; overlapping, touching, crossing and disjoint edges on and across
+    the meridian.
   - **The exact stage against BigDecimal:** 20 000 random triples, half of them with the third position rounded
-    from a combination of the first two, so that more than 1 000 cases are beyond the filter.
+    from a combination of the first two, so that more than 1 000 cases are beyond the filter. The reference
+    multiplies the factors.
+  - **Degenerate triples against BigDecimal (G12):** 100 000 triples on meridians and the equator or one double
+    off them, of adjacent doubles, with products that underflow (longitudes and latitudes from 5·10⁻³²⁴ to
+    10⁻¹⁷), and of a position with the vector of its rounded components. More than 10 000 are exactly 0.
   - **The crossing rule against an independent formulation:** the edges cross iff ±X is a positive combination of
     the endpoints of both edges. Tested on 20 000 configurations, including shared endpoints, near-coplanar
     positions and overlapping edges on the equator.
-  - **Directions** against tangent angles computed in doubles, and the order along an edge against BigDecimal.
+  - **Directions** against tangent angles computed from exact tangents, and the order along an edge against
+    BigDecimal.
   - **Directions at a crossing:** exact planes through (1, 0, 0), and 2 000 random crossings, half of them between
     nearly coplanar edges. The four ends must sort to a→b, the end to its left, b→a, and the end to its right.
   - **Distances against BigDecimal** on near ties: mirrored positions, and radii within 10⁻¹⁵ of the distance.
@@ -330,5 +426,8 @@ normalised to (−180, 180] afterwards, which does not change the vector.
 - **`SnapBoundTest`:** the former scratch program, now in the suite with 1 500 samples per set, or more with
   `-Dsnapbound.samples`. It recomputes the constants, checks T1–T3 against BigDecimal, and runs
   `LonLatGrid.snap` itself at grid cell centres.
-- **`NVectorTest`** and **`SummationTest`** cover the conversions, the carried lon/lat, the range check, and the new
-  `Summation` operations against BigDecimal.
+- **`NVectorTest`** and **`SummationTest`** cover the conversions, the carried lon/lat, the range check, the factors
+  (the exact components, their errors and enclosures against BigDecimal), and the new `Summation` operations
+  against BigDecimal.
+- **`GeographicValidationTest`:** a point on a meridian lies on it, in both argument orders; tiles that share a
+  meridian edge with different vertices on it touch, and their intersection is that edge.

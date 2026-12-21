@@ -41,7 +41,8 @@ differences. It also gives the geographic operations the `Grid` overloads that t
 - **Nodes.** A node is ℓ = (λ, φ) with λ = k g and φ = j g, for integers k and j with −180 < k g ≤ 180 and
   |j g| ≤ 90. It is represented by the doubles nearest to k g and j g, as on the planar fixed grid. These are
   within 2⁻⁴⁶° of the decimal values, because doubles below 256 are 2⁻⁴⁵ apart.
-- **Vector.** The position of a node is V(ℓ) = `toVector`(ℓ), the computed normal, as for every lon/lat double
+- **Vector.** The position of a node is V(ℓ) = `toVector`(ℓ), the vector with exact products of the computed
+  sines and cosines (G12; nodes on one meridian of the grid lie in one plane), as for every lon/lat double
   ([`geographic-snap-bound.md`](geographic-snap-bound.md) §2). Its direction is within e_V = 4.9165·10⁻¹⁶ rad of
   the exact normal U(ℓ) (4.9166·10⁻¹⁶ rounded up; the difference is far below the margins used here).
 - **Poles.** All nodes with φ = ±90 have the same vector (0, 0, ±1) and are one site, as now (G6 §3). Their

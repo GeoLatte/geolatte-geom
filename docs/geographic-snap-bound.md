@@ -85,11 +85,13 @@ and a²/b = 6 399.6 km on WGS84. So an angle α corresponds to a ground distance
 
 **Grid and maps.** ℓ = (λ, φ) is a grid point: two doubles with |λ| ≤ 180 and |φ| ≤ 90, in degrees.
 - U(ℓ) = (cos φ cos λ, cos φ sin λ, sin φ) is the exact direction: the ellipsoid's surface normal at ℓ.
-- V(ℓ) = **toVector**(ℓ), computed as follows:
+- V(ℓ) = **toVector**(ℓ), defined as follows:
   ```
   (sλ, cλ) = sincosd(λ);  (sφ, cφ) = sincosd(φ)          // GeographicLib 2.1, StrictMath
-  V = (fl(cφ·cλ), fl(cφ·sλ), sφ)
+  V = (cφ·cλ, cφ·sλ, sφ)                                 // exact products, since G12
   ```
+  The products are kept as their factors (`geographic-kernel.md` §1). Until G12 they were rounded to doubles;
+  the bounds of this note were derived for the rounded products and hold for the exact ones (§4.2).
 - **toLatLon**(p) = (atan2d(y, x), atan2d(z, fl(√fl(fl(x²) + fl(y²))))), also GeographicLib 2.1.
 
 **Assumptions.**
@@ -199,7 +201,16 @@ and ∠(U, V) ≤ √(E² + N²). Its maximum over φ is reached near 28°:
 
   **e_V = 4.4285 u = 4.9166·10⁻¹⁶ rad** (with the 10⁻⁵ margin; both rounded up).
 
-**Unit length.** By the same terms, | |V| − 1 | ≤ ρ_φ + ρ_λ + u ≤ (2√2 + 1)·u = 3.83 u, at most 7.66 u in |V|².
+**With exact products (G12)** the rounding terms drop out: E ≤ A·cos φ and N ≤ A + √2·u·|sin φ cos φ|, with the
+maximum near 28.4°:
+
+  ∠(U, V) ≤ 3.5547 u = 3.9465·10⁻¹⁶ rad.
+
+This note and the code keep e_V = 4.4285 u, which is an upper bound for both definitions. So δ, the window and the
+radii below are unchanged, and conservative by 0.87 u.
+
+**Unit length.** By the same terms, | |V| − 1 | ≤ ρ_φ + ρ_λ + u ≤ (2√2 + 1)·u = 3.83 u, at most 7.66 u in |V|²
+(2.83 u and 5.66 u with exact products).
 - S2's predicate filters assume |p| = 1 within 4 u (`s2predicates.cc:600-608`). That holds, but with little to
   spare.
 - Our own predicates must therefore not assume unit length. Orientation does not need it, and distance tests

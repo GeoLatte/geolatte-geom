@@ -20,12 +20,13 @@
 
 package org.geolatte.geom.cga.geographic;
 
+import org.geolatte.geom.cga.exact.Interval;
+import org.geolatte.geom.cga.exact.Summation;
 import org.geolatte.geom.geodesic.GeoMath;
 import org.geolatte.geom.geodesic.Pair;
 
 /**
- * A position on the ellipsoid, represented by a vector of doubles in the direction of its surface normal (an
- * n-vector).
+ * A position on the ellipsoid, represented by a vector in the direction of its surface normal (an n-vector).
  *
  * <p>For geodetic longitude &lambda; and latitude &phi;, the direction is U = (cos &phi; cos &lambda;,
  * cos &phi; sin &lambda;, sin &phi;). The position on the ellipsoid is a positive multiple of D&middot;U with
@@ -33,11 +34,19 @@ import org.geolatte.geom.geodesic.Pair;
  * predicates on normals are exact on the ellipsoid ({@code docs/geographic-snap-bound.md}, &sect;1.1). The vector
  * need not have unit length; only its direction matters.</p>
  *
+ * <p><b>The vector is V = (r&middot;c, r&middot;s, z), with exact products of four doubles</b> ({@link #getR()},
+ * {@link #getC()}, {@link #getS()}, {@link #getZ()}). The predicates of the kernel decide on V.</p>
+ *
  * <ul>
- *   <li><b>toVector:</b> {@link #of(double, double)} computes (fl(c&phi;&middot;c&lambda;),
- *   fl(c&phi;&middot;s&lambda;), s&phi;) with GeographicLib's {@code sincosd}, which reduces the argument exactly. It
- *   is within e_V = 4.92&middot;10<sup>&minus;16</sup> rad of U ({@code docs/geographic-snap-bound.md}, &sect;4.2).
- *   The poles are exactly (0, 0, &plusmn;1), and longitudes &plusmn;180 give the same vector.</li>
+ *   <li><b>toVector:</b> {@link #of(double, double)} takes r = c&phi;, c = c&lambda;, s = s&lambda; and z = s&phi;,
+ *   the cosines and sines that GeographicLib's {@code sincosd} computes; it reduces the argument exactly. V is
+ *   within e_V = 4.92&middot;10<sup>&minus;16</sup> rad of U ({@code docs/geographic-snap-bound.md}, &sect;4.2).
+ *   The products are not rounded, so all positions with the same longitude have the same c and s, and lie exactly
+ *   in one plane through the axis: a meridian is an exact great ellipse, as the equator is (z = 0). The poles are
+ *   exactly (0, 0, &plusmn;1), and longitudes &plusmn;180 give the same vector.</li>
+ *   <li><b>Components:</b> {@link #NVector(double, double, double)} takes r = 1, so V is the given vector.</li>
+ *   <li>{@link #getX()} and {@link #getY()} are the products rounded to doubles, for numerical work. They are V
+ *   itself only if {@link #isExact()}.</li>
  *   <li><b>toLatLon:</b> {@link #toLongitude(double, double)} and {@link #toLatitude(double, double, double)} are
  *   atan2d(y, x) and atan2d(z, fl(&radic;fl(x&sup2; + y&sup2;))), GeographicLib's {@code atan2d}.</li>
  * </ul>
@@ -55,11 +64,21 @@ import org.geolatte.geom.geodesic.Pair;
  */
 public final class NVector {
 
+    // the smallest magnitude of a product whose rounding error is exactly representable
+    private static final double MIN_PRODUCT = 0x1p-968;
+
+    // how the rounded products x and y relate to the exact ones
+    private static final byte EXACT = 0, DOUBLED = 1, GENERAL = 2;
+
     private final double x;
     private final double y;
     private final double z;
+    private final double r;
+    private final double c;
+    private final double s;
     private final double lon;
     private final double lat;
+    private final byte form;
 
     /**
      * Creates a vector from its components. It carries no longitude and latitude.
@@ -68,7 +87,7 @@ public final class NVector {
      *                                  is not in [1/4, 2]
      */
     public NVector(double x, double y, double z) {
-        this(x, y, z, Double.NaN, Double.NaN);
+        this(1, x, y, z, Double.NaN, Double.NaN);
         double max = Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z)));
         if (!(max >= 0.25 && max <= 2)) {
             throw new IllegalArgumentException("Components must be finite, with the largest magnitude in [1/4, 2]: ("
@@ -76,12 +95,23 @@ public final class NVector {
         }
     }
 
-    private NVector(double x, double y, double z, double lon, double lat) {
-        this.x = x;
-        this.y = y;
+    private NVector(double r, double c, double s, double z, double lon, double lat) {
+        this.r = r;
+        this.c = c;
+        this.s = s;
+        this.x = r * c;
+        this.y = r * s;
         this.z = z;
         this.lon = lon;
         this.lat = lat;
+        this.form = (byte) Math.max(form(r, c, x), form(r, s, y));
+    }
+
+    // how the rounded product p of a and b relates to a b
+    private static byte form(double a, double b, double p) {
+        if (a == 1 || a == 0 || b == 0) return EXACT;
+        if (Math.abs(p) < MIN_PRODUCT) return GENERAL;
+        return Math.fma(a, b, -p) == 0 ? EXACT : DOUBLED;
     }
 
     /**
@@ -100,7 +130,7 @@ public final class NVector {
         double sinLon = sc.first, cosLon = sc.second;
         GeoMath.sincosd(sc, lat);
         double sinLat = sc.first, cosLat = sc.second;
-        return new NVector(cosLat * cosLon, cosLat * sinLon, sinLat, lon, lat);
+        return new NVector(cosLat, cosLon, sinLon, sinLat, lon, lat);
     }
 
     /**
@@ -118,16 +148,106 @@ public final class NVector {
         return GeoMath.atan2d(z, Math.sqrt(x * x + y * y));
     }
 
+    /**
+     * @return the first component r&middot;c, rounded to a double
+     */
     public double getX() {
         return x;
     }
 
+    /**
+     * @return the second component r&middot;s, rounded to a double
+     */
     public double getY() {
         return y;
     }
 
+    /**
+     * @return the third component, which is exact
+     */
     public double getZ() {
         return z;
+    }
+
+    /**
+     * @return the common factor of the first two components: the cosine of the latitude, or 1 for a vector made
+     * from components. It is not negative.
+     */
+    public double getR() {
+        return r;
+    }
+
+    /**
+     * @return the factor of the first component: the cosine of the longitude, or the first component itself
+     */
+    public double getC() {
+        return c;
+    }
+
+    /**
+     * @return the factor of the second component: the sine of the longitude, or the second component itself
+     */
+    public double getS() {
+        return s;
+    }
+
+    /**
+     * @return true if {@link #getX()} and {@link #getY()} are the exact components
+     */
+    public boolean isExact() {
+        return form == EXACT;
+    }
+
+    /**
+     * @return true if the exact components are {@link #getX()} + {@link #getXError()} and {@link #getY()} +
+     * {@link #getYError()}; this fails only for products below 2<sup>&minus;968</sup>
+     */
+    public boolean hasErrors() {
+        return form != GENERAL;
+    }
+
+    /**
+     * @return r&middot;c &minus; {@link #getX()}, if {@link #hasErrors()}
+     */
+    public double getXError() {
+        return form == EXACT ? 0 : Math.fma(r, c, -x);
+    }
+
+    /**
+     * @return r&middot;s &minus; {@link #getY()}, if {@link #hasErrors()}
+     */
+    public double getYError() {
+        return form == EXACT ? 0 : Math.fma(r, s, -y);
+    }
+
+    /**
+     * @return the three components, exactly
+     */
+    public Summation[] exact() {
+        return new Summation[]{new Summation().addProduct(r, c), new Summation().addProduct(r, s),
+                new Summation().add(z)};
+    }
+
+    /**
+     * @return intervals of at most one ulp that contain the three components
+     */
+    public Interval[] enclosure() {
+        if (form == EXACT) return new Interval[]{Interval.of(x), Interval.of(y), Interval.of(z)};
+        return new Interval[]{Interval.product(r, c), Interval.product(r, s), Interval.of(z)};
+    }
+
+    /**
+     * @return true if the vector is (0, 0, z): a pole
+     */
+    public boolean isPole() {
+        return r == 0 || (c == 0 && s == 0);
+    }
+
+    /**
+     * @return true if the two vectors have the same factors, and so are the same vector V
+     */
+    public boolean sameFactors(NVector o) {
+        return this == o || (r == o.r && c == o.c && s == o.s && z == o.z);
     }
 
     /**

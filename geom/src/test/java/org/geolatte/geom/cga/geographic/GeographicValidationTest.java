@@ -32,7 +32,6 @@ public class GeographicValidationTest {
 
     // ---- positions and predicates ---------------------------------------------------------------------------------
 
-    @Ignore("G12: positions as exact products of their factors")
     @Test
     public void aPointOnAMeridianLiesOnItsLine() {
         LineString<G2D> meridian = linestring(WGS84, g(10, 10), g(10, 30));
@@ -43,13 +42,29 @@ public class GeographicValidationTest {
         assertEquals(point, ops.intersection(meridian, point));
     }
 
-    @Ignore("G12: positions as exact products of their factors")
     @Test
     public void tilesThatShareAMeridianEdgeTouch() {
         Polygon<G2D> west = polygon(WGS84, ring(g(0, 0), g(10, 0), g(10, 10), g(0, 10), g(0, 0)));
         Polygon<G2D> east = polygon(WGS84, ring(g(10, 0), g(20, 0), g(20, 10), g(10, 10), g(10, 7), g(10, 3),
                 g(10, 0)));
         assertTrue(ops.touches(west, east));
+        assertTrue(ops.touches(east, west));
+        assertEquals(linestring(WGS84, g(10, 0), g(10, 3), g(10, 7), g(10, 10)), ops.intersection(west, east));
+    }
+
+    @Test
+    public void tilesThatShareAnArbitraryMeridianTouch() {
+        // no special longitude, and vertices at latitudes that are not doubles in common
+        double lon = 4.35;
+        Polygon<G2D> west = polygon(WGS84, ring(g(4, 50), g(lon, 50), g(lon, 50.1), g(lon, 50.7), g(lon, 51),
+                g(4, 51), g(4, 50)));
+        Polygon<G2D> east = polygon(WGS84, ring(g(lon, 50), g(5, 50), g(5, 51), g(lon, 51), g(lon, 2 / 3. + 50),
+                g(lon, 1 / 3. + 50), g(lon, 50)));
+        assertEquals("FF2F11212", ops.relate(west, east).toString());
+        assertTrue(ops.touches(west, east));
+        assertTrue(ops.isValid(ops.union(west, east)));
+        assertEquals(GeometryType.POLYGON, ops.union(west, east).getGeometryType());
+        assertEquals(GeometryType.LINESTRING, ops.intersection(west, east).getGeometryType());
     }
 
     // ---- overlay --------------------------------------------------------------------------------------------------

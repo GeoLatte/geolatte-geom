@@ -56,7 +56,7 @@ public final class EllipsoidConstructions {
      *
      * <p>The exact crossing point is X = s (a &times; b) &times; (c &times; d), with s = orientation(c, d, a)
      * (see {@link EllipsoidPredicates#edgeIntersection}). Its components, polynomials of degree 4 in the components
-     * of the input, are computed exactly, multiplied by the power of two that brings the largest one into [1, 2),
+     * of the input, are computed exactly as [abd] c &minus; [abc] d, multiplied by the power of two that brings the largest one into [1, 2),
      * and rounded to the nearest doubles. Every component therefore has a relative error of at most u, and the
      * direction is within {@link #CROSSING_ERROR} of X.</p>
      *
@@ -68,7 +68,11 @@ public final class EllipsoidConstructions {
             throw new IllegalArgumentException("The edges do not cross");
         }
         int s = EllipsoidPredicates.orientation(c, d, a);
-        Summation[] x = EllipsoidPredicates.cross(EllipsoidPredicates.cross(a, b), EllipsoidPredicates.cross(c, d));
+        // (a x b) x (c x d) = [a b d] c - [a b c] d: two determinants, and six products with a component
+        Summation[] u = EllipsoidPredicates.times(c, EllipsoidPredicates.det(a, b, d));
+        Summation[] v = EllipsoidPredicates.times(d, EllipsoidPredicates.det(a, b, c));
+        Summation[] x = new Summation[3];
+        for (int i = 0; i < 3; i++) x[i] = EllipsoidPredicates.diff(u[i], v[i]);
         int[] signs = new int[3];
         int exponent = Integer.MIN_VALUE;
         for (int i = 0; i < 3; i++) {
@@ -97,13 +101,7 @@ public final class EllipsoidConstructions {
      */
     public static NVector quarter(NVector a, NVector b) {
         EllipsoidPredicates.checkEdge(a, b);
-        Summation[] x = new Summation[3];
-        Summation[] n = EllipsoidPredicates.cross(a, b);
-        double[] av = {a.getX(), a.getY(), a.getZ()};
-        for (int i = 0; i < 3; i++) {
-            int j = (i + 1) % 3, k = (i + 2) % 3;
-            x[i] = new Summation().addProduct(av[k], n[j]).addProduct(-av[j], n[k]);
-        }
+        Summation[] x = EllipsoidPredicates.cross(EllipsoidPredicates.cross(a, b), a.exact());
         int exponent = Integer.MIN_VALUE;
         for (int i = 0; i < 3; i++) if (x[i].signum() != 0) exponent = Math.max(exponent, x[i].getExponent());
         double[] r = new double[3];
@@ -149,7 +147,10 @@ public final class EllipsoidConstructions {
     }
 
     private static BigDecimal[] big(NVector v) {
-        return new BigDecimal[]{new BigDecimal(v.getX()), new BigDecimal(v.getY()), new BigDecimal(v.getZ())};
+        // the exact components
+        BigDecimal r = new BigDecimal(v.getR());
+        return new BigDecimal[]{r.multiply(new BigDecimal(v.getC())), r.multiply(new BigDecimal(v.getS())),
+                new BigDecimal(v.getZ())};
     }
 
     private static BigDecimal dot(BigDecimal[] u, BigDecimal[] v) {

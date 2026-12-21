@@ -46,13 +46,18 @@ public final class EllipsoidPredicates {
 
     private static final double U = 0x1p-53;
 
-    // |fl(det) - det| <= (5u + 46u^2) perm when no product underflows; the extra terms cover the rounding of perm
-    // and of the product with this constant (docs/geographic-kernel.md, section 3.1)
-    private static final double ORIENTATION_ERRBOUND = (5.0 + 64.0 * U) * U;
+    // The determinant is evaluated on the rounded components. With perm the permanent of their magnitudes, as
+    // computed: |fl(det) - det'| <= (5u + 46u^2) perm for the determinant det' of the rounded components, when no
+    // product underflows. Each rounded component is within a relative u of the exact one, so
+    // |det' - det| <= ((1 + u)^3 - 1) P for the exact permanent P <= (1 - u)^-3 times that of the rounded
+    // components. Together at most (8u + 59u^2) perm; the extra terms cover the rounding of perm and of the product
+    // with this constant (docs/geographic-kernel.md, section 3.1)
+    private static final double ORIENTATION_ERRBOUND = (8.0 + 96.0 * U) * U;
 
-    // the absolute errors of products that underflow: at most 9 products of components of magnitude <= 2, each
-    // in error by at most 2^-1074 after the multiplication by a factor of magnitude <= 2
-    private static final double UNDERFLOW_MARGIN = 0x1p-1060;
+    // the absolute errors of underflow: at most 9 products of components of magnitude <= 2, each in error by at
+    // most 2^-1074 after the multiplication by a factor of magnitude <= 2 (2^-1060 in all); and 6 components whose
+    // rounding to a subnormal is off by at most 2^-1075, each times a minor of magnitude <= 8 (below 2^-1069)
+    private static final double UNDERFLOW_MARGIN = 0x1p-1058;
 
     private EllipsoidPredicates() {
     }
@@ -84,6 +89,8 @@ public final class EllipsoidPredicates {
         if (det < -err) return -1;
         // two equal rows (a shared vertex): exactly zero, without the exact evaluation
         if (identical(c, a) || identical(c, b) || identical(a, b)) return 0;
+        // three positions on the equator
+        if (az == 0 && bz == 0 && cz == 0) return 0;
         return det(a, b, c).signum();
     }
 
@@ -240,24 +247,32 @@ public final class EllipsoidPredicates {
     // t(v) the tangent at o towards v, the angle is in (0, pi) if [o r a] > 0, and it is 0 if [o r a] = 0 and
     // t(r).t(a) > 0, where sign(t(r).t(a)) = sign(|o|^2 (r.a) - (o.r)(o.a))
     private static int half(NVector o, NVector a) {
-        double ox = o.getX(), oy = o.getY(), oz = o.getZ(), ax = a.getX(), ay = a.getY(), az = a.getZ();
         int side, along;
-        if (ox == 0 && oy == 0) {
-            // r = (1, 0, 0): [o r a] = oz ay, and the tangent product is oz^2 ax
-            side = (int) Math.signum(oz) * (int) Math.signum(ay);
-            along = (int) Math.signum(ax);
+        if (o.isPole()) {
+            // r = (1, 0, 0): [o r a] = oz ay, and the tangent product is oz^2 ax; the signs of ax and ay are those
+            // of their factors
+            int ar = a.getR() > 0 ? 1 : 0;
+            side = (int) Math.signum(o.getZ()) * ar * (int) Math.signum(a.getS());
+            along = ar * (int) Math.signum(a.getC());
         } else {
-            // r = (0, 0, 1): [o r a] = oy ax - ox ay, and the tangent product is (ox^2 + oy^2) az - oz (ox ax + oy ay)
-            side = Interval.product(oy, ax).sub(Interval.product(ox, ay)).signum();
-            if (side == Interval.UNDECIDED) side = new Summation().addProduct(oy, ax).addProduct(-ox, ay).signum();
+            // r = (0, 0, 1): [o r a] = oy ax - ox ay = ro ra (so ca - co sa), with ro > 0, and the tangent product is
+            // (ox^2 + oy^2) az - oz (ox ax + oy ay) = ro (ro (co^2 + so^2) az - oz ra (co ca + so sa))
+            double ro = o.getR(), co = o.getC(), so = o.getS(), oz = o.getZ();
+            double ra = a.getR(), ca = a.getC(), sa = a.getS(), az = a.getZ();
+            if (ra == 0) {
+                side = 0;
+            } else {
+                side = Interval.product(so, ca).sub(Interval.product(co, sa)).signum();
+                if (side == Interval.UNDECIDED) side = new Summation().addProduct(so, ca).addProduct(-co, sa).signum();
+            }
             along = 0;
             if (side == 0) {
-                Interval i = Interval.product(ox, ox).add(Interval.product(oy, oy)).mul(Interval.of(az))
-                        .sub(Interval.of(oz).mul(Interval.product(ox, ax).add(Interval.product(oy, ay))));
+                Interval i = Interval.product(co, co).add(Interval.product(so, so)).mul(Interval.product(ro, az))
+                        .sub(Interval.product(oz, ra).mul(Interval.product(co, ca).add(Interval.product(so, sa))));
                 along = i.signum();
                 if (along == Interval.UNDECIDED) {
-                    along = new Summation().addProduct(ox, ox, az).addProduct(oy, oy, az)
-                            .addProduct(-oz, ox, ax).addProduct(-oz, oy, ay).signum();
+                    along = new Summation().addProduct(ro, co, co, az).addProduct(ro, so, so, az)
+                            .addProduct(-oz, ra, co, ca).addProduct(-oz, ra, so, sa).signum();
                 }
             }
         }
@@ -419,25 +434,38 @@ public final class EllipsoidPredicates {
     // is a x b exactly zero?
     private static boolean crossIsZero(NVector a, NVector b) {
         if (identical(a, b)) return true;
-        return minorIsZero(a.getY(), a.getZ(), b.getY(), b.getZ())
-                && minorIsZero(a.getZ(), a.getX(), b.getZ(), b.getX())
-                && minorIsZero(a.getX(), a.getY(), b.getX(), b.getY());
+        double ax = a.getX(), ay = a.getY(), az = a.getZ(), bx = b.getX(), by = b.getY(), bz = b.getZ();
+        if (minorIsNotZero(ay, az, by, bz) || minorIsNotZero(az, ax, bz, bx) || minorIsNotZero(ax, ay, bx, by)) {
+            return false;
+        }
+        if (a.isExact() && b.isExact()) {
+            return minorIsZero(ay, az, by, bz) && minorIsZero(az, ax, bz, bx) && minorIsZero(ax, ay, bx, by);
+        }
+        Summation[] c = cross(a, b);
+        return c[0].signum() == 0 && c[1].signum() == 0 && c[2].signum() == 0;
     }
 
-    // |fl(fl(p) - fl(q)) - (p - q)| <= (2u + u^2)(|p| + |q|) + 3 * 2^-1075 for products p and q of doubles; 3u on
-    // the rounded products covers the rounding of the bound itself
-    private static final double MINOR_ERRBOUND = 3.0 * U;
+    // The products p and q of rounded components, each within a relative u of the exact one, are within
+    // (1 + u)^3 - 1 of the exact products P and Q, and the difference is rounded once more:
+    // |fl(p - q) - (P - Q)| <= (4u + 13u^2)(|p| + |q|), plus the errors of underflow; 6u covers the rounding of the
+    // bound itself
+    private static final double MINOR_ERRBOUND = 6.0 * U;
 
-    // is ai bj - aj bi exactly zero?
-    private static boolean minorIsZero(double ai, double aj, double bi, double bj) {
+    // is the minor of the exact components certainly not zero? ai, aj, bi and bj are the rounded components
+    private static boolean minorIsNotZero(double ai, double aj, double bi, double bj) {
         double p = ai * bj, q = aj * bi;
-        if (Math.abs(p - q) > MINOR_ERRBOUND * (Math.abs(p) + Math.abs(q)) + UNDERFLOW_MARGIN) return false;
+        return Math.abs(p - q) > MINOR_ERRBOUND * (Math.abs(p) + Math.abs(q)) + UNDERFLOW_MARGIN;
+    }
+
+    // is ai bj - aj bi exactly zero, for exact components?
+    private static boolean minorIsZero(double ai, double aj, double bi, double bj) {
         int s = Interval.product(ai, bj).sub(Interval.product(aj, bi)).signum();
         if (s == Interval.UNDECIDED) s = new Summation().addProduct(ai, bj).addProduct(-aj, bi).signum();
         return s == 0;
     }
 
-    // for b = t a with t != 0: the sign of t
+    // for b = t a with t != 0: the sign of t. The largest component of a is at least 1/4, and that component of b is
+    // not below 1/64, so their rounded values have the signs of the exact ones
     private static int directionSign(NVector a, NVector b) {
         double ax = Math.abs(a.getX()), ay = Math.abs(a.getY()), az = Math.abs(a.getZ());
         if (ax >= ay && ax >= az) return (int) (Math.signum(a.getX()) * Math.signum(b.getX()));
@@ -447,15 +475,37 @@ public final class EllipsoidPredicates {
 
     // the sign of (p x q).(r x s) = (p.r)(q.s) - (p.s)(q.r)
     private static int crossDotSign(NVector p, NVector q, NVector r, NVector s) {
+        // A static filter on the rounded components. A dot product of rounded components, each within a relative u
+        // of the exact one, takes one more rounding per product and two for the sums: it is within
+        // (1 + u)^5 - 1 of the sum D of the magnitudes of its exact terms, and D <= (1 - u)^-5 times that sum as
+        // computed. So it is within e = 6u times the computed sum of the exact dot product.
+        double px = p.getX(), py = p.getY(), pz = p.getZ(), qx = q.getX(), qy = q.getY(), qz = q.getZ();
+        double rx = r.getX(), ry = r.getY(), rz = r.getZ(), sx = s.getX(), sy = s.getY(), sz = s.getZ();
+        double pr = px * rx + py * ry + pz * rz, qs = qx * sx + qy * sy + qz * sz;
+        double ps = px * sx + py * sy + pz * sz, qr = qx * rx + qy * ry + qz * rz;
+        double epr = DOT_ERRBOUND * (Math.abs(px * rx) + Math.abs(py * ry) + Math.abs(pz * rz));
+        double eqs = DOT_ERRBOUND * (Math.abs(qx * sx) + Math.abs(qy * sy) + Math.abs(qz * sz));
+        double eps = DOT_ERRBOUND * (Math.abs(px * sx) + Math.abs(py * sy) + Math.abs(pz * sz));
+        double eqr = DOT_ERRBOUND * (Math.abs(qx * rx) + Math.abs(qy * ry) + Math.abs(qz * rz));
+        double t1 = pr * qs, t2 = ps * qr, value = t1 - t2;
+        // the errors of the two products of dot products, their rounding, and that of the difference; the factor
+        // covers the rounding of this bound, and the margin the errors of underflow
+        double err = (Math.abs(pr) * eqs + Math.abs(qs) * epr + epr * eqs
+                + Math.abs(ps) * eqr + Math.abs(qr) * eps + eps * eqr
+                + U * (Math.abs(t1) + Math.abs(t2)) + U * Math.abs(value)) * (1 + 0x1p-40) + 0x1p-960;
+        if (value > err) return 1;
+        if (value < -err) return -1;
         int sign = dotI(p, r).mul(dotI(q, s)).sub(dotI(p, s).mul(dotI(q, r))).signum();
         if (sign != Interval.UNDECIDED) return sign;
         if (identical(p, q) || identical(r, s)) return 0;
         return diff(mul(dot(p, r), dot(q, s)), mul(dot(p, s), dot(q, r))).signum();
     }
 
-    // the same coordinates: then a x b is exactly zero
+    private static final double DOT_ERRBOUND = 6.0 * U;
+
+    // the same factors: then a x b is exactly zero. Equal rounded components are not enough
     private static boolean identical(NVector a, NVector b) {
-        return a == b || (a.getX() == b.getX() && a.getY() == b.getY() && a.getZ() == b.getZ());
+        return a.sameFactors(b);
     }
 
     private interface ExactValue {
@@ -469,24 +519,44 @@ public final class EllipsoidPredicates {
 
     // exact a.(b x c)
     static Summation det(NVector a, NVector b, NVector c) {
-        double ax = a.getX(), ay = a.getY(), az = a.getZ();
-        double bx = b.getX(), by = b.getY(), bz = b.getZ();
-        double cx = c.getX(), cy = c.getY(), cz = c.getZ();
-        return new Summation()
-                .addProduct(ax, by, cz).addProduct(-ax, bz, cy)
-                .addProduct(ay, bz, cx).addProduct(-ay, bx, cz)
-                .addProduct(az, bx, cy).addProduct(-az, by, cx);
+        if (a.isExact() && b.isExact() && c.isExact()) {
+            double ax = a.getX(), ay = a.getY(), az = a.getZ();
+            double bx = b.getX(), by = b.getY(), bz = b.getZ();
+            double cx = c.getX(), cy = c.getY(), cz = c.getZ();
+            return new Summation()
+                    .addProduct(ax, by, cz).addProduct(-ax, bz, cy)
+                    .addProduct(ay, bz, cx).addProduct(-ay, bx, cz)
+                    .addProduct(az, bx, cy).addProduct(-az, by, cx);
+        }
+        // expanded along the third column: the minors of the first two are r r' (c s' - s c'), which is exactly
+        // zero for two positions on one meridian
+        Summation sum = new Summation();
+        addMinor(sum, a.getZ(), b, c);
+        addMinor(sum, -b.getZ(), a, c);
+        addMinor(sum, c.getZ(), a, b);
+        return sum;
+    }
+
+    // adds z (ux vy - uy vx) = z ru rv (cu sv - su cv)
+    private static void addMinor(Summation sum, double z, NVector u, NVector v) {
+        if (z == 0) return;
+        Summation m = new Summation().addProduct(u.getC(), v.getS()).addProduct(-u.getS(), v.getC());
+        if (m.signum() == 0) return;
+        sum.addProduct(new Summation().addProduct(z, u.getR(), v.getR()), m);
     }
 
     // interval arithmetic on vectors
 
     static Interval dotI(NVector a, NVector b) {
-        return Interval.product(a.getX(), b.getX()).add(Interval.product(a.getY(), b.getY()))
-                .add(Interval.product(a.getZ(), b.getZ()));
+        if (a.isExact() && b.isExact()) {
+            return Interval.product(a.getX(), b.getX()).add(Interval.product(a.getY(), b.getY()))
+                    .add(Interval.product(a.getZ(), b.getZ()));
+        }
+        return dotI(a.enclosure(), b.enclosure());
     }
 
     static Interval dotI(NVector a, Interval[] v) {
-        return Interval.of(a.getX()).mul(v[0]).add(Interval.of(a.getY()).mul(v[1])).add(Interval.of(a.getZ()).mul(v[2]));
+        return dotI(a.enclosure(), v);
     }
 
     static Interval dotI(Interval[] u, Interval[] v) {
@@ -495,7 +565,23 @@ public final class EllipsoidPredicates {
 
     static Interval[] crossI(NVector a, NVector b) {
         double ax = a.getX(), ay = a.getY(), az = a.getZ(), bx = b.getX(), by = b.getY(), bz = b.getZ();
-        return new Interval[]{minorI(ay, bz, az, by), minorI(az, bx, ax, bz), minorI(ax, by, ay, bx)};
+        if (a.isExact() && b.isExact()) {
+            return new Interval[]{minorI(ay, bz, az, by), minorI(az, bx, ax, bz), minorI(ax, by, ay, bx)};
+        }
+        // the third component is ra rb (ca sb - sa cb): exactly zero for two positions on one meridian
+        Interval third = minorI(a.getC(), b.getS(), a.getS(), b.getC())
+                .mul(Interval.product(a.getR(), b.getR()));
+        if (!a.hasErrors() || !b.hasErrors()) {
+            Interval[] u = a.enclosure(), v = b.enclosure();
+            return new Interval[]{u[1].mul(v[2]).sub(u[2].mul(v[1])), u[2].mul(v[0]).sub(u[0].mul(v[2])), third};
+        }
+        // the exact components are the rounded ones plus their errors: the minors of the rounded ones, which keep
+        // a small relative error where they cancel, plus the terms of the errors
+        double axe = a.getXError(), aye = a.getYError(), bxe = b.getXError(), bye = b.getYError();
+        return new Interval[]{
+                minorI(ay, bz, az, by).add(Interval.product(aye, bz)).sub(Interval.product(az, bye)),
+                minorI(az, bx, ax, bz).add(Interval.product(az, bxe)).sub(Interval.product(axe, bz)),
+                third};
     }
 
     // products below this magnitude may have inexact fma errors
@@ -523,12 +609,34 @@ public final class EllipsoidPredicates {
     // exact arithmetic on vectors
 
     static Summation dot(NVector a, NVector b) {
-        return new Summation().addProduct(a.getX(), b.getX()).addProduct(a.getY(), b.getY())
+        if (a.isExact() && b.isExact()) {
+            return new Summation().addProduct(a.getX(), b.getX()).addProduct(a.getY(), b.getY())
+                    .addProduct(a.getZ(), b.getZ());
+        }
+        // the components are products of two factors
+        double ra = a.getR(), rb = b.getR();
+        return new Summation().addProduct(ra, a.getC(), rb, b.getC()).addProduct(ra, a.getS(), rb, b.getS())
                 .addProduct(a.getZ(), b.getZ());
     }
 
     static Summation dot(NVector a, Summation[] v) {
-        return new Summation().addProduct(a.getX(), v[0]).addProduct(a.getY(), v[1]).addProduct(a.getZ(), v[2]);
+        if (a.isExact()) {
+            return new Summation().addProduct(a.getX(), v[0]).addProduct(a.getY(), v[1]).addProduct(a.getZ(), v[2]);
+        }
+        // r (c v0 + s v1) + z v2
+        Summation horizontal = new Summation().addProduct(a.getC(), v[0]).addProduct(a.getS(), v[1]);
+        return new Summation().addProduct(a.getR(), horizontal).addProduct(a.getZ(), v[2]);
+    }
+
+    // exact v t, for a sum t: the three components
+    static Summation[] times(NVector v, Summation t) {
+        if (v.isExact()) {
+            return new Summation[]{new Summation().addProduct(v.getX(), t), new Summation().addProduct(v.getY(), t),
+                    new Summation().addProduct(v.getZ(), t)};
+        }
+        Summation rt = new Summation().addProduct(v.getR(), t);
+        return new Summation[]{new Summation().addProduct(v.getC(), rt), new Summation().addProduct(v.getS(), rt),
+                new Summation().addProduct(v.getZ(), t)};
     }
 
     static Summation dot(Summation[] u, Summation[] v) {
@@ -536,6 +644,15 @@ public final class EllipsoidPredicates {
     }
 
     static Summation[] cross(NVector a, NVector b) {
+        if (!a.isExact() || !b.isExact()) {
+            // (ra sa zb - za rb sb, za rb cb - ra ca zb, ra rb (ca sb - sa cb))
+            double ra = a.getR(), ca = a.getC(), sa = a.getS(), za = a.getZ();
+            double rb = b.getR(), cb = b.getC(), sb = b.getS(), zb = b.getZ();
+            return new Summation[]{
+                    new Summation().addProduct(ra, sa, zb).addProduct(-za, rb, sb),
+                    new Summation().addProduct(za, rb, cb).addProduct(-ra, ca, zb),
+                    new Summation().addProduct(ra, rb, ca, sb).addProduct(-ra, rb, sa, cb)};
+        }
         double ax = a.getX(), ay = a.getY(), az = a.getZ(), bx = b.getX(), by = b.getY(), bz = b.getZ();
         return new Summation[]{
                 new Summation().addProduct(ay, bz).addProduct(-az, by),

@@ -237,11 +237,10 @@ public final class SnapPredicates {
     }
 
     private static Interval[] vector(NVector v) {
-        return new Interval[]{Interval.of(v.getX()), Interval.of(v.getY()), Interval.of(v.getZ())};
+        return v.enclosure();
     }
 
     private static Summation[] vectorE(NVector v) {
-        return new Summation[]{new Summation().add(v.getX()), new Summation().add(v.getY()),
-                new Summation().add(v.getZ())};
+        return v.exact();
     }
 }

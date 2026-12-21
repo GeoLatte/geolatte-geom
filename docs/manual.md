@@ -584,9 +584,13 @@ defined. Latitudes must be in [−90, 90]; longitudes wrap around. Z and M play 
 operations carry them to their result.
 
 A position is represented by a vector that is computed from its longitude and latitude, in the direction of the
-normal of the ellipsoid to within 5·10⁻¹⁶ rad (3 nm). The decisions are exact for these vectors. Positions that
-are exactly on one great ellipse in real arithmetic can therefore be found slightly off it: the points
-(10, 10), (10, 20) and (10, 30) are not found collinear.
+normal of the ellipsoid to within 5·10⁻¹⁶ rad (3 nm). The decisions are exact for these vectors.
+- Positions with the same longitude lie exactly on one meridian, and positions with latitude 0 exactly on the
+  equator: the points (10, 10), (10, 20) and (10, 30) are collinear, and a point on a meridian edge intersects it.
+  Tiles on a grid of degrees whose edges are meridians share those edges exactly.
+- Positions that are on another great ellipse in real arithmetic can be found slightly off it.
+- A parallel other than the equator is not a great ellipse: an edge between two positions of the same latitude
+  bulges towards the pole, and tiles do not share such edges unless they have the same vertices on them.
 
 **The CRS.** `length`, `perimeter`, `area` and the `distance` between points convert other angular units to
 degrees. The topological operations (the predicates,

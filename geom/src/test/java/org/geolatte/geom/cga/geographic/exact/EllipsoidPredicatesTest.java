@@ -63,12 +63,99 @@ public class EllipsoidPredicatesTest {
         assertTrue("too few near-degenerate cases: " + undecidedByFilter, undecidedByFilter > 1000);
     }
 
+    /**
+     * Positions with the same longitude have the same factors c and s, and so lie exactly in one plane through the
+     * axis, whatever the longitude: the products with the cosine of the latitude are not rounded.
+     */
+    @Test
+    public void meridiansAreExactGreatEllipses() {
+        SplittableRandom rnd = new SplittableRandom(12);
+        for (int i = 0; i < 20000; i++) {
+            // a multiple of 1/8, so that the longitude of the opposite meridian is exact too
+            double lon = i % 2 == 0 ? rnd.nextDouble(-180, 180) : rnd.nextInt(-8 * 180, 8 * 180) / 8.0;
+            double l1 = rnd.nextDouble(-89, 60), l2 = l1 + rnd.nextDouble(1, 29), l3 = rnd.nextDouble(-90, 90);
+            NVector a = v(lon, l1), b = v(lon, l2), c = v(lon, l3);
+            assertEquals(0, orientation(a, b, c));
+            assertEquals(0, Ref.det(a, b, c).signum());
+            assertEquals(l3 >= l1 && l3 <= l2, onEdge(a, b, c));
+            if (i % 2 == 1) assertEquals(0, orientation(a, b, v(lon + (lon < 0 ? 180 : -180), l3)));
+            // a position to the east is to the right of the edge to the north
+            NVector east = v(lon + 1e-9, (l1 + l2) / 2);
+            assertEquals(-1, orientation(a, b, east));
+            assertEquals(1, orientation(b, a, east));
+            double mid = (l1 + l2) / 2;
+            assertEquals(OVERLAPPING, edgeIntersection(a, b, v(lon, mid), v(lon, l2 + 0.5)));
+            assertEquals(TOUCHING, edgeIntersection(a, b, b, v(lon, l2 + 0.5)));
+            assertEquals(TOUCHING, edgeIntersection(a, b, v(lon, mid), v(lon + 1, mid)));
+            assertEquals(CROSSING, edgeIntersection(a, b, v(lon - 1, mid), v(lon + 1, mid)));
+            assertEquals(DISJOINT, edgeIntersection(a, b, v(lon, l2 + 0.25), v(lon, l2 + 0.5)));
+            assertEquals(-1, compareAlong(a, b, v(lon, mid - 0.25), v(lon, mid)));
+        }
+    }
+
+    /**
+     * The sign of the filtered predicate is the exact sign, for positions on meridians and on the equator, vectors
+     * of components, adjacent doubles, and products that underflow.
+     */
+    @Test
+    public void orientationOfDegenerateTriplesMatchesBigDecimal() {
+        SplittableRandom rnd = new SplittableRandom(13);
+        double[] tiny = {0, 4.9e-324, 1e-310, -1e-300, 1e-290, 1e-200, -1e-17};
+        int zero = 0;
+        for (int i = 0; i < 100000; i++) {
+            double lon = rnd.nextInt(-8 * 180, 8 * 180) / 8.0, lat = rnd.nextDouble(-80, 80);
+            NVector[] t = new NVector[3];
+            for (int j = 0; j < 3; j++) {
+                switch (i % 5) {
+                    case 0:   // on a meridian, or just off it
+                        t[j] = v(step(rnd, lon), rnd.nextDouble(-90, 90));
+                        break;
+                    case 1:   // on the equator, or just off it
+                        t[j] = v(rnd.nextDouble(-180, 180), tiny[rnd.nextInt(tiny.length)]);
+                        break;
+                    case 2:   // adjacent doubles
+                        t[j] = v(step(rnd, lon), step(rnd, lat));
+                        break;
+                    case 3:   // products that underflow
+                        t[j] = v(tiny[rnd.nextInt(tiny.length)], j == 0 ? lat : tiny[rnd.nextInt(tiny.length)]);
+                        break;
+                    default:  // a position and the vector of its rounded components
+                        NVector g = j == 0 ? randomVector(rnd) : t[0];
+                        t[j] = j == 1 ? new NVector(g.getX(), g.getY(), g.getZ()) : j == 2 ? randomVector(rnd) : g;
+                }
+            }
+            int expected = Ref.det(t[0], t[1], t[2]).signum();
+            assertEquals(t[0] + " " + t[1] + " " + t[2], expected, orientation(t[0], t[1], t[2]));
+            assertEquals(expected, orientation(t[1], t[2], t[0]));
+            assertEquals(-expected, orientation(t[1], t[0], t[2]));
+            assertEquals(Ref.cross(t[0], t[1]).isZero(), samePosition(t[0], t[1]) || antipodal(t[0], t[1]));
+            if (expected == 0) zero++;
+        }
+        assertTrue("too few degenerate cases: " + zero, zero > 10000);
+    }
+
+    private static double step(SplittableRandom rnd, double x) {
+        switch (rnd.nextInt(4)) {
+            case 0:
+                return Math.nextUp(x);
+            case 1:
+                return Math.nextDown(x);
+            default:
+                return x;
+        }
+    }
+
     @Test
     public void samePositions() {
         assertTrue(samePosition(v(0, 90), v(123, 90)));
         assertTrue(samePosition(v(180, 12), v(-180, 12)));
-        assertTrue(samePosition(v(10, 20), new NVector(2 * v(10, 20).getX(), 2 * v(10, 20).getY(),
-                2 * v(10, 20).getZ())));
+        // a vector of components has the direction of a position if the products of the position are exact
+        assertTrue(v(0, 20).isExact());
+        assertTrue(samePosition(v(0, 20), new NVector(2 * v(0, 20).getX(), 2 * v(0, 20).getY(),
+                2 * v(0, 20).getZ())));
+        // and not if they are rounded
+        assertFalse(v(10, 20).isExact());
+        assertFalse(samePosition(v(10, 20), new NVector(v(10, 20).getX(), v(10, 20).getY(), v(10, 20).getZ())));
         assertFalse(samePosition(v(10, 20), v(10, Math.nextUp(20.0))));
         assertFalse(samePosition(v(10, 20), v(-170, -20)));
         assertTrue(antipodal(v(10, 20), v(-170, -20)));
@@ -215,12 +302,16 @@ public class EllipsoidPredicatesTest {
         }
     }
 
-    // the angle in [0, 2 pi) of the direction from o to a, counterclockwise from north seen from outside
+    // the angle in [0, 2 pi) of the direction from o to a, counterclockwise from north seen from outside. The
+    // tangents are computed exactly: for a position close to o, the rounding of the components would turn them
     private static double angleFromNorth(NVector o, NVector a) {
-        double[] on = unit(o), av = vec(a);
-        double[] ref = Math.abs(on[0]) + Math.abs(on[1]) == 0 ? new double[]{1, 0, 0} : new double[]{0, 0, 1};
-        double[] ta = minus(av, scale(on, dot(av, on))), tr = minus(ref, scale(on, dot(ref, on)));
-        double angle = Math.atan2(dot(crossD(tr, ta), on), dot(tr, ta));
+        Ref.Vec ov = Ref.vec(o);
+        Ref.Vec ref = o.isPole() ? new Ref.Vec(BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO)
+                : new Ref.Vec(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE);
+        // the tangent at o towards v is (o x v) x o
+        Ref.Vec ta = Ref.cross(Ref.cross(ov, Ref.vec(a)), ov), tr = Ref.cross(Ref.cross(ov, ref), ov);
+        double sin = Ref.cross(tr, ta).dot(ov).doubleValue() / norm(vec(o)), cos = tr.dot(ta).doubleValue();
+        double angle = Math.atan2(sin, cos);
         return angle < 0 ? angle + 2 * Math.PI : angle;
     }
 
@@ -533,7 +624,10 @@ public class EllipsoidPredicatesTest {
         }
 
         static Vec vec(NVector v) {
-            return new Vec(new BigDecimal(v.getX()), new BigDecimal(v.getY()), new BigDecimal(v.getZ()));
+            // the exact components: the products of the factors
+            BigDecimal r = new BigDecimal(v.getR());
+            return new Vec(r.multiply(new BigDecimal(v.getC())), r.multiply(new BigDecimal(v.getS())),
+                    new BigDecimal(v.getZ()));
         }
 
         static Vec cross(Vec a, Vec b) {
