@@ -3,7 +3,9 @@
 *Design note for phase G6 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Status:
 implemented. Revised 21 December 2026 (G14–G16): the result is selected on the exact arrangement of the operands,
 and only what is selected is snap rounded. Until then both operands were snap rounded first, and the operation was
-applied to the rounded operands.*
+applied to the rounded operands. Since 22 December 2026 the result can also be rounded to a fixed grid of
+longitudes and latitudes ([`geographic-fixed-grid.md`](geographic-fixed-grid.md), §7); this note describes the
+double grid.*
 
 This note covers the overlay operations on geographic geometries: intersection, union, difference, symmetric
 difference and `unaryUnion`. They follow the planar `Overlay` ([`exact-cga.md`](exact-cga.md), §`Overlay`), on the

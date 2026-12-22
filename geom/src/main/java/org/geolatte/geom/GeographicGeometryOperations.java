@@ -21,6 +21,7 @@
 package org.geolatte.geom;
 
 import org.geolatte.geom.cga.BufferParameters;
+import org.geolatte.geom.cga.Grid;
 import org.geolatte.geom.cga.IntersectionMatrix;
 import org.geolatte.geom.cga.Reverse;
 import org.geolatte.geom.cga.geographic.GeodesicDensifier;
@@ -507,7 +508,8 @@ public interface GeographicGeometryOperations {
      * mix dimensions (as a {@code GeometryCollection}), and the operands may be collections (with union semantics).
      * Polygons of the result follow the orientation rule, and may be larger than a hemisphere; the exterior ring of
      * each is its ring with the largest region on its right (for a polygon within a hemisphere: its outer
-     * boundary).</p>
+     * boundary). Each overlay operation has an overload that rounds the result to a fixed grid of longitudes and
+     * latitudes ({@link #intersection(Geometry, Geometry, org.geolatte.geom.cga.Grid)}).</p>
      *
      * @param geometry the first Geometry
      * @param other the second Geometry
@@ -560,6 +562,88 @@ public interface GeographicGeometryOperations {
      * @see #intersection(Geometry, Geometry)
      */
     <P extends G2D> Geometry<P> unaryUnion(final Geometry<P> geometry);
+
+    /**
+     * Computes the point set intersection of two geometries, rounded to a grid.
+     *
+     * <p>{@link DefaultGeographicGeometryOperations} decides the operation exactly, as without a grid, and rounds
+     * only the result (see {@link org.geolatte.geom.cga.geographic.GeographicOverlay}). On a fixed grid, whose cell
+     * size g is read in degrees, every vertex of the result is a node of the grid: a vertex or point of the exact
+     * result moves to the nearest vertex of the result, at most &rho; &asymp; 0.71 g degrees of arc away, and the
+     * boundary, lines and points of the result lie within 1.1 &rho; of those of the exact result. The result is
+     * valid; parts of it that are within &rho; of each other can be joined, and thinner parts can vanish.</p>
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @param grid the grid: {@link Grid#DOUBLE}, or a fixed grid in degrees such as {@code Grid.fixed("0.000001")},
+     *             with a cell size between 10<sup>&minus;10</sup> and 1 that divides 90
+     * @return the points common to both geometries, with the vertices on the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry)}, if the cell size is not
+     *                                  allowed, or if the operands cover the globe so densely, compared with the
+     *                                  cell size, that the overlay finds no position away from them
+     */
+    <P extends G2D> Geometry<P> intersection(final Geometry<P> geometry, final Geometry<P> other, final Grid grid);
+
+    /**
+     * Computes the point set union of two geometries, rounded to a grid.
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @param grid the grid
+     * @return the points of either geometry, with the vertices on the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     * @see #intersection(Geometry, Geometry, Grid)
+     */
+    <P extends G2D> Geometry<P> union(final Geometry<P> geometry, final Geometry<P> other, final Grid grid);
+
+    /**
+     * Computes the point set difference of two geometries, rounded to a grid.
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @param grid the grid
+     * @return the points of the first geometry that are not points of the second, with the vertices on the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     * @see #intersection(Geometry, Geometry, Grid)
+     */
+    <P extends G2D> Geometry<P> difference(final Geometry<P> geometry, final Geometry<P> other, final Grid grid);
+
+    /**
+     * Computes the point set symmetric difference of two geometries, rounded to a grid.
+     *
+     * @param geometry the first Geometry
+     * @param other the second Geometry
+     * @param grid the grid
+     * @return the points of exactly one of the geometries, with the vertices on the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     * @see #intersection(Geometry, Geometry, Grid)
+     */
+    <P extends G2D> Geometry<P> symmetricDifference(final Geometry<P> geometry, final Geometry<P> other,
+                                                    final Grid grid);
+
+    /**
+     * Computes the point set union of the elements of a geometry, rounded to a grid.
+     *
+     * @param geometry the Geometry
+     * @param grid the grid
+     * @return the union of its elements, with the vertices on the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     * @see #intersection(Geometry, Geometry, Grid)
+     */
+    <P extends G2D> Geometry<P> unaryUnion(final Geometry<P> geometry, final Grid grid);
+
+    /**
+     * Reduces the precision of a geometry to a grid: rounds it to the grid, and makes it valid. Overlapping
+     * elements are merged, crossing lines are noded, and parts that collapse to a lower dimension are dropped. This
+     * is the same as {@link #unaryUnion(Geometry, Grid)}.
+     *
+     * @param geometry the Geometry
+     * @param grid the grid, such as {@code Grid.fixed("0.000001")}
+     * @return the valid geometry, with the vertices on the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     * @see #intersection(Geometry, Geometry, Grid)
+     */
+    <P extends G2D> Geometry<P> reducePrecision(final Geometry<P> geometry, final Grid grid);
 
     /**
      * Computes the buffer of a geometry with the default parameters ({@link BufferParameters#DEFAULT}) on the

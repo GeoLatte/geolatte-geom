@@ -3,9 +3,10 @@
 *Design note for research item R4 of [`geographic-operations.md`](geographic-operations.md), 21 December 2026.
 Revised 22 December 2026 for G12–G16: the overlay now selects its result on the exact arrangement and rounds only the
 selection (G16), with the snap rounding of arcs between junctions (G15). The decisions of §12 were taken on
-21 December 2026. Status: the grid geometry (`FixedLonLatGrid`) and the snap rounding of arcs on a grid
-(`GeographicSnapRounder.snapArcs` with a `SnapGrid`) are implemented, 22 December 2026. The overlay, the buffer, the
-documentation (F3–F5) and the conditioning lemma of §5 (c) are open (§13).*
+21 December 2026. Status: the grid geometry (`FixedLonLatGrid`), the snap rounding of arcs on a grid
+(`GeographicSnapRounder.snapArcs` with a `SnapGrid`), and the overlay and `reducePrecision` on a grid are
+implemented, 22 December 2026. The buffer, the documentation (F4, F5) and the conditioning lemma of §5 (c) are open
+(§13).*
 
 The planar overlay can snap round its result to a fixed grid with a decimal cell size, such as `Grid.fixed("0.001")`
 ([`exact-cga.md`](exact-cga.md), *Fixed grids*). This note does the same for geographic geometries: a grid of
@@ -331,9 +332,41 @@ quarter turn lies within 46° of its middle, well inside the window.
 `NVector`, whose components are exact products. In the common case the candidate is the only site within reach,
 and it is the owner without exact arithmetic, as for junctions now.
 
+**The overlay (F3).** `GeographicOverlay` has overloads with a `Grid` for `intersection`, `union`, `difference`,
+`symDifference`, `unaryUnion` and `overlay`, and `reducePrecision(geometry, grid)`, which is `unaryUnion` on the
+grid. `GeographicGeometryOperations` declares the same overloads (with `symmetricDifference`), as abstract methods
+like its other overlay operations, and `DefaultGeographicGeometryOperations` implements them with
+`GeographicOverlay`. `SnapGrid.of(Grid)` reads the cell size in degrees; `FixedLonLatGrid.of` throws the
+`IllegalArgumentException` of D3.
+- **Reference position.** `GeographicOverlayGraph` takes the `SnapGrid`. On a fixed grid with 2κρ̄ > 10⁻¹³, R
+  must lie farther than ε = 2κρ̄ from the input, with κρ̄ = `deviation()`; the threshold is ε² ≥ sin²ε, and the
+  box is padded by 1.1 ε. Otherwise the constants of the double grid stay. The search for R now stops after
+  100 000 random positions, on every grid, and throws an `IllegalArgumentException`. On the double grid, where
+  only positions within 10⁻¹³ of the input are rejected, it does not stop in practice.
+- **Z and M** need no change: the measures of a vertex of a selected chain, or of a selected point, go to the
+  first site of the chain that starts at it, which on a fixed grid is its owner; the first run counts. Other
+  nodes get values interpolated along their run.
+- **The buffer** still unites its pieces on the double grid (F4).
+
 **Cost.** Chains get longer, because more sites lie within ρ of an arc. This is inherent to fixed grids and has the
 same cause in the plane. Anchors did not arise in random arrangements on the grid, only in input built for them
-(§11); how often they arise with dense real data must still be measured with the overlay (F3).
+(§11).
+
+Timings of a union and an intersection of two wavy rings (one machine, after warm-up, 22 December 2026), whose
+vertices are not nodes:
+
+| Vertices per ring | Double grid | 10⁻⁷ | 10⁻⁵ | 10⁻³ |
+|---|---|---|---|---|
+| 1 000 | 3.2 ms | 6.5 ms | 6.1 ms | 6.1 ms |
+| 10 000 | 12 ms | 55 ms | 55 ms | 58 ms |
+| 100 000 | 176 ms | 636 ms | 652 ms | 1 504 ms |
+
+On 10⁻³ the vertices of the rings of 100 000 vertices are about 3·10⁻⁴ degrees apart, a third of a cell, and the
+results have 44 % fewer vertices. A profile on
+10⁻⁷ puts 70 % of the time in the interval filters of `compareHeight`, which attaches the owners of the ends to
+an arc, and of `chordExceeds`, which checks each chord. On the double grid an edge ends in its own vertices, which
+are known contacts, so neither runs. A floating point filter with a proven error bound in front of the interval
+filters, like the one of `farFromGreatCircle`, would remove most of this cost.
 
 ## 11. Verification
 
@@ -368,14 +401,37 @@ same cause in the plane. Anchors did not arise in random arrangements on the gri
   - the arcs at a crossing on a 10⁻⁷ grid, which end at the owner of the junction;
   - random polylines and rings, split at their crossings, and random points, on grids of 1°, 0.25°, 10⁻³, 10⁻⁷
     and 10⁻¹⁰, in regions of 2 to 40 cells; the same input on the double grid as a control.
-- **Overlay configurations** (F3): thin spikes and slivers that collapse to lines; polygons smaller than a cell,
-  dropped or absorbed; two copies of a polygon, one rounded to 7 and one to 6 decimals, whose union on a 10⁻⁶ grid
-  has no slivers.
 - **Not tested:** an anchor whose node is already a site (the check of §5 (c)). Forcing it needs a perturbed
   bisector.
-- **Overlay** (`GeographicOverlayTest`): the identities and validity checks of overlay §8 on the grid, plus: every
-  vertex is a node, disjoint operands closer than ρ have an empty intersection, and `reducePrecision` of a result
-  is valid.
+- **Overlay** (`GeographicOverlayGridTest`, F3). Each of the four operations on random star polygons (grids of
+  0.25°, 10⁻², 10⁻⁴, 10⁻⁷ and 10⁻¹⁰) and on a polygon with lines and points (0.25°, 10⁻³, 10⁻⁷) is compared with
+  the result on the double grid, which lies within 1.1·10⁻¹⁵ rad of the exact result. Every result:
+  - is valid, and has only nodes as vertices;
+  - has every vertex within κρ̄ + 10⁻¹⁴ of the boundary, lines or points of the result on the double grid;
+  - has an area within 2(κρ̄ + 10⁻¹⁴) L of that result, L the length of its boundary and lines, plus a term for
+    the ends of the bands;
+  - can be reduced to the grid again, with a valid result on the grid.
+- **Overlay configurations,** in the same test:
+  - input on the grid, unchanged, and crossings of parallels and meridians within ρ of their nodes;
+  - vertices and points that move to their nodes;
+  - disjoint operands closer than ρ: the intersection is empty, the union one polygon;
+  - a polygon and a line smaller than a cell, which collapse and are dropped, also next to a larger polygon;
+  - a spike thinner than ρ, which drops out of its polygon, and a sliver between two polygons, which closes;
+  - the antimeridian, a pole vertex at another longitude than 0, and an input longitude of −180;
+  - the heights of vertices that move to their nodes, and of a crossing, interpolated along the first operand;
+  - points every 2° on a 1° grid: no position lies farther than 2κρ from them, so the overlay throws;
+  - cell sizes that D3 does not allow, and the double grid as the default.
+
+  The API test (`GeographicGeometryOperationsTest`) checks the overloads of `GeographicGeometryOperations`. A run
+  with 150 random cases per test (`-Doverlaygrid.runs=150`) did about 7 800 overlays on the grids, and reduced
+  each result again, without a failure.
+- **Copies with different decimals.** Two copies of a polygon of 40 vertices, rounded to 7 and to 6 decimals,
+  united on a 10⁻⁶ grid: the union has no holes. It is not the copy with 6 decimals, however. Where a 7th decimal
+  is 5, the copy rounds half even and the grid to the nearest node, so the two copies can have different nodes for
+  one vertex, and the union keeps an ear of one cell there. In 12 of 200 such unions an ear was pinched off as a
+  triangle that touches the rest in a node. The planar fixed grid does the same, in 3 of 200 unions of the same
+  coordinates: its cells reach 0.5 g from their grid points along the axes, the caps 0.71 g in every direction. The test checks that every such part
+  is smaller than a cell and touches the rest in a point.
 - **Stress (scratch):** the random arrangements above give no anchors: an anchor needs sites near ρ from a chord
   of tens of degrees. A scratch run built for them took long arcs (60° to 88°) whose ends are not nodes, with
   short arcs from nodes chosen by the exact height predicate: at 0.9 to 1.0 ρ from the arc near its ends, and at
@@ -414,7 +470,7 @@ the grid (§7).
 |---|---|
 | F1 | Grid geometry: the rounding of §2 and §3, the radii with directed rounding, the Theorem 1 test. **Done** (22 December 2026) |
 | F2 | `snapArcs` with a grid parameter: candidates and owners for vertex ends and points, the quarter cut for vertex ends that are not nodes, anchors as nodes with the check of §5 (c), the constants of §10; the double grid unchanged. **Done** (22 December 2026), except the conditioning lemma of §5 (c) |
-| F3 | Overlay on the grid: the reference distance, Z and M, the API overloads and `reducePrecision` |
+| F3 | Overlay on the grid: the reference distance, Z and M, the API overloads and `reducePrecision`. **Done** (22 December 2026) |
 | F4 | Buffer on the grid, through `reducePrecision` |
 | F5 | Documentation: the manual, the migration guide, the status of R4 in the plan |
 

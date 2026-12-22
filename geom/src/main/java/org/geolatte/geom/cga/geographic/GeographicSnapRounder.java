@@ -20,6 +20,7 @@
 package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.SegmentIntersection;
+import org.geolatte.geom.cga.Grid;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
 import org.geolatte.geom.cga.geographic.exact.FixedLonLatGrid;
@@ -96,11 +97,13 @@ final class GeographicSnapRounder {
         /**
          * The double grid
          */
-        static final SnapGrid DOUBLE = new SnapGrid(null, SIN2_RHO, SIN2_DEVIATION, SIN2_SEPARATION, 2.4e-15,
-                JUNCTION_REACH, CELL, CELL_PAD, 0);
+        static final SnapGrid DOUBLE = new SnapGrid(null, SIN2_RHO, SIN2_DEVIATION, SIN2_SEPARATION, 1.1e-15,
+                2.4e-15, JUNCTION_REACH, CELL, CELL_PAD, 0);
 
         private final FixedLonLatGrid fixed;
         final double sin2Rho, sin2Deviation, sin2Separation;
+        // an upper bound on kappa rho, in rad
+        final double deviation;
         // the bound on the sine of the deviation in the floating point filter farFromGreatCircle, with its margin
         final double farDeviation;
         // a chord: a site farther than this from the unit vector of a junction is farther than rho from it
@@ -112,12 +115,13 @@ final class GeographicSnapRounder {
         final double boxPad;
 
         private SnapGrid(FixedLonLatGrid fixed, double sin2Rho, double sin2Deviation, double sin2Separation,
-                         double farDeviation, double junctionReach, double junctionCell, double junctionPad,
-                         double boxPad) {
+                         double deviation, double farDeviation, double junctionReach, double junctionCell,
+                         double junctionPad, double boxPad) {
             this.fixed = fixed;
             this.sin2Rho = sin2Rho;
             this.sin2Deviation = sin2Deviation;
             this.sin2Separation = sin2Separation;
+            this.deviation = deviation;
             this.farDeviation = farDeviation;
             this.junctionReach = junctionReach;
             this.junctionCell = junctionCell;
@@ -143,9 +147,19 @@ final class GeographicSnapRounder {
         static SnapGrid fixed(FixedLonLatGrid grid) {
             double reach = grid.rho() * (1 + 1e-9) + 1e-15;
             int cells = Math.min(20, -(Math.getExponent(reach) + 1));
-            return new SnapGrid(grid, grid.sin2Rho(), grid.sin2Deviation(), grid.sin2Separation(),
+            return new SnapGrid(grid, grid.sin2Rho(), grid.sin2Deviation(), grid.sin2Separation(), grid.deviation(),
                     grid.deviation() + 1.3e-15, reach, Math.scalb(1.0, cells), reach,
                     grid.rho() + grid.deviation() + 1e-15);
+        }
+
+        /**
+         * @param grid the double grid, or a fixed grid whose cell size is read in degrees
+         * @return the grid for the snap rounding
+         * @throws IllegalArgumentException if the cell size of a fixed grid is not allowed for longitudes and
+         *                                  latitudes ({@link FixedLonLatGrid#of})
+         */
+        static SnapGrid of(Grid grid) {
+            return grid.isFixed() ? fixed(FixedLonLatGrid.of(grid.cellSize())) : DOUBLE;
         }
 
         boolean isFixed() {
@@ -736,8 +750,8 @@ final class GeographicSnapRounder {
      * the exact one, so each vector is within &radic;3 u of its position. The computed normal n = a &times; d has an
      * error below (2&radic;2 + 2&radic;3) u |a| |d|, which tilts its plane by at most &tau; =
      * 10<sup>&minus;15</sup> |a| |d| / |n|; the sine of the distance is computed within
-     * 6&middot;10<sup>&minus;16</sup> + &tau;, plus a relative error of a few u that the factor 1 + 10<sup>&minus;9</sup>
-     * covers. A sine above &tau; + 2.4&middot;10<sup>&minus;15</sup> thus exceeds &kappa;&rho; =
+     * 6&middot;10<sup>&minus;16</sup> + &tau;, plus a relative error of a few u that the factor
+     * 1 + 10<sup>&minus;9</sup> covers. A sine above &tau; + 2.4&middot;10<sup>&minus;15</sup> thus exceeds &kappa;&rho; =
      * 1.1&middot;10<sup>&minus;15</sup>. On a fixed grid, {@code deviation} is an upper bound on &kappa;&rho; plus the
      * same 1.3&middot;10<sup>&minus;15</sup>.
      */

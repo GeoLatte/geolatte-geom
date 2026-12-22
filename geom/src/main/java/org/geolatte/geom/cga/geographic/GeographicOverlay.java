@@ -21,6 +21,7 @@
 package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.*;
+import org.geolatte.geom.cga.Grid;
 import org.geolatte.geom.cga.Overlay;
 import org.geolatte.geom.cga.geographic.GeographicOverlayGraph.Node;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
@@ -57,6 +58,27 @@ import java.util.Objects;
  *     be joined, and parts that are thinner can collapse; these are dropped.</li>
  * </ul>
  *
+ * <p><b>Fixed grids.</b> Each operation has an overload that rounds the result to a {@link Grid}: the double grid
+ * above, or a fixed grid of longitudes and latitudes, whose cell size g is read in degrees, such as
+ * {@code Grid.fixed("0.000001")}. The cell size must lie between 10<sup>&minus;10</sup> and 1, and divide 90, so
+ * that the poles and the antimeridian are nodes. The operation is still decided exactly on the operands, and only
+ * its result is rounded, now with a snap radius &rho; of about 0.71 g degrees of arc, half the diagonal of a cell
+ * at the equator (see {@code docs/geographic-fixed-grid.md}):</p>
+ * <ul>
+ *     <li>the result is valid, and every vertex is a node of the grid, with the longitude 0 at the poles;</li>
+ *     <li>a vertex or point of the exact result moves to its <i>owner</i>, the nearest vertex of the result, at
+ *     most &rho; away; parts of the exact result that meet in a point meet in its owner;</li>
+ *     <li>the boundary, the lines and the points of the result lie within &kappa;&rho; = 1.1 &rho; of those of the
+ *     exact result, and the other way round;</li>
+ *     <li>parts of the exact result within &rho; of each other can be joined, and parts thinner than about
+ *     &kappa;&rho; can collapse: a polygon or line whose vertices all have one owner becomes a point, which is
+ *     dropped.</li>
+ * </ul>
+ * <p>Rounding the result again can change it: an edge of the result can pass within &rho; of a vertex. The overlay
+ * needs a position farther than 2&kappa;&rho; from the operands; for operands that cover the globe densely
+ * compared with the cell size there may be none, and the operations throw an {@code IllegalArgumentException}.
+ * {@link #reducePrecision} rounds a single geometry to a grid.</p>
+ *
  * <p>The exterior ring of each polygon of the result is its ring with the largest region on its right: for a
  * polygon smaller than a hemisphere, its outer boundary. A result that covers the whole ellipsoid (such as the
  * union of a polygon and its complement) cannot be represented as a {@code Polygon}: the operations throw an
@@ -81,11 +103,29 @@ public final class GeographicOverlay {
     }
 
     /**
+     * @param grid the grid: {@link Grid#DOUBLE}, or a fixed grid in degrees, such as {@code Grid.fixed("0.000001")}
+     * @return the points common to both geometries, rounded to the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry)}, or if the cell size of the grid
+     *                                  is not allowed, or no position away from the operands is found
+     */
+    public static <P extends Position> Geometry<P> intersection(Geometry<P> a, Geometry<P> b, Grid grid) {
+        return overlay(a, b, Overlay.Operation.INTERSECTION, grid);
+    }
+
+    /**
      * @return the points of either geometry
      * @throws IllegalArgumentException as {@link #intersection}
      */
     public static <P extends Position> Geometry<P> union(Geometry<P> a, Geometry<P> b) {
         return overlay(a, b, Overlay.Operation.UNION);
+    }
+
+    /**
+     * @return the points of either geometry, rounded to the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     */
+    public static <P extends Position> Geometry<P> union(Geometry<P> a, Geometry<P> b, Grid grid) {
+        return overlay(a, b, Overlay.Operation.UNION, grid);
     }
 
     /**
@@ -97,6 +137,14 @@ public final class GeographicOverlay {
     }
 
     /**
+     * @return the points of the first geometry that are not points of the second, rounded to the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     */
+    public static <P extends Position> Geometry<P> difference(Geometry<P> a, Geometry<P> b, Grid grid) {
+        return overlay(a, b, Overlay.Operation.DIFFERENCE, grid);
+    }
+
+    /**
      * @return the points of exactly one of the geometries
      * @throws IllegalArgumentException as {@link #intersection}
      */
@@ -105,12 +153,40 @@ public final class GeographicOverlay {
     }
 
     /**
+     * @return the points of exactly one of the geometries, rounded to the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     */
+    public static <P extends Position> Geometry<P> symDifference(Geometry<P> a, Geometry<P> b, Grid grid) {
+        return overlay(a, b, Overlay.Operation.SYM_DIFFERENCE, grid);
+    }
+
+    /**
      * @return the union of the elements of the geometry: its point set, as a valid geometry
      * @throws IllegalArgumentException as {@link #intersection}
      */
     public static <P extends Position> Geometry<P> unaryUnion(Geometry<P> geometry) {
+        return unaryUnion(geometry, Grid.DOUBLE);
+    }
+
+    /**
+     * @return the union of the elements of the geometry: its point set, as a valid geometry, rounded to the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     */
+    public static <P extends Position> Geometry<P> unaryUnion(Geometry<P> geometry, Grid grid) {
         return overlay(geometry, Geometries.mkEmptyGeometryCollection(geometry.getCoordinateReferenceSystem()),
-                Overlay.Operation.UNION);
+                Overlay.Operation.UNION, grid);
+    }
+
+    /**
+     * Reduces the precision of a geometry to a grid: rounds it to the grid, and makes it valid. This is the same as
+     * {@link #unaryUnion(Geometry, Grid)}: overlapping elements are merged, crossing lines are noded, and parts that
+     * collapse to a lower dimension are dropped.
+     *
+     * @return the geometry, rounded to the grid, as a valid geometry
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     */
+    public static <P extends Position> Geometry<P> reducePrecision(Geometry<P> geometry, Grid grid) {
+        return unaryUnion(geometry, grid);
     }
 
     /**
@@ -118,7 +194,17 @@ public final class GeographicOverlay {
      * @throws IllegalArgumentException as {@link #intersection}
      */
     public static <P extends Position> Geometry<P> overlay(Geometry<P> a, Geometry<P> b, Overlay.Operation op) {
+        return overlay(a, b, op, Grid.DOUBLE);
+    }
+
+    /**
+     * @return the result of the operation on the geometries, rounded to the grid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry, Grid)}
+     */
+    public static <P extends Position> Geometry<P> overlay(Geometry<P> a, Geometry<P> b, Overlay.Operation op,
+                                                           Grid grid) {
         Objects.requireNonNull(op);
+        GeographicSnapRounder.SnapGrid snapGrid = GeographicSnapRounder.SnapGrid.of(Objects.requireNonNull(grid));
         GeographicElements ea = GeographicElements.withMeasures(a), eb = GeographicElements.withMeasures(b);
         CoordinateReferenceSystem<P> crs = a.getCoordinateReferenceSystem();
         int dimension = resultDimension(op, typeDimension(a), typeDimension(b));
@@ -129,7 +215,7 @@ public final class GeographicOverlay {
             throw new IllegalArgumentException("The result is the whole ellipsoid, which a Polygon cannot represent");
         }
         if (selection.isEmpty()) return empty(dimension, crs);
-        GeographicOverlayGraph graph = new GeographicOverlayGraph(ea, eb, selection, op);
+        GeographicOverlayGraph graph = new GeographicOverlayGraph(ea, eb, selection, op, snapGrid);
         graph.label();
         graph.select(Overlay.Operation.UNION);
         return build(GeographicOverlayResult.of(graph, Overlay.Operation.UNION), dimension, crs);

@@ -25,6 +25,7 @@ import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.curve.HilbertCurve;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 import static org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates.*;
 
@@ -47,10 +48,14 @@ import static org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates.*;
  *     for its offset curves, which are rings with winding numbers.</li>
  * </ul>
  *
- * <p>A reference position R, at more than 10<sup>&minus;13</sup> rad from every input edge and point, gets its
- * depths from the input rings ({@link GeographicRelateComputer#leftOf}); for a result, its depth is 1 if the
- * operation holds for them. The snapped rings lie within &kappa;&rho; of the rings they come from and are homotopic
- * to them in that band, which R avoids, so this is also its depth in the snapped arrangement. Each connected
+ * <p>The graph of a result can be rounded to a fixed grid of longitudes and latitudes
+ * ({@link GeographicSnapRounder.SnapGrid}); the graph of two geometries is rounded to the double grid.</p>
+ *
+ * <p>A reference position R, at more than 10<sup>&minus;13</sup> rad from every input edge and point (on a fixed
+ * grid: more than twice the bound &kappa;&rho; on the deviation, if that is larger), gets its depths from the input
+ * rings ({@link GeographicRelateComputer#leftOf}); for a result, its depth is 1 if the operation holds for them.
+ * The snapped rings lie within &kappa;&rho; of the rings they come from and are homotopic to them in that band,
+ * which R avoids, so this is also its depth in the snapped arrangement. Each connected
  * component is then labelled by a walk ({@link Walks}) across the snapped ring edges, from the start node of the
  * previous component, or from R, and the depths are propagated around the nodes and along the edges, as in
  * {@link GeographicRelateComputer}. See {@code docs/geographic-overlay.md}.</p>
@@ -59,10 +64,13 @@ final class GeographicOverlayGraph {
 
     static final int A = 0, B = 1;
 
-    // the squared sine of the minimum distance of the reference position to the input: 1e-13 rad, far beyond the
-    // deviation of the snapped edges
+    // the squared sine of the minimum distance of the reference position to the input on the double grid: 1e-13
+    // rad, far beyond the deviation of the snapped edges
     private static final double SIN2_REFERENCE = 1e-26;
     private static final double REFERENCE_BOX = 1.1e-13;
+
+    // the number of random positions tried for a reference position
+    private static final int REFERENCE_ATTEMPTS = 100_000;
 
     static final class Node {
         final int id;
@@ -176,6 +184,9 @@ final class GeographicOverlayGraph {
     private final Map<Integer, double[]> measures;   // {z, m} of the input vertices, per site; null if none
     // for a graph of a selection: the operation that was selected; null for a graph of two geometries
     private final Overlay.Operation operation;
+    // the minimum distance of the reference positions to the input in rad, its squared sine (rounded up) and the
+    // padding of its box
+    private final double referenceDistance, sin2Reference, referenceBox;
 
     // the reference position and its depths per geometry; a second one, for nodes antipodal to the first
     NVector reference, reference2;
@@ -189,11 +200,23 @@ final class GeographicOverlayGraph {
      *
      * <p>The reference position avoids the input of both operands, and its depth is the operation applied to its
      * depths in a and b: 1 if it is in the result, 0 otherwise.</p>
+     *
+     * @param grid the grid the result is rounded to
      */
     GeographicOverlayGraph(GeographicElements a, GeographicElements b, GeographicSelection selection,
-                           Overlay.Operation op) {
+                           Overlay.Operation op, GeographicSnapRounder.SnapGrid grid) {
         this.elements = new GeographicElements[]{a, b};
         this.operation = op;
+        if (grid.isFixed() && 2 * grid.deviation > 1e-13) {
+            // Lemma 1 of the overlay needs more than kappa rho; eps^2 exceeds sin^2 eps
+            this.referenceDistance = 2 * grid.deviation;
+            this.sin2Reference = referenceDistance * referenceDistance;
+            this.referenceBox = 1.1 * referenceDistance;
+        } else {
+            this.referenceDistance = 1e-13;
+            this.sin2Reference = SIN2_REFERENCE;
+            this.referenceBox = REFERENCE_BOX;
+        }
         // the arcs of the runs, segment by segment
         List<GeographicSnapRounder.Arc> arcs = new ArrayList<>();
         Map<GeographicRelateComputer.Node, GeographicSnapRounder.Junction> junctions = new HashMap<>();
@@ -220,7 +243,8 @@ final class GeographicOverlayGraph {
             if (n.vertex != null) points.add(n.vertex);
             else junctionPoints.add(junctions.computeIfAbsent(n, GeographicOverlayGraph::junction));
         }
-        GeographicSnapRounder.SnappedArcs snapped = GeographicSnapRounder.snapArcs(arcs, points, junctionPoints);
+        GeographicSnapRounder.SnappedArcs snapped = GeographicSnapRounder.snapArcs(arcs, points, junctionPoints,
+                grid);
         this.sites = snapped.sites;
         this.bySite = new Node[sites.size()];
         this.measures = selectionMeasures(selection, snapped);
@@ -340,6 +364,9 @@ final class GeographicOverlayGraph {
     GeographicOverlayGraph(GeographicElements a, GeographicElements b) {
         this.elements = new GeographicElements[]{a, b};
         this.operation = null;
+        this.referenceDistance = 1e-13;
+        this.sin2Reference = SIN2_REFERENCE;
+        this.referenceBox = REFERENCE_BOX;
         List<NVector[]> chains = new ArrayList<>();
         List<NVector> points = new ArrayList<>();
         for (GeographicElements e : elements) {
@@ -527,9 +554,9 @@ final class GeographicOverlayGraph {
             }
         }
         BoxTree tree = new BoxTree(boxes);
-        reference = Walks.reference(p -> nearInput(tree, segments, p));
+        reference = reference(p -> nearInput(tree, segments, p));
         NVector r = reference;
-        reference2 = Walks.reference(q -> nearInput(tree, segments, q) || samePosition(q, r) || antipodal(q, r));
+        reference2 = reference(q -> nearInput(tree, segments, q) || samePosition(q, r) || antipodal(q, r));
         for (int g = 0; g < 2; g++) referenceDepth[g] = depthAt(elements[g], reference);
         if (operation != null) {
             // the graph is that of the result: R is in it or not
@@ -541,19 +568,28 @@ final class GeographicOverlayGraph {
         for (int g = 0; g < 2; g++) reference2Depth[g] = referenceDepth[g] + crossings[g];
     }
 
-    // whether p lies within 1e-13 rad of an input point or edge
-    private static boolean nearInput(BoxTree tree, List<NVector[]> segments, NVector p) {
+    private NVector reference(Predicate<NVector> rejected) {
+        NVector r = Walks.reference(rejected, REFERENCE_ATTEMPTS);
+        if (r == null) {
+            throw new IllegalArgumentException("No reference position at more than " + referenceDistance
+                    + " rad from the input was found: the grid is too coarse for the input");
+        }
+        return r;
+    }
+
+    // whether p lies within the reference distance of an input point or edge
+    private boolean nearInput(BoxTree tree, List<NVector[]> segments, NVector p) {
         double[] u = BoxTree.unit(p), box = new double[6];
         for (int k = 0; k < 3; k++) {
-            box[k] = u[k] - REFERENCE_BOX;
-            box[k + 3] = u[k] + REFERENCE_BOX;
+            box[k] = u[k] - referenceBox;
+            box[k + 3] = u[k] + referenceBox;
         }
         boolean[] near = {false};
         tree.query(box, item -> {
             if (near[0]) return;
             NVector[] s = segments.get(item);
-            near[0] = s.length == 1 ? compareDistance(p, s[0], SIN2_REFERENCE) <= 0
-                    : compareEdgeDistance(p, s[0], s[1], SIN2_REFERENCE) <= 0;
+            near[0] = s.length == 1 ? compareDistance(p, s[0], sin2Reference) <= 0
+                    : compareEdgeDistance(p, s[0], s[1], sin2Reference) <= 0;
         });
         return near[0];
     }

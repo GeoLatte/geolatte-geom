@@ -115,13 +115,24 @@ final class Walks {
      * result is reproducible. A rejected set of positions on finitely many edges has measure zero, so this ends.
      */
     static NVector reference(Predicate<NVector> rejected) {
+        return reference(rejected, Integer.MAX_VALUE);
+    }
+
+    /**
+     * A reference position that is not rejected, as {@link #reference(Predicate)}, among at most the given number of
+     * positions: for a rejected set that need not have measure zero.
+     *
+     * @return the position, or null if all were rejected
+     */
+    static NVector reference(Predicate<NVector> rejected, int attempts) {
         SplittableRandom random = new SplittableRandom(0x6e7665637409L);
-        while (true) {
+        for (int i = 0; i < attempts; i++) {
             double lon = 360 * random.nextDouble() - 180;
             double lat = Math.toDegrees(Math.asin(2 * random.nextDouble() - 1));
             NVector p = NVector.of(lon, lat);
             if (!rejected.test(p)) return p;
         }
+        return null;
     }
 
     /**

@@ -22,6 +22,7 @@ package org.geolatte.geom;
 
 import org.geolatte.geom.cga.IntersectionMatrix;
 import org.geolatte.geom.cga.BufferParameters;
+import org.geolatte.geom.cga.Grid;
 import org.geolatte.geom.cga.geographic.GeographicArea;
 import org.geolatte.geom.cga.geographic.GeographicBuffer;
 import org.geolatte.geom.cga.geographic.GeographicBoundary;
@@ -42,7 +43,8 @@ import org.geolatte.geom.cga.geographic.GeographicValidity;
  * ({@link org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates}): {@link GeographicRelate},
  * {@link GeographicValidity}, {@link GeographicSimplicity} and {@link GeographicBoundary}. Their results are exact
  * for the given coordinates. The overlay operations ({@link GeographicOverlay}) decide exactly, and snap round
- * their results to positions with double longitudes and latitudes.</p>
+ * their results to positions with double longitudes and latitudes, or to a fixed grid of longitudes and
+ * latitudes.</p>
  */
 public class DefaultGeographicGeometryOperations implements GeographicGeometryOperations {
 
@@ -165,6 +167,40 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
     @Override
     public <P extends G2D> Geometry<P> unaryUnion(Geometry<P> geometry) {
         return GeographicOverlay.unaryUnion(geometry);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> intersection(Geometry<P> geometry, Geometry<P> other, Grid grid) {
+        checkSameCrs(geometry, other);
+        return GeographicOverlay.intersection(geometry, other, grid);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> union(Geometry<P> geometry, Geometry<P> other, Grid grid) {
+        checkSameCrs(geometry, other);
+        return GeographicOverlay.union(geometry, other, grid);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> difference(Geometry<P> geometry, Geometry<P> other, Grid grid) {
+        checkSameCrs(geometry, other);
+        return GeographicOverlay.difference(geometry, other, grid);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> symmetricDifference(Geometry<P> geometry, Geometry<P> other, Grid grid) {
+        checkSameCrs(geometry, other);
+        return GeographicOverlay.symDifference(geometry, other, grid);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> unaryUnion(Geometry<P> geometry, Grid grid) {
+        return GeographicOverlay.unaryUnion(geometry, grid);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> reducePrecision(Geometry<P> geometry, Grid grid) {
+        return GeographicOverlay.reducePrecision(geometry, grid);
     }
 
     @Override

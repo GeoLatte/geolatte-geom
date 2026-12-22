@@ -14,7 +14,8 @@
  *
  * <p>The design is described in {@code docs/geographic-operations.md}, the relate engine and validity in
  * {@code docs/geographic-relate.md}, the snap rounding and its proofs in {@code docs/geographic-snap-rounding.md}, the
- * overlay in {@code docs/geographic-overlay.md}, the area and distance in {@code docs/geographic-area-distance.md}, the buffer in {@code docs/geographic-buffer.md},
+ * overlay in {@code docs/geographic-overlay.md}, its fixed grids in {@code docs/geographic-fixed-grid.md}, the area and
+ * distance in {@code docs/geographic-area-distance.md}, the buffer in {@code docs/geographic-buffer.md},
  * and the derivations of the bounds in {@code docs/geographic-measures.md},
  * {@code docs/geographic-kernel.md} and {@code docs/geographic-snap-bound.md}.</p>
  */

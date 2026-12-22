@@ -8,6 +8,9 @@ import org.geolatte.geom.geodesic.Geodesic;
 import org.geolatte.geom.geodesic.GeodesicMask;
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.List;
+
 import static org.geolatte.geom.builder.DSL.*;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.WGS84;
 import static org.junit.Assert.*;
@@ -247,6 +250,35 @@ public class GeographicGeometryOperationsTest {
         assertInvalid(() -> ops.union(SQUARE, ops.reverse(SQUARE)));
         GeographicCoordinateReferenceSystem<G2D> nad27 = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4267);
         assertInvalid(() -> ops.intersection(SQUARE, polygon(nad27, ring(g(0, 0), g(10, 0), g(10, 10), g(0, 0)))));
+    }
+
+    /**
+     * The crossings of the meridian 10 with the parallels of the other polygon lie within the snap radius of the
+     * nodes (10, 0) and (10, 5) of the grid of half a degree.
+     */
+    @Test
+    public void overlayOnAGrid() {
+        org.geolatte.geom.cga.Grid grid = org.geolatte.geom.cga.Grid.fixed("0.5");
+        Polygon<G2D> other = polygon(WGS84, ring(g(5.1, 0.2), g(15, 0.2), g(15, 5), g(5.1, 5), g(5.1, 0.2)));
+        Geometry<G2D> intersection = ops.intersection(SQUARE, other, grid);
+        assertEquals(5, intersection.getNumPositions());
+        assertTrue(ops.equalsTopologically(intersection,
+                polygon(WGS84, ring(g(5, 0), g(10, 0), g(10, 5), g(5, 5), g(5, 0)))));
+        List<Geometry<G2D>> results = Arrays.asList(intersection, ops.union(SQUARE, other, grid),
+                ops.difference(SQUARE, other, grid), ops.symmetricDifference(SQUARE, other, grid));
+        for (Geometry<G2D> r : results) {
+            assertTrue(ops.isValid(r));
+            for (G2D p : r.getPositions()) {
+                assertEquals(0, p.getLon() % 0.5, 0);
+                assertEquals(0, p.getLat() % 0.5, 0);
+            }
+        }
+        assertEquals(results.get(1), ops.unaryUnion(geometrycollection(SQUARE, other), grid));
+        assertEquals(results.get(1), ops.reducePrecision(geometrycollection(SQUARE, other), grid));
+        assertEquals(ops.union(SQUARE, other), ops.union(SQUARE, other, org.geolatte.geom.cga.Grid.DOUBLE));
+        assertInvalid(() -> ops.reducePrecision(SQUARE, org.geolatte.geom.cga.Grid.fixed("0.7")));
+        GeographicCoordinateReferenceSystem<G2D> nad27 = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4267);
+        assertInvalid(() -> ops.union(SQUARE, polygon(nad27, ring(g(0, 0), g(10, 0), g(10, 10), g(0, 0))), grid));
     }
 
     @Test
