@@ -2,8 +2,9 @@
 
 *Design note for research item R4 of [`geographic-operations.md`](geographic-operations.md), 21 December 2026.
 Revised 22 December 2026 for G12–G16: the overlay now selects its result on the exact arrangement and rounds only the
-selection (G16), with the snap rounding of arcs between junctions (G15). Status: design, not implemented. The
-decisions of §12 were taken on 21 December 2026.*
+selection (G16), with the snap rounding of arcs between junctions (G15). The decisions of §12 were taken on
+21 December 2026. Status: F1, the grid geometry, is implemented (`FixedLonLatGrid`, 22 December 2026); F2–F5 are
+open (§13).*
 
 The planar overlay can snap round its result to a fixed grid with a decimal cell size, such as `Grid.fixed("0.001")`
 ([`exact-cga.md`](exact-cga.md), *Fixed grids*). This note does the same for geographic geometries: a grid of
@@ -87,8 +88,9 @@ counts.
 - **Vectors.** ∠(p, V(q)) ≤ ∠(p, U(ℓ*)) + ∠(U(ℓ*), U(q)) + ∠(U(q), V(q)). The last term is at most e_V, and the
   first is 0 for a constructed p and at most e_V for an input vertex. ∎
 
-The bound is reached near the equator, at a cell corner. Every node rounding is checked exactly against r_G, as
-`LonLatGrid.snap` checks its radius now. The theorem shows that the check cannot fail; a failure would throw.
+The bound is reached near the equator, at a cell corner. Every node rounding is checked exactly, against a radius
+r_C ≥ r_G (below), as `LonLatGrid.snap` checks its radius. The theorem shows that the check cannot fail; a failure
+would throw.
 
 **The window bound of R4.** On the double grid the conversion error of `toLatLon` is as large as the cell, so
 `LonLatGrid.snap` needs a window of 13 × 17 candidates, which is not proven sufficient for every input (R11). On a
@@ -116,14 +118,18 @@ be the nearest one. So the open step of the window theorem does not affect fixed
 κρ is the deviation bound of the snap note, with κ = 1.1. For g ≥ 10⁻⁹ the corrections in r_G are below 10⁻³ of the
 cell, so ρ is, to that accuracy, the half diagonal √2·g/2 of an equatorial cell.
 
-**Rigorous constants.** The radii are defined by their thresholds (snap §9). For g ≤ 1°, 2 asin(y/2) ≤ y(1 + 10⁻⁴)
-with y = √(A² + B²), so r̄_G = √(A² + B²)(1 + 10⁻⁴) + 2 e_V is an upper bound on r_G. It is computed in `BigDecimal`
-with an upper bound on π. Then:
-- sin²ρ is ((1 + 10⁻³) r̄_G)² rounded up, so ρ ≥ (1 + 10⁻³) r̄_G;
-- sin²(κρ) is (κ (1 + 10⁻³) r̄_G)² rounded up, with a relative margin as for the double grid;
-- the separation of snap §6 is checked at (10⁻³ r̄_G − 1.12·10⁻¹⁶)², rounded down.
+**Rigorous constants.** The radii are defined by their thresholds, squared sines that are doubles (snap §9). For
+g ≤ 1°, 2 asin(y/2) ≤ y(1 + 10⁻⁴) with y = √(A² + B²), so r̄_G = √(A² + B²)(1 + 10⁻⁴) + 2 e_V is an upper bound on
+r_G. It is computed in `BigDecimal` with upper bounds on π and √2. Then, each rounded in the safe direction:
+- the rounding check uses s_C = r̄_G² rounded up. Its radius r_C = asin √s_C is at least r_G, and replaces r_G in
+  r_X and ρ_F above;
+- sin²ρ is ((1 + 10⁻³) r̄_G)² rounded up, so ρ ≥ (1 + 10⁻³) r̄_G. Since asin has a derivative of at least 1,
+  ρ − r_C ≥ √(sin²ρ) − √s_C ≥ (10⁻³ − 2⁻⁵²) r̄_G, which is at least 1.2·10⁻¹⁵, more than e_X and e_β;
+- sin²(κρ) is bounded by κ² sin²ρ, rounded up, since κ sin t ≥ sin κt for κ ≥ 1;
+- the separation of snap §6 is checked at ((1 − 10⁻⁶)(√(sin²ρ) − √s_C − e_β))², rounded down, whose angle is at
+  most ρ − r_C − e_β = ρ − ρ_F.
 
-No transcendental function is evaluated.
+No transcendental function is evaluated; the square roots are taken in `BigDecimal` with directed rounding.
 
 ## 4. Snap rounding on the grid
 
@@ -286,6 +292,12 @@ reproduce JTS on lon/lat data. The caps reuse the proven machinery of the snap n
 
 ## 10. Implementation
 
+**The grid (F1).** `FixedLonLatGrid` (package `cga.geographic.exact`) implements §2 and §3: `node` rounds a
+longitude and latitude, `snap` rounds a vertex or a constructed vector to its node and checks the distance against
+s_C, and `isNode` tells whether a vertex is its own node. It provides the thresholds `sin2Covering`, `sin2Rho`,
+`sin2Deviation` and `sin2Separation` of §3, and upper bounds on the angles (`coveringRadius`, `rho`, `deviation`)
+for floating point filters.
+
 **A grid object for the snap rounder.** `GeographicSnapRounder` and `GeographicOverlayGraph` hard-code the double
 grid. They get a parameter object with the grid's rounding and its constants. The double grid becomes one instance
 of it, with the present values, so the results on the double grid do not change.
@@ -317,11 +329,16 @@ same cause in the plane. How often anchors arise with dense data on the grid is 
 
 ## 11. Verification
 
-- **Theorem 1:** a test of the rounding bound, in the style of `SnapBoundTest`:
+- **Theorem 1:** a test of the rounding bound, in the style of `SnapBoundTest` (`FixedLonLatGridTest`, F1):
   - random positions, and constructed worst cases: cell corners at the equator, near ±180°, and near the poles;
   - halves (λ/g + ½ an integer) and positions whose `toLatLon` lands on either side of a half;
   - junction vectors from `round`, and the same junction from different pairs of edges (one node);
   - every g of the table in §3.
+
+  It also checks the exact rounding next to halves, the radii of §3 against values computed to 70 digits, and the
+  table. With 20 000 samples per set (1.4 million positions over ten grids), the largest distance is 0.9945 r_G for
+  g = 10⁻¹⁰, 0.99995 r_G for 10⁻⁸, and closer to r_G for coarser grids, always at an equatorial cell corner. So the
+  bound is tight.
 - **Snap rounding of arcs** (`GeographicSnapRounderTest`), on several grids, with the exact property checks of
   snap §12 and §14.7, plus: every vertex is a node, every end and point moves to its owner within ρ, every chord
   lies within κρ of its arc.
@@ -371,7 +388,7 @@ the grid (§7).
 
 | Phase | Content |
 |---|---|
-| F1 | Grid geometry: the rounding of §2 and §3, the radii with directed rounding, the Theorem 1 test |
+| F1 | Grid geometry: the rounding of §2 and §3, the radii with directed rounding, the Theorem 1 test. **Done** (22 December 2026) |
 | F2 | `snapArcs` with a grid parameter: candidates and owners for vertex ends and points, the quarter cut for vertex ends that are not nodes, anchors as nodes with the check of §5 (c), the constants of §10; the double grid unchanged. The conditioning lemma of §5 (c) |
 | F3 | Overlay on the grid: the reference distance, Z and M, the API overloads and `reducePrecision` |
 | F4 | Buffer on the grid, through `reducePrecision` |

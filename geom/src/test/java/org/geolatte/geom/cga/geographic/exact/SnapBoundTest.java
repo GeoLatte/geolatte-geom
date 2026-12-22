@@ -32,8 +32,8 @@ public class SnapBoundTest {
     private static final int N = Integer.getInteger("snapbound.samples", 1500);
     private static final long SEED = Long.getLong("snapbound.seed", 7);
 
-    private static final MathContext MC = new MathContext(70, RoundingMode.HALF_EVEN);
-    private static final BigDecimal PI = new BigDecimal(
+    static final MathContext MC = new MathContext(70, RoundingMode.HALF_EVEN);
+    static final BigDecimal PI = new BigDecimal(
             "3.14159265358979323846264338327950288419716939937510582097494459230781640628620899862803482534211706798");
     private static final BigDecimal DEG = PI.divide(BigDecimal.valueOf(180), MC);
     private static final BigDecimal EPS = new BigDecimal("1e-75");
@@ -317,11 +317,11 @@ public class SnapBoundTest {
         }
     }
 
-    private static BigDecimal bd(double d) {
+    static BigDecimal bd(double d) {
         return new BigDecimal(d);
     }
 
-    private static BigDecimal[] bd(NVector v) {
+    static BigDecimal[] bd(NVector v) {
         // the exact components: the products of the factors
         return new BigDecimal[]{bd(v.getR()).multiply(bd(v.getC())), bd(v.getR()).multiply(bd(v.getS())),
                 bd(v.getZ())};
@@ -331,7 +331,7 @@ public class SnapBoundTest {
         return new BigDecimal[]{bd(v[0]), bd(v[1]), bd(v[2])};
     }
 
-    private static BigDecimal sin(BigDecimal x) {
+    static BigDecimal sin(BigDecimal x) {
         BigDecimal x2 = x.multiply(x, MC), term = x, sum = x;
         for (int n = 1; term.abs().compareTo(EPS) > 0; n++) {
             term = term.multiply(x2, MC).divide(BigDecimal.valueOf(-(2L * n) * (2L * n + 1)), MC);
@@ -350,7 +350,7 @@ public class SnapBoundTest {
     }
 
     // atan for |t| <= 1: three argument halvings, then the series
-    private static BigDecimal atan(BigDecimal t) {
+    static BigDecimal atan(BigDecimal t) {
         for (int i = 0; i < 3; i++) {
             t = t.divide(BigDecimal.ONE.add(BigDecimal.ONE.add(t.multiply(t, MC)).sqrt(MC)), MC);
         }
