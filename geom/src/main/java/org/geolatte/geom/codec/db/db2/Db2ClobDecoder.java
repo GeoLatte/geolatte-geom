@@ -6,28 +6,27 @@ import org.geolatte.geom.codec.WktDecoder;
 import org.geolatte.geom.codec.db.Decoder;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.sql.Clob;
 import java.sql.SQLException;
 
 /**
- * A {@code Decoder} for DB2 as used in Hibernate Spatial
- * <p>
- * Note: this Decoder is to be used in combination with the DB2 EWKT transform group created by David Adler. See the
- * Hibernate documentation for the DB2 Dialect.
- * <p>
- * Created by Adtech Geospatial, 2014
+ * Decodes WKT from David Adler's Db2 EWKT transform group used by Hibernate Spatial.
+ *
+ * @author Adtech Geospatial
  */
 public class Db2ClobDecoder implements Decoder<Clob> {
 
-    final private Integer srid;
+    private static final String SRID_PREFIX = "SRID=";
+    private final Integer srid;
 
     /**
-     * The EPSG code that will be prepended before decoding.
+     * Creates a decoder with a fallback spatial reference ID.
      *
-     * @param srid
+     * @param srid the EPSG code to use when the CLOB has no SRID prefix
      */
     public Db2ClobDecoder(Integer srid) {
         this.srid = srid;
@@ -35,14 +34,12 @@ public class Db2ClobDecoder implements Decoder<Clob> {
 
     @Override
     public Geometry<?> decode(Clob clob) {
-        String wkt = clobToString(clob);
+        String wkt = clobToString(clob).stripLeading();
         WktDecoder decoder = Wkt.newDecoder(Wkt.Dialect.DB2_WKT);
-        if (wkt.substring(0, 4).toUpperCase().startsWith("SRID")) {
-            return decoder.decode(wkt);
-        } else {
-            return decoder.decode(String.format("SRID=%d;%s", srid, wkt));
+        if (!wkt.regionMatches(true, 0, SRID_PREFIX, 0, SRID_PREFIX.length())) {
+            wkt = SRID_PREFIX + srid + ";" + wkt;
         }
-
+        return decoder.decode(wkt);
     }
 
     @Override
@@ -50,41 +47,13 @@ public class Db2ClobDecoder implements Decoder<Clob> {
         return true;
     }
 
-    /**
-     * @param clob - spatial value represented as WKT comes in as Clob type
-     * @return The spatial value as WKT String type
-     */
-    private String clobToString(Clob clob) {
-        InputStream in = null;
-        Reader in2 = null;
-        final char[] buffer = new char[0x10000];
-        StringBuilder out = new StringBuilder();
-        try {
-            in = clob.getAsciiStream();
-            in2 = new InputStreamReader(in);
-            int read;
-            do {
-                read = in2.read(buffer, 0, buffer.length);
-                if (read > 0) {
-                    out.append(buffer, 0, read);
-                }
-            } while (read >= 0);
-
+    private static String clobToString(Clob clob) {
+        try (Reader reader = new InputStreamReader(clob.getAsciiStream(), StandardCharsets.US_ASCII)) {
+            StringWriter text = new StringWriter();
+            reader.transferTo(text);
+            return text.toString();
         } catch (IOException | SQLException ex) {
-            throw new RuntimeException(ex);
-        } finally {
-            try {
-                if (in != null) {
-                    in.close();
-                }
-                if (in2 != null) {
-                    in2.close();
-                }
-            } catch (IOException e) {
-                // nothing to do
-            }
+            throw new RuntimeException("Failed to read the Db2 WKT CLOB", ex);
         }
-        return out.toString();
     }
-
 }
