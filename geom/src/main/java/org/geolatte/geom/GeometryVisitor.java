@@ -45,9 +45,11 @@ public interface GeometryVisitor<P extends Position> {
     public void  visit(LineString<P> lineString);
 
     /**
-     * Visits a <code>Polygon</code>.
+     * Visits a polygon once, including when it is empty. A visitor that needs the
+     * boundary rings can iterate over the polygon here, in exterior-then-interior order.
+     * The rings receive no separate callbacks during polygon traversal.
      *
-     * @param polygon
+     * @param polygon the polygon being visited
      */
     public void visit(Polygon<P> polygon);
 

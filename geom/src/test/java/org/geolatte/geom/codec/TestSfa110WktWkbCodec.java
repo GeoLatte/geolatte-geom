@@ -44,10 +44,10 @@ public class TestSfa110WktWkbCodec extends CodecUnitTestBase  {
         getWkbDecoder().decode(wkb);
     }
 
-    @Ignore
+    @Ignore("The inherited test expects a dimensionality mismatch. SFA 1.1.0 WKB drops Z on encoding, "
+            + "so the point can be decoded with a 2D CRS. See test_3d_crs_encoded().")
     @Test
     public void test_specified_crs_is_invalid() {
-       //WKB only supports 2D
     }
 
     @Override

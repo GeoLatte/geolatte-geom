@@ -53,7 +53,7 @@ Section 1 tracks defects across the library and its tests. B1–B10 come from th
 
 **Other source findings.** The following behaviours also affect the redesign. Their intended contracts need a decision before treating them as correctness failures.
 
-- `Polygon.accept` visits the polygon only. The source has a TODO for ring visits. Check existing visitors that process rings themselves before changing traversal.
+- **Resolved:** `Polygon.accept` calls `visit(Polygon)` once. The WKB writer encodes the rings inside that callback, and the transform visitor uses them to build one transformed polygon. The visitor API documents that callers can iterate the polygon to access its rings.
 - Packed and nested sequences compare and hash by representation. Section 5 proposes content-based equality across representations. `Position.toArray(dest)` allocates an empty array for an empty position even when the caller provides storage.
 - `SegmentIntersectionResult.point()` and `overlap()` use `Optional` for absence. Invalid collection inputs currently raise the documented `IllegalStateException`. Sections 2–4 discuss API alternatives.
 - `MultiLineString` implements raw `Linear`. Its varargs constructor and that of `MultiPolygon` have commented-out `@SafeVarargs` annotations, so callers get unchecked warnings.
