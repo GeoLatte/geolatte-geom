@@ -1,9 +1,17 @@
-# Review of the base package `org.geolatte.geom`
+# Package review of the `geolatte-geom` library
 
-*Analysis of the base package (not its subpackages) as input for an improved design for 2.0: bugs, clutter, package
+*Sections 1–8 began as a review of the base package as input for an improved design for 2.0: bugs, clutter, package
 structure and the move to Java 25. Written 18 November 2026 on branch `2.0` (after commit 6ffdce2); revised 2 December
-2026 with the design for value classes (section 6) and corrections. The review changed no code; the status column of
+2026 with the design for value classes (section 6) and corrections, and expanded 21 December 2026 with the JUnit 6
+review (section 9) and Hegel property-based testing evaluation (section 10). The review changed no code; the status column of
 the bug table tracks the fixes.*
+
+Build and release baseline checked 22 December 2026 at `b7e4ddf`. The branch POMs specify 2.0 for the parent and
+geometry library and 2.0.2 for the three GeoJSON modules. The latest release tags in this checkout are
+`geom-v1.13` and `geojson-v2.0.1`. The proposals below apply to the development branch.
+
+[Section 11](#11-review-of-the-geom-subpackages) extends the review to all 19 production subpackages of the
+`geom` module at the same revision. Sections 9–10 cover the test infrastructure across modules.
 
 Related documents:
 - [`migration.md`](migration.md): the API changes of 2.0 so far; the changes proposed here belong there too.
@@ -16,7 +24,7 @@ At commit 6ffdce2 the base package had about 80 files and about 8,500 lines. Pat
 
 ## 1. Confirmed bugs
 
-Each of these was reproduced by a small program (for B10, only that the default CRS is used) against the compiled classes (see 1.1).
+Section 1 tracks defects across the library and its tests. B1–B10 come from the original probe in section 1.1 (for B10 it checked the default CRS). B11–B14 were reproduced against the compiled library on 22 December 2026. B15 onward were identified by source inspection.
 
 | # | Where | Behaviour | Status |
 |---|---|---|---|
@@ -30,22 +38,26 @@ Each of these was reproduced by a small program (for B10, only that the default 
 | B8 | `Box.java:119` | `intersect` with an empty box returns `this` instead of an empty box. | open |
 | B9 | `ByteBuffer.java:191` | `get()` catches `BufferOverflowException`, but a read throws `BufferUnderflowException`, so the NIO exception reaches the caller instead of `BufferAccessException`. | open |
 | B10 | `Geometry.java:142` | A polygon or collection built from zero elements (e.g. `new Polygon<C3D>()`) silently gets an EPSG:-1 **2D** CRS, so a `Polygon<C3D>` can have a `C2D` CRS. | open |
+| B11 | `codec.db.db2.Db2ClobEncoder.accepts` | Always returns false. For the same point, `accepts(p)` returned false and `encode(p)` produced `SRID=0;POINT(1 2)`. A caller using the acceptance check skips a working encoder. | open |
+| B12 | `curve.MortonContext` constructor | Depth −1 produces zero subdivisions per axis. Depth 31 produces 2,147,483,647 instead of 2,147,483,648. Both constructors succeed with a unit-square extent. | open |
+| B13 | `crs.trans.EnvelopeTransform.forward` and `reverse` | Transforming only two opposite corners can exclude transformed points from the returned envelope. For the unit square and the map `(x−y, x+y)`, the forward envelope has X range [0, 0] and excludes the image (1, 1) of (1, 0). The reverse envelope also excludes the inverse image (0.5, −0.5) of that corner. | open |
+| B14 | `codec.db.db2.Db2ClobDecoder.decode` | An empty CLOB whose ASCII stream is empty throws `StringIndexOutOfBoundsException` at `substring(0, 4)`, before WKT parsing. Any input shorter than four characters takes this path. | open |
+| B15 | `Polygon(PositionSequence, crs)` | An empty sequence goes through `LinearRing` validation and throws, although the geometry model supports an empty polygon in the supplied CRS. | open |
+| B16 | `AbstractGeometryCollection.check` | An empty first member supplies the reference CRS, but a later empty member is skipped. With one empty and one non-empty member in different CRSs, acceptance depends on member order despite the documented condition applying only to non-empty members. | open |
+| B17 | `Polygon.iterator`, `AbstractGeometryCollection.iterator` | Calling `next()` after the last member accesses the backing array and throws `ArrayIndexOutOfBoundsException`. The iterator contract requires `NoSuchElementException`. | open |
+| B18 | `NestedPositionSequence.toString` | For *k* children, the loop copies the entire child array *k* times to read one child from each copy. Formatting therefore copies *k²* references. The visitor methods also make an avoidable copy per traversal. | open |
+| B19 | `Box` constructor and `isEmpty` | A box with just one empty corner passes the coordinate-order checks because empty coordinates read as NaN. It then reports non-empty because `isEmpty` requires both corners to be empty. | open |
+| B20 | `CodecUnitTestBase.test_encode_wkt` | The first fixture excluded from WKT encoding triggers `break`, skipping every later fixture in the map iteration, including encodable cases. | open |
+| B21 | `TestForIssue67` | The regression test constructs the actual and expected Oracle `SDOGeometry` but never compares them. An encoder returning incorrect fields can pass. | open |
+| B22 | `TestSettings`, `TestForIssue67` | The tests assign the process-wide Oracle SDO point setting without restoring its entry value. Later tests can inherit a different setting depending on execution order. | open |
 
-Smaller defects found by reading the code:
-- `new Polygon(emptySequence, crs)` throws ("Empty linear ring is not valid") instead of returning an empty polygon,
-  against the convention that absence is an empty geometry.
-- `SegmentIntersectionResult.point()` and `overlap()` return `Optional`, also against that convention.
-- `Polygon.accept` does not visit its rings (`Polygon.java:182`, TODO).
-- `MultiLineString` implements the raw type `Linear` instead of `Linear<P>`.
-- `AbstractGeometryCollection.check` throws `IllegalStateException` for bad arguments (should be
-  `IllegalArgumentException`). It compares the CRS of every element with that of the first, even when the first is
-  empty, and skips empty elements after the first.
-- The iterators of `Polygon` and `AbstractGeometryCollection` throw `ArrayIndexOutOfBoundsException` instead of
-  `NoSuchElementException` after the last element.
-- `NestedPositionSequence.toString` calls `getChildren()`, which copies the array, once per child; `accept` also
-  copies it.
-- `Position.toArray(dest)` ignores `dest` and returns a new array for an empty position.
-- `MultiLineString` and `MultiPolygon` have `@SafeVarargs` commented out, so callers get unchecked warnings.
+**Other source findings.** The following behaviours also affect the redesign. Their intended contracts need a decision before treating them as correctness failures.
+
+- `Polygon.accept` visits the polygon only. The source has a TODO for ring visits. Check existing visitors that process rings themselves before changing traversal.
+- Packed and nested sequences compare and hash by representation. Section 5 proposes content-based equality across representations. `Position.toArray(dest)` allocates an empty array for an empty position even when the caller provides storage.
+- `SegmentIntersectionResult.point()` and `overlap()` use `Optional` for absence. Invalid collection inputs currently raise the documented `IllegalStateException`. Sections 2–4 discuss API alternatives.
+- `MultiLineString` implements raw `Linear`. Its varargs constructor and that of `MultiPolygon` have commented-out `@SafeVarargs` annotations, so callers get unchecked warnings.
+- Section 11 records the live-list behaviour of `Choice` and the precedence of conflicting projection metadata. Both need an explicit input contract.
 
 ### 1.1 Reproduction
 
@@ -101,7 +113,7 @@ angles in the north-eastern quadrant.
 
 ## 3. Proposed package structure
 
-Today the base package depends on `cga` (`LineSegment`, `LineString.isRing`, `DefaultProjectedGeometryOperations`),
+Today the base package depends on `cga` (`LineSegment`, `LineString.isRing`, `DefaultProjectedGeometryOperations` and the geographic algorithms used by `DefaultGeographicGeometryOperations`),
 `codec` (`Geometry.toString`, serialization) and `jts` (`JTSGeometryOperations`), and each of these depends back on
 it. The target is that the base package holds the model, and everything else depends on it.
 
@@ -136,8 +148,15 @@ Two dependencies would remain, and are acceptable or can be hidden:
 
 ## 4. Adapting to Java 25
 
-The poms target Java 17 with maven-compiler-plugin 3.8.0. Moving to `<release>25</release>` with a current compiler
-plugin makes the following available.
+The [parent POM](../pom.xml) uses Maven Compiler Plugin 3.15.0. Production sources compile with
+`--release 17`, which sets the language level, available JDK APIs and class-file target. Tests default to
+`--release 25`. Both publishing workflows build on JDK 25. [CI](../.github/workflows/java-ci.yml) also runs
+on JDKs 17 and 21 with `-Dmaven.compiler.testRelease=17`, so shared tests must still compile at release 17.
+
+Records, sealed types, JPMS and the proposed list storage and utility methods can be adopted at release 17.
+Pattern switches and record patterns require release 21, as does using the `SequencedCollection` API.
+Flexible constructor bodies require release 25. Using those features in production requires a separate
+decision to raise the library's minimum Java version.
 
 1. **Sealed hierarchies.** All subclasses of `Geometry` and `Position` live in this package, and nothing extends them
    elsewhere in `geom` or `json-*`. So:
@@ -289,8 +308,8 @@ public record C3DM(double x, double y, double z, double m) implements Cartesian,
 
 ### 6.4 Impact
 
-- About 126 source lines have a `C2D` bound and about 10 a `G2D` bound, mostly in `ProjectedGeometryOperations`, its two
-  implementations, the measure operations and `GeographicGeometryOperations`. In addition, `measureAt` takes a `C2D`
+- The bound changes affect `ProjectedGeometryOperations`, its implementations, the measure operations,
+  `GeographicGeometryOperations` and `DefaultGeographicGeometryOperations`. In addition, `measureAt` takes a `C2D`
   parameter, and the `merge` and `extend` methods of `crs.CartesianCoordinateSystem2D` and `crs.EllipsoidalCoordinateSystem2D`
   return `CoordinateSystem<? extends C2D>` and `<? extends G2D>`.
 - `geometry.as(C2D.class)` on a 3D or measured geometry throws a `ClassCastException`; users write
@@ -323,13 +342,538 @@ early. Types that exclude null, which would allow larger values to be stored inl
    [`migration.md`](migration.md).
 2. Whether `Geometry.equals` stays exact or uses a tolerance, and whether NaN coordinates count as
    equal. For positions, 6.3 proposes exact, with NaN equal to NaN.
-3. Whether to target `<release>25</release>` directly, or release 21 with 25 as the tested JDK. Flexible constructor
-   bodies need 25.
+3. Whether the features in section 4 justify raising the production release above 17 and requiring users to upgrade.
 
 ## 8. Suggested order
 
+0. Upgrade the test infrastructure to JUnit 6 (section 9), retaining the existing regression coverage. Once the
+   migration passes, introduce Hegel for selected property tests (section 10).
 1. Fix the bugs of section 1, with regression tests.
-2. Move to Java 25 and turn the positions into records (section 6).
-3. Seal the geometry hierarchy, and introduce the other records and pattern-matching switches.
+2. Turn the positions into Java 17 records (section 6).
+3. Seal the geometry hierarchy, and introduce the other records. Defer pattern switches until the production release supports them.
 4. Move classes to their new packages (section 3).
 5. Remove the clutter (section 2).
+
+## 9. Upgrading to JUnit 6 and modernising the tests
+
+*Added 21 December 2026, based on the source tree at 0ed057a, with build settings and source counts refreshed at b7e4ddf. This section covers all Maven modules because the test
+infrastructure belongs in the parent POM. The recommendations are based on source inspection and the JUnit documentation.*
+
+### 9.1 Current situation
+
+| Item | Finding |
+|---|---|
+| Build | All five modules (`geom`, `json-core`, both Jackson adapters and the opt-in `benchmarks`) declare JUnit 4.13.2 separately, with test scope. The parent pins Surefire 3.6.0. Section 4 describes the build and CI release settings. |
+| Size | 244 Java files under `src/test` (198 in `geom`, 17 in `json-core`, 14 in each adapter and 1 in `benchmarks`). 1,520 occurrences of `@Test`, including documentation references; this is a source inventory, not the number of executed tests. |
+| Migration hotspots | 89 `@Test` annotations with `expected`, 5 with `timeout` (one combines both), 3 `@RunWith(Parameterized.class)` classes, and 2 `@Ignore` uses. There are also legacy `junit.framework.Assert` imports and one `TestCase` subclass, `TestMultiLineSdoCodec`. No `@Rule` or `@ClassRule` uses were found. |
+| Assertions | Mostly ordinary JUnit assertions and a handful of geometry-specific helpers. No Hamcrest matcher assertions or AssertJ dependency. |
+| Shared contracts | `json-core` produces a test-jar with 13 GeoJSON specifications. Each Jackson adapter has 13 concrete subclasses and its own mapper factory. The shared specifications must be migrated together with both consumers. |
+
+JUnit 6 supports the oldest CI runtime, Java 17. The resulting tests can serve as
+regression coverage during the position/geometry redesign. JUnit 6 also requires Surefire 3.0.0 or newer.
+
+### 9.2 Migration strategy and Maven configuration
+
+**Recommendation:** migrate directly to JUnit Jupiter 6, using the Vintage engine for a short transition. Pin JUnit
+6.1.3 as proposed in the December review and retain Surefire 3.6.0 with its unified JUnit Platform provider.
+Verify the selected versions in the initial build change. All JUnit dependencies should remain test-scoped, including
+those needed by the adapter modules when compiling and executing the shared test-jar.
+
+| Approach | Evaluation |
+|---|---|
+| Convert the entire suite in one commit | Technically feasible given the small number of runners and absence of rules. The 89 expected-exception tests and numerous message-bearing assertions make a mechanical change hard to review, and a discovery regression could go unnoticed. |
+| Use Vintage temporarily, then migrate by package/module | Preferred. First establish a working Platform build with the existing tests, then use small, reviewable conversions. Vintage is deprecated, so remove it at the end of the migration. |
+| Migrate to Jupiter 5 first | Adds another dependency upgrade without addressing a compatibility requirement in this project. JDK 17 already meets the JUnit 6 baseline. |
+
+Proposed parent POM additions (merge into the existing `properties`, `dependencyManagement` and existing Surefire configuration):
+
+```xml
+<properties>
+    <junit.version>6.1.3</junit.version>
+</properties>
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.junit</groupId>
+            <artifactId>junit-bom</artifactId>
+            <version>${junit.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <version>3.6.0</version>
+            <configuration>
+                <properties>
+                    <configurationParameters>
+                        junit.jupiter.params.argumentCountValidation = strict
+                    </configurationParameters>
+                </properties>
+            </configuration>
+        </plugin>
+    </plugins>
+</build>
+```
+
+Declare `org.junit.jupiter:junit-jupiter` with `test` scope in the modules, managed by the BOM. It includes the API,
+parameterized-test support and engine. Alternatively inherit that dependency from the parent, since every module
+uses it. During migration, retain `junit:junit:4.13.2` and add `org.junit.vintage:junit-vintage-engine` with test
+scope. The BOM aligns Jupiter, Platform and Vintage versions. Consider an explicit test dependency on
+`org.junit.platform:junit-platform-launcher` if needed for version alignment with the chosen Surefire/IDE. The
+strict argument-count setting detects accidentally ignored fixture columns. See the [JUnit build guide](https://docs.junit.org/6.1.3/running-tests/build-support.html)
+and [Surefire 3.6.0 usage](https://maven.apache.org/surefire-archives/surefire-3.6.0/maven-surefire-plugin/usage.html).
+
+### 9.3 Source migration
+
+| JUnit 4 | Jupiter 6 | GeoLatte considerations |
+|---|---|---|
+| `org.junit.Test`, `org.junit.Assert`, `junit.framework.Assert` | `org.junit.jupiter.api.Test`, `Assertions` | Move assertion messages from the first to the last argument. Check overloads, especially `assertEquals` on strings, numeric values and arrays. Incorrectly reordered strings can still compile. |
+| `@Before`, `@After`, `@BeforeClass` | `@BeforeEach`, `@AfterEach`, `@BeforeAll` | Keep default per-method instances. Static `@BeforeAll` fits dataset loading in `GeodTestRegressionTest` and `SnapBoundTest`. |
+| `@Test(expected = X.class)` | `assertThrows(X.class, () -> operation())` | Put setup outside the lambda. Only the operation expected to fail belongs inside it. Inspect the returned exception when its details form part of the contract. Use `assertThrowsExactly` only where exact exception type is required. |
+| `@Test(timeout = 5000)` | `@Timeout(5)` | For the four timeout cases in `CircularArcLinearizerIssue171Test` and the one in `TestForIssue171`, consider `threadMode = Timeout.ThreadMode.SEPARATE_THREAD` to preserve the JUnit 4 execution model. Retain the combined timeout and exception assertion. |
+| `@Ignore`, `Assume.assumeTrue` | `@Disabled`, `Assumptions.assumeTrue` | Preserve skip reasons and the sample-only reproducibility assertion in `GeodTestRegressionTest`. Review the two disabled codec tests before re-enabling them. |
+| `@RunWith(Parameterized.class)` | `@ParameterizedTest` and `@MethodSource` | See 9.4 for the three runners. |
+| `extends TestCase` | Ordinary Jupiter class | Remove the inheritance in `TestMultiLineSdoCodec`, replace its assertions and verify both tests execute. |
+
+An IDE's migration inspection or the OpenRewrite JUnit migration recipes can accelerate import, annotation and
+assertion rewrites. Assess the generated diff per package and manually review exception boundaries, overloads,
+timeouts and fixture lifecycles. Remove unused `public` modifiers on test methods/classes where appropriate.
+Keep public shared specifications and their inheritable test methods accessible to the adapter packages.
+
+### 9.4 Opportunities to simplify tests
+
+| Priority | Candidate | Proposed change |
+|---|---|---|
+| High | `TestByteBufferInvalidCharacters` | One parameterized method taking a character from a typed source, with `assertThrows(NumberFormatException.class, ...)`. Delete the constructor, field, `Object[]` wrappers and redundant `fail`. Include the character's integer value in diagnostics for control characters. Keep the existing character range and exclusions. |
+| High | `TestSqlServerCodec`, `TestSqlServerGeographyCodec` | Keep the XML fixtures and their case IDs. Use two parameterized methods for encoding and decoding with a common `@MethodSource`, or consider `@ParameterizedClass` (experimental in 6.1.3) if shared setup for each fixture is worth keeping. Preserve SRID and geometry type assertions for empty geometries, along with the binary representation checks. |
+| High | `CodecUnitTestBase` and `WktWkbCodecTestBase` | Replace the four fixture loops with named parameterized invocations per WKT/WKB case. Use a typed record for fixture data in place of `CodecTestInput` and its mutable public fields. An instance `@MethodSource` for the inherited tests needs `@TestInstance(Lifecycle.PER_CLASS)`, with explicit per-invocation setup for mutable state. A static source with dialect-specific fixture rows is an alternative. Prefer fresh buffers per invocation because they are mutable. Maintain separate encode/decode assertions and filter out only the cases that cannot be encoded as the specified WKT. The loop in `test_encode_wkt()` (B20) uses `break` upon encountering such a case in a `HashMap` iteration, skipping all subsequent cases. Fix this explicitly and verify the newly exercised cases. |
+| High | `EmptyGeometryDimensionTest`, `EmptyPositionTest`, `CastBehaviorTest`, `ForceToCrsTest`, position/sequence builder tests | Express repeated cases as tables of dimension, CRS, coordinate class and expected result, using `@MethodSource` with typed records or `@EnumSource` where applicable. These tables also provide a natural place to specify the eight position types under section 6. Keep distinct behavioural cases (e.g. collections containing empty members) explicit. |
+| High | `TestSettings` and `TestForIssue67` | For B21–B22, restore the original `Settings.USE_SDO_POINT` property after every test, including when it was absent. JUnit 6.1 introduces experimental `@SetSystemProperty`, `@ClearSystemProperty` and `@RestoreSystemProperties` extensions, which can replace manual cleanup. A stable alternative is `try/finally` or lifecycle methods with `@ResourceLock(Resources.SYSTEM_PROPERTIES)`. `TestSettings` can exercise `true`, `1`, `false`, `0` and the unset/default behaviour independently. `TestForIssue67` currently builds an expected `SDOGeometry` without asserting it. Verify the intended regression and assert the relevant encoded fields. |
+| Medium | `DecimalDegreeTest` | Use `@CsvSource` for small scalar cases (latitude/longitude text and expected angle). Add signed and fractional-second cases for B3 when fixing it. Use a delimiter or quoting that preserves DMS notation literally. |
+| Medium | `cga/exact/datasets/*DatasetTest` | Keep `CgaDatasets`, the typed fixture records, exact bit-pattern decoding, independent oracle checks and fixture completeness assertions. Replace the repeated mismatch collection/reporting code with named parameterized rows where the dataset is small, e.g. the 84 cases in `OrientationDatasetTest`. For multiple independent results on one row, `assertAll` can present all failures. |
+| Medium | GeoJSON shared specs | Retain the existing test-jar contract architecture, which already isolates Jackson versions. Jupiter supports inherited test methods and tests declared on interface default methods. A possible future simplification is a contract interface per geometry type plus one implementing test class per adapter, but that loses class-per-geometry reporting and targeted test selection unless reorganised with `@Nested`. The current thin adapter classes are cheap, so leave this consolidation until there is a concrete maintenance benefit. Parameterize repeated setting and geometry cases inside the shared specs first. |
+| Low | `OverlayPropertyTest`, `BufferPropertyTest`, JTS comparison tests | Keep the seeded random loops initially. Report seed, iteration, input WKT and operation on failure. Use parameterized seeds for separate reproducible runs if helpful. `@RepeatedTest` alone does not provide generation or shrinking. After the Jupiter migration, adopt Hegel for shrinkable geometric properties, preserving validity constraints and independent oracles (section 10). |
+
+For example, the first two methods of `EmptyGeometryDimensionTest` can become one parameterized test with a
+source of named geometries (using the existing `crs` and DSL imports):
+
+```java
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+// Inside EmptyGeometryDimensionTest
+static Stream<Arguments> emptyGeometries() {
+    return Stream.of(
+            arguments("point", point(crs)),
+            arguments("line string", new LineString<>(crs)),
+            arguments("linear ring", new LinearRing<>(crs)),
+            arguments("polygon", new Polygon<>(crs)),
+            arguments("multi point", multipoint(crs)),
+            arguments("multi line string", new MultiLineString<>(crs)),
+            arguments("multi polygon", new MultiPolygon<>(crs)),
+            arguments("geometry collection", new GeometryCollection<>(crs)));
+}
+
+@ParameterizedTest(name = "{0}")
+@MethodSource("emptyGeometries")
+void emptyGeometryHasDimensionMinusOne(String type, Geometry<?> geometry) {
+    assertEquals(-1, geometry.getDimension());
+}
+```
+
+Each geometry now has its own reported result and the remaining inputs run even if an earlier input fails. For
+large datasets, keep the existing loop or partition into bounded groups. `GeodTestRegressionTest` needs particular
+care because it supports both the checked-in sample and a much larger external file via `-Dgeodtest.file=...`.
+Thousands of individual invocations can add allocation, execution and report overhead. Keep its cross-row
+reproducibility hash and category-specific tolerances intact.
+
+### 9.5 Assertions and test design
+
+- Use Jupiter assertions as the standard. AssertJ could improve fluent assertions over collections, but the code
+  currently has little need for another library. Prefer `assertIterableEquals`, `assertArrayEquals`,
+  `assertInstanceOf` (which returns the typed object) and `assertAll` for related independent checks.
+- Rename the overloaded `AssertHelpers.assertEquals` methods to express their semantics, e.g.
+  `assertGeometryWithinTolerance(expected, actual, tolerance)` and `assertEnvelopeWithinTolerance(...)`.
+  Make the tolerance explicit at new call sites (the current default is 0.05). Use lazy message suppliers for
+  expensive WKT formatting. Keep exact coordinate/equality checks, approximate comparisons and topological
+  equality distinct. Use separate CRS, type and dimension assertions where the geometry equality implementation
+  cannot detect those differences (see B4–B7). Never weaken an existing exact or bit-pattern assertion into a
+  tolerance check as part of the framework migration.
+- Continue using the existing geometry DSL and WKT fixtures for readable inputs. Prefer named local variables or
+  records to complicated generic fixture hierarchies. `@Nested` can group genuinely different behaviours within
+  large test classes, provided it improves readability and the existing targeted runs are updated as needed.
+- Use `@Tag` selectively for long dataset/property tests if a quick developer test run is desirable. Keep the
+  complete default CI run. Use `@TempDir` when tests need temporary files.
+- Leave execution sequential and the default per-method test lifecycle in place initially. System properties in
+  the Oracle codec tests, shared dataset buffers and seeded instance `Random` fields need review before enabling
+  concurrency. After isolating shared state, measure elapsed time and report overhead before opting specific
+  independent test classes into parallel execution.
+
+### 9.6 Suggested migration order and verification
+
+1. Capture the current per-module Surefire XML reports, including executed, failed, and skipped tests, with
+   `mvn clean verify` and `mvn -Pbenchmark -pl benchmarks -am test`. Use JDK 25 with the defaults and repeat on JDKs 17 and 21 with `-Dmaven.compiler.testRelease=17`. The `verify` phase
+   allows Maven to build the `json-core` test-jar before its adapter consumers. Use the same JDK and plugin versions
+   when comparing individual migration steps. Record known failures separately.
+2. Keep the existing Surefire version and import the BOM. Add Jupiter and temporary Vintage dependencies, run the same suite and compare
+   executed classes/methods, parameterized case counts and skipped tests. Check that both Jackson adapters execute
+   their inherited specs. In particular, guard against empty successful runs of adapter modules. `json-core` itself
+   has abstract shared specs, so it needs no artificial standalone tests merely to satisfy a class-count check.
+3. Convert the simple tests by package, including helper assertions and expected-exception tests. Then convert the
+   parameterized runners, timeout tests, and system-property tests. Convert `json-core` and both adapter modules
+   in the same step. Include `benchmarks/src/test/.../ShapesTest.java` in the migration. Run targeted tests after each
+   batch, and repeat the full reactor build at module boundaries.
+4. Remove JUnit 4 and Vintage from every module when the source tree contains no legacy imports, annotations or
+   inheritance. Check test-scope dependency trees for accidental legacy JUnit and incompatible Platform versions.
+   Verify the flattened POMs and published runtime dependencies as well as clean builds with the benchmark profile.
+5. Modernise fixture loops, assertion helpers and case tables in follow-up commits, keeping the old cases and
+   comparing the new invocations to the old fixtures. Counts will legitimately change when loops become invocations.
+   Check the fix for the WKT encoding loop and the added regression assertions separately. Rerun the exact and
+   geographic datasets, sample GeodTest (and full external dataset when available), JTS differential tests and
+   both Jackson contracts. Keep migration and production design changes independently reviewable.
+6. Use the resulting Jupiter suite for the regression tests in section 1 and for the position hierarchy changes. Retain the three CI matrix entries while the library supports Java 17.
+
+This review did not execute a migrated suite or change the Maven/test sources. The version combination and code
+examples should be verified in the migration commits.
+
+### 9.7 Sources
+
+- [JUnit 6.0 release notes](https://docs.junit.org/6.0.3/release-notes.html) (Java and build-tool requirements).
+- [JUnit 6.1.3 release notes](https://docs.junit.org/6.1.3/release-notes.html) (stable release, new extensions and fixes).
+- [JUnit 6.1.3 user guide](https://docs.junit.org/6.1.3/_exports/junit-user-guide-6.1.3.html) (migration, parameterized tests, inheritance, lifecycle, assertions, timeouts and concurrency).
+- [JUnit Maven build support](https://docs.junit.org/6.1.3/running-tests/build-support.html) (BOM and engines).
+- [Surefire 3.6.0 changes](https://maven.apache.org/components/surefire-archives/surefire-3.6.0/maven-surefire-plugin/whats-new-3-6-0.html) (unified Platform provider).
+
+## 10. Property-based testing with Hegel (after JUnit 6)
+
+### 10.1 Evaluation
+
+GeoLatte already does substantial property-based testing. `LineStringSimplicityCasesTest.agreesWithJtsOnRandomLines`
+checks 20,000 small-grid lines against JTS. `PredicatesTest` checks 100,000 adversarial orientations across scales,
+`OverlayPropertyTest` compares Boolean operations on sets of grid cells, and `BufferPropertyTest` generates several
+families of geometries and checks buffer invariants. These tests contain both valuable generators and independent
+oracles. They also contain substantial code for drawing random values, controlling iterations and reporting
+failures. A failed test can leave the developer with a long line or complicated polygon to reduce manually.
+
+Hegel is a property-based testing framework that brings Hypothesis-style generation and shrinking to Java through
+an in-process native engine (`libhegel`, written in Rust). A property is a Java method with Jupiter assertions and
+values drawn from Hegel's generators. The engine explores inputs, favours interesting cases, and attempts to reduce
+a failure to a smaller input that still falsifies the property. Its example database can re-use previous failures.
+The Java API supports dependent draws, composite generators and record-derived generators, all particularly useful
+when geometry inputs must satisfy structural constraints. See [How Hegel works](https://hegel.dev/explanation/how-hegel-works)
+and the [Java API examples](https://javadoc.io/static/dev.hegel/hegel/0.4.0/dev.hegel/dev/hegel/package-summary.html).
+
+**Recommendation:** adopt Hegel incrementally once section 9 is complete. Begin with two or three inexpensive
+properties in `geom`, measure the build and inspect the quality of reduced counterexamples. Retain the explicit
+regression tests, exact datasets, GeographicLib data and high-volume stress tests. Hegel can eventually take over
+many of the hand-written random loops when the new properties cover their input families, checks and edge cases.
+
+| Aspect | Assessment for GeoLatte |
+|---|---|
+| Shrinking | The largest potential gain. A line with many vertices may reduce to a tiny self-intersection or repeated vertex, and a polygon intersection may reduce to a few adjacent grid cells. This depends on exposing the actual coordinates and structure to the generator. |
+| Generation | Composable generators can build positions, sequences, geometry types, CRS-compatible data and correlated operands. The same generator can support codec, equality and algorithm properties. |
+| Reproducibility | Named draws, failure output and example replay reduce the need for seed and iteration bookkeeping. Convert significant counterexamples to ordinary regression tests so they survive changes in generators or Hegel versions. |
+| Integration | `@HegelTest` uses Jupiter's extension mechanism. Existing assertion helpers remain useful. Hegel also has a programmatic `Hegel.test(...)` entry point. Confirm compatibility with the actual JUnit 6 and Surefire versions before adopting it since the available Java API documentation describes JUnit 5. |
+| Maturity | The project explicitly describes its pre-1.0 API as beta, with potential changes between minor releases. Pin a release and use a small test-only generator library. This keeps future upgrades manageable. |
+| Portability | There is a native library in the test JVM. The Java artifacts bundle it for supported platforms. Linux x86-64/arm64 and Apple Silicon macOS are documented targets. Check the chosen Java release's Windows support (the upstream compatibility page and older Java README differ) and Intel macOS availability. |
+| Cost | Hegel adds a test dependency, native calls and testing/shrinking time. Existing seeded loops can remain particularly efficient for large stress workloads. Measure actual cases per second and wall-clock time on representative geometry properties. |
+
+### 10.2 Dependency and build integration
+
+The Java project has moved to [`hegeldev/hegel/frontends/java`](https://github.com/hegeldev/hegel/tree/main/frontends/java).
+There are two artifacts with the same Java API:
+
+- `dev.hegel:hegel-jna` works from Java 17 and accesses the engine through JNA. Use it for properties shared across the JDK 17, 21 and 25 CI jobs.
+- `dev.hegel:hegel` requires Java 22+ and uses the Foreign Function & Memory API. It becomes an option for shared properties if every test JVM meets that minimum.
+
+Select exactly one artifact because both contain the same frontend classes. The engine is bundled, and normal
+local/CI use needs no separately installed Python/Hypothesis server or Rust toolchain. See the [Java project README](https://github.com/hegeldev/hegel-java)
+and [Hegel platform/version policy](https://hegel.dev/compatibility).
+
+After the JUnit migration, add a test dependency in `geom/pom.xml`, with the Hegel version pinned centrally in the
+parent POM. The Java project's release history identifies 0.10.2 as one candidate release. Check Maven Central,
+its API and JUnit dependency compatibility at implementation time and select a suitable release then.
+
+```xml
+<dependency>
+    <groupId>dev.hegel</groupId>
+    <artifactId>hegel-jna</artifactId>
+    <version>${hegel.version}</version>
+    <scope>test</scope>
+</dependency>
+```
+
+Set `--enable-native-access=ALL-UNNAMED` in the Surefire forked test JVM's `argLine` while the project uses the
+classpath, preserving any other JVM arguments and instrumentation. If section 4's JPMS proposal has already been
+implemented, configure native access for the actual module(s) doing the native calls. Keep the JUnit BOM in charge
+of Jupiter and Platform versions and inspect the dependency tree for mismatches. Hegel belongs only on the test
+classpath of modules with properties. If properties are later added to the shared GeoJSON test-jar, both consuming
+Jackson modules will need the Hegel test dependency as well.
+
+Start with ordinary `*Test` class names and `@HegelTest` methods so Surefire uses its usual discovery. Run a small
+passing property and a deliberately falsifiable property temporarily to verify generation, assertion failure,
+shrinking, replay and reporting under JUnit 6 on JDKs 17, 21 and 25. Remove the deliberately failing probe after
+verification. The examples below use the documented Java frontend API (including `testCases`, fluent generator
+bounds and `composite`). They have been checked against the GeoLatte source and available API documentation, but
+have not been compiled or run with Hegel. Recheck the selected release's API during implementation.
+
+### 10.3 Example: shrink a JTS differential test
+
+`LineStringSimplicityCasesTest.agreesWithJtsOnRandomLines()` currently draws a grid size, a vertex count, a
+closed/open flag and every coordinate using `Random`. It checks agreement for each line and maintains a counter to
+ensure the random suite sees simple and non-simple lines. Here is how an additional property could express the
+same small-grid comparison. It retains the existing JTS consecutive-duplicate handling, including the case where
+all positions coincide (which is simple according to GeoLatte's `Simplicity` implementation).
+
+```java
+import dev.hegel.Generator;
+import dev.hegel.HegelTest;
+import dev.hegel.TestCase;
+import org.geolatte.geom.C2D;
+import org.geolatte.geom.LineString;
+import org.geolatte.geom.jts.JTS;
+import org.locationtech.jts.geom.CoordinateArrays;
+import org.locationtech.jts.operation.valid.IsSimpleOp;
+
+import java.util.ArrayList;
+
+import static dev.hegel.Generators.*;
+import static org.geolatte.geom.builder.DSL.*;
+import static org.geolatte.geom.crs.CoordinateReferenceSystems.PROJECTED_2D_METER;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class LineSimplicityPropertyTest {
+    @HegelTest(testCases = 1000)
+    void agreesWithJtsOnSmallGrid(TestCase tc) {
+        int gridSize = tc.draw(integers().min(2).max(7), "gridSize");
+        Generator<C2D> vertex = composite(draw -> c(
+                draw.draw(integers().min(0).max(gridSize - 1)),
+                draw.draw(integers().min(0).max(gridSize - 1))));
+        var points = new ArrayList<>(tc.draw(lists(vertex).minSize(2).maxSize(8), "vertices"));
+        if (tc.draw(booleans(), "closed")) {
+            points.add(points.get(0));
+        }
+        LineString<C2D> line = linestring(PROJECTED_2D_METER, points.toArray(C2D[]::new));
+
+        var jtsLine = JTS.to(line);
+        var deduped = CoordinateArrays.removeRepeatedPoints(jtsLine.getCoordinates());
+        boolean expected = deduped.length < 2 || new IsSimpleOp(
+                jtsLine.getFactory().createLineString(deduped)).isSimple();
+        assertEquals(expected, Simplicity.isSimple(line), line::toString);
+    }
+}
+```
+
+Place the test in `org.geolatte.geom.cga` alongside the existing test. Hegel owns the iteration and generates a
+list of vertices that can shrink in both size and coordinate values. For example, a failure involving a
+self-intersection in an eight-vertex line could reduce to just four vertices. The exact reduced line depends on
+the bug. Keep the named hand-written examples and the old long integer-grid and dense-walk tests during the pilot.
+When evaluating replacement, guarantee coverage of simple/non-simple, open/closed and degenerate cases with
+explicit fixtures or distinct generator families rather than relying solely on a particular generated distribution.
+
+### 10.4 Example: express overlay in terms of sets
+
+`OverlayPropertyTest.unionsOfGridCellsAreExact()` already has a useful independent model: the expected area of an
+operation is the number of cells satisfying the corresponding set operation. The geometry constructors (`cells`)
+and the independent set-operation helper (`op`) are reusable. Inside that test class, replace the random input
+and iteration machinery with a property such as this one:
+
+```java
+// Additional imports: dev.hegel.HegelTest, dev.hegel.TestCase,
+// static dev.hegel.Generators.*
+@HegelTest(testCases = 200)
+void gridCellOverlayMatchesSetOperations(TestCase tc) {
+    int n = 7;
+    var cellIds = integers().min(0).max(n * n - 1);
+    var ca = new HashSet<>(tc.draw(lists(cellIds).maxSize(n * n), "a"));
+    var cb = new HashSet<>(tc.draw(lists(cellIds).maxSize(n * n), "b"));
+    double ox = tc.draw(booleans(), "translateX") ? 152000 : 0;
+    double oy = tc.draw(booleans(), "translateY") ? 212000 : 0;
+    Geometry<C2D> a = Overlay.unaryUnion(cells(ca, n, ox, oy));
+    Geometry<C2D> b = Overlay.unaryUnion(cells(cb, n, ox, oy));
+    assertTrue(Validity.isValid(a), a::toString);
+    assertTrue(Validity.isValid(b), b::toString);
+    assertEquals(ca.size(), Area.of(a), 0);
+    assertEquals(cb.size(), Area.of(b), 0);
+
+    for (Overlay.Operation op : Overlay.Operation.values()) {
+        Geometry<C2D> actual = Overlay.overlay(a, b, op);
+        assertTrue(Validity.isValid(actual), actual::toString);
+        assertEquals(op(ca, cb, op).size(), Area.of(actual), 0, op::toString);
+    }
+}
+```
+
+The lists allow cell IDs to disappear during shrinking, producing simpler cell sets. A set generator is another
+option. The example shows the area and validity portion of the old test. Also port its direct-on-collections and
+topological identity checks before removing the old loop. Hegel will potentially find sparse, empty, coincident,
+and boundary-touching inputs more readily. Keep explicit dense and correlated cell cases to cover interactions
+that independent draws rarely produce. The integer-cell model permits exact area comparisons, without introducing
+floating-point tolerances.
+
+### 10.5 Example: reusable position generators and exact properties
+
+For the position classes and numerical predicates, a small generator based on integer coordinates is sufficient
+to start. Here is a bounded orientation property that requires no BigDecimal arithmetic, seed bookkeeping or
+special assertion helper. Put it in `org.geolatte.geom.cga.exact` with imports for `C2D`, `Generator`, `HegelTest`,
+`TestCase`, Hegel's `composite`/`integers` and Jupiter's `assertEquals`.
+
+```java
+static Generator<C2D> integerPositions() {
+    return composite(tc -> new C2D(
+            tc.draw(integers().min(-1_000_000).max(1_000_000)),
+            tc.draw(integers().min(-1_000_000).max(1_000_000))));
+}
+
+@HegelTest(testCases = 1000)
+void orientationAgreesWithIntegerDeterminant(TestCase tc) {
+    var a = tc.draw(integerPositions(), "a");
+    var b = tc.draw(integerPositions(), "b");
+    var c = tc.draw(integerPositions(), "c");
+    long abx = (long) b.getX() - (long) a.getX();
+    long aby = (long) b.getY() - (long) a.getY();
+    long acx = (long) c.getX() - (long) a.getX();
+    long acy = (long) c.getY() - (long) a.getY();
+    int expected = Long.signum(abx * acy - aby * acx);
+    assertEquals(expected, Predicates.orientation(a, b, c));
+}
+```
+
+The coordinate bounds keep the determinant within `long` range. The existing BigDecimal oracle and exact fallback
+stress tests are still necessary for much larger scales and arbitrary binary64 coordinates. Extend the generator
+with a family for collinear triples (construct the third point along a direction), nearly collinear inputs
+(perturb with `Math.nextUp` or `Math.nextDown`), and binary-exponent scaling. Draw the scale, direction, coefficients
+and perturbation separately, so shrinking can simplify them. Preserve the existing fallback/path coverage checks
+in explicitly targeted tests.
+
+The same idea can simplify geometry constructors and codec round-trip testing: generate a list of positions of
+length at least two, construct the `LineString` using its CRS and round-trip it through WKB, checking type, SRID,
+coordinate dimension and individual ordinates as well as equality. Repeat for each supported dialect and
+position type in domains the codec supports. Hegel's record derivation may become useful when section 6 makes
+positions records, with overrides for finite coordinates and valid geographic latitude/longitude ranges. Explicit
+composite generators remain appropriate when a value has constraints involving multiple components.
+
+### 10.6 Further candidates and generator design
+
+| Existing tests / area | Property and generation opportunity |
+|---|---|
+| `PositionTest`, `PositionSequenceBuilderTest`, `NestedPositionSequenceTest` | Generate compatible positions and sequences, including empty sequences and varying partition boundaries. Check order, size, coordinate access, iterator consistency and equality across packed/nested representations. When B4–B7 are fixed, check equality symmetry, transitivity and equal hashes on distinct equal instances. Include signed zero and NaN deliberately where the contract permits them. |
+| `cga/exact/ExactSumTest`, `PredicatesTest`, `SegmentIntersectionTest`, `IntervalTest` | Generate lists of numbers, correlated near-cancellation terms, exponents, collinear and intersecting segments. Retain exact or interval oracles. Shrinking can isolate which terms or coordinates cause a numerical failure. |
+| `PackedRTreeTest`, `SegmentIndexTest` | Generate collections of bounded boxes/segments and query windows. Compare result sets with a brute-force scan, preserving original identity/index even when geometries repeat. Shrink the number of indexed elements and the query. |
+| `BufferPropertyTest` | Draw geometry family, vertices, width, distance, cap and join as individually controllable values. Preserve the current independent distance/area checks and JTS comparisons. Use simpler valid lines/rectangles first, then adapt the dense and wavy geometries. Keep the existing large-offset-curve stress workload. |
+| Geographic distance, area and overlay tests | Generate antimeridian crossings, polar positions, near-antipodal pairs, short distances and holes with separate constructors and reference comparisons. Respect the same domain restrictions and tolerances as each operation. Keep the external GeographicLib sample/full dataset and reproducibility hash. |
+| WKT/WKB and shared GeoJSON specifications | Generate geometry and CRS together, as well as dimensions, empties and supported settings. Check the appropriate round-trip semantics and separately validate known encoded bytes/text from the existing golden fixtures. Generate malformed WKB/WKT in dedicated negative tests. |
+
+Begin with small factories in the test source tree, e.g. a `GeometryTestGenerators` class for reusable geometry
+inputs. Build valid geometries by construction, including closed rings, sufficient distinct vertices and strictly
+contained holes. Generate invalid rings, self-intersecting polygons and unsupported ordinates as intentional
+separate properties. For valid polygons with holes, simple rectangles with positive widths and explicit margins
+are a good starting point. For complex cases use independent validators (e.g. JTS where its semantics agree with
+GeoLatte) and `tc.assume(...)` sparingly. Filtering on the operation under test would hide its bugs. If too many
+inputs are discarded, revise the generator rather than suppressing Hegel's health check.
+
+Avoid adapting the existing public `org.geolatte.geom.generator` APIs by drawing only a seed and passing it to
+`new Random(seed)`. That gives Hegel control of the seed but little ability to simplify the resulting geometry.
+Reuse deterministic construction helpers and draw the vertices, lengths and branching choices through Hegel.
+The production generators remain useful for library users and for intentional random stress tests. Hegel's
+`Generator` is a test concern and should stay in test sources. Construct mutable buffers, builders and mapper
+state afresh inside each property invocation so both generation and replay see equivalent initial state.
+
+### 10.7 Reproducible operation and rollout
+
+1. Finish section 9, including removal of Vintage and validation of the shared Jackson contracts. Add Hegel in
+   a separate build change and verify regular Jupiter and Hegel tests are discovered by the same Surefire runs.
+   If `@HegelTest` has an extension incompatibility with Jupiter 6, investigate the selected frontend version.
+   Its programmatic `Hegel.test(tc -> { ... })` inside an ordinary `@Test` is an alternative to test discovery via
+   the annotation, provided it works with the pinned versions.
+2. Pilot the line-simplicity, grid-cell overlay and bounded determinant properties. Initially run alongside the
+   old tests. Starting case budgets of 100–1,000 per property are reasonable for small inputs, with larger
+   expensive geometry tests measured individually. A count of generated inputs is not a coverage guarantee.
+3. Use Hegel's CI settings (documented deterministic generation with no persistent local example database) for
+   repeatable builds, and local development settings to explore new inputs and reuse failures. Verify that the
+   chosen release detects CI as expected. Add the example database directory to `.gitignore` when introducing
+   the dependency. Keep the test name, generated input description, seed or reproduction data in failure reports.
+   Use Hegel's replay facility as documented for the pinned release. Blob/seed reproduction may depend on engine
+   version, generator code and draw order. Copy a reduced failing geometry into an ordinary regression test before
+   changing the property or upgrading Hegel. Preserve exact coordinates or bit patterns as needed.
+4. Add wider properties using more generator families from 10.6. For slower cases, consider a separate extended
+   run with increased case budgets and varied seeds, leaving a bounded property run in ordinary CI. Report observed
+   runtimes and coverage of important geometry families. Run scheduled larger budgets only if the corresponding
+   workload is useful. The documented `Settings`/`@HegelTest` API supports configuring case counts and seeds.
+5. Retire a hand-written random loop only after checking that the corresponding property retains its oracle,
+   input families and coverage of algorithm-specific conditions. Keep the fixed high-volume numerical and
+   performance-sensitive stress workloads where they serve a different purpose. A property failure found while
+   evaluating Hegel should become a regression case for the actual bug.
+
+### 10.8 Sources
+
+- [Hegel Java repository and artifact information](https://github.com/hegeldev/hegel-java) and [current monorepo](https://github.com/hegeldev/hegel).
+- [Hegel Java API guide (0.4.0)](https://javadoc.io/static/dev.hegel/hegel/0.4.0/dev.hegel/dev/hegel/package-summary.html) (generator combinators, test annotations, settings and control functions).
+- [Hegel Java generator types](https://javadoc.io/static/dev.hegel/hegel/0.4.0/dev.hegel/dev/hegel/generators/package-summary.html).
+- [How Hegel works](https://hegel.dev/explanation/how-hegel-works) and [Why Hegel?](https://hegel.dev/explanation/why-hegel) (engine, shrinking and example database).
+- [Hegel compatibility policy](https://hegel.dev/compatibility) (beta status, versioning and native platforms).
+
+## 11. Review of the geom subpackages
+
+The package names below are relative to `org.geolatte.geom`. Findings in this section come from source inspection at
+`b7e4ddf`. Named tests identify existing coverage or places to add a case. Sections 1–8 cover the twentieth
+package, the root itself.
+
+### 11.1 Geometry construction and interoperability
+
+| Package | Finding | Consequence for 2.0 |
+|---|---|---|
+| `builder` | `DSL` has two construction paths. A CRS argument builds a geometry immediately. A token such as `ring(P...)` acquires its CRS from the enclosing call. The three-ordinate factories distinguish height (`c`, `g`) from measure (`cM`, `gM`). | When implementing P1, compile representative nested calls from `DslTest`, including measured rings and empty members. A change to overload resolution can break callers even when the resulting geometries would be identical. |
+| `generator` | These are production APIs. For example, `Choice(List<T>, Random)` supports repeatable draws but retains the caller's list. Clearing it after construction leads to `nextInt(0)` on the next draw. | Decide whether a choice represents a snapshot or a live list, and specify how empty input is handled. Cover seeded selection and list mutation in `GeneratorsTest` before changing the constructor. The section 10 generators serve a separate test-only purpose. |
+| `jts` | `PositionSequenceCoordinateSequence` initially reads an immutable GeoLatte sequence. Its first `setOrdinate` copies all ordinates into private storage. Its `copy()` must work both before and after that transition. | The section 2 factory redesign must preserve dimension and measure count, especially the distinction between XYZ and XYM. Exercise both copy paths in `PositionSequenceCoordinateSequenceTest`, including a write to M and a check that the source geometry retains its value. |
+
+### 11.2 Geometry algorithms and indexes
+
+| Package | Finding | Consequence for 2.0 |
+|---|---|---|
+| `cga` | `Overlay`, `Relate`, `Buffer` and their helpers implement planar operations behind the projected API. `Grid` and `SnapRounder` make precision a part of overlay behaviour. Moving segment types here (section 3) affects both the public signatures and the algorithms that consume them. | Start with the public segment API and its callers. Keep algorithm changes separate so that `OverlayPropertyTest` can still compare results with its independent grid-cell model and `LineStringSimplicityCasesTest` with JTS. |
+| `cga.exact` | Filtered predicates, constructions and sums answer different questions. An orientation sign, a rounded intersection coordinate and a length sum each have a different correctness criterion. | Preserve the corresponding oracles when changing coordinate access. Use `OrientationDatasetTest`, `SegmentIntersectionDatasetTest` and `LengthSumDatasetTest` alongside the ordinary geometry tests. Agreement on the final geometry alone can hide a changed rounding decision. See [exact CGA](exact-cga.md). |
+| `cga.geographic` | The overlay selects edges on the exact arrangement before rounding the selected result. Moving rounding earlier changes which edges can survive. The proposed user-selectable fixed grid is a further design step. | Keep `GeographicSelectionTest`, `GeographicSnapRounderTest` and `GeographicOverlayTest` at their respective levels. Use the implemented ordering when extending the API to a fixed grid. See [geographic overlay](geographic-overlay.md) and the [fixed-grid proposal](geographic-fixed-grid.md). |
+| `cga.geographic.exact` | `EllipsoidPredicates` decides relations on great elliptic arcs, `EllipsoidConstructions` rounds crossing positions, and `LonLatGrid` and `SnapPredicates` implement grid decisions. These operate on the geographic representation, including `NVector`. | Moving the position hierarchy should leave these numerical inputs and their rounding rules intact. Run the predicate, construction and snap-predicate tests independently. Preserve the derivations alongside changes to the kernel. See the [geographic kernel](geographic-kernel.md). |
+| `geodesic` | The package vendors GeographicLib-Java 2.1 with documented changes to transcendental functions, angle conversion and temporary storage. It is explicitly internal despite having public classes. | Preserve the upstream diff and licence when updating it. Use `VendoringTest` and `GeodTestRegressionTest` to check provenance and numerical results. Keep this package internal when deciding JPMS exports. See its [package documentation](../geom/src/main/java/org/geolatte/geom/geodesic/package-info.java). |
+| `curve` | B12. `MortonContext` admits any depth below 32. At depth −1, narrowing 2⁻¹ to an integer gives zero divisions. At depth 31, narrowing 2³¹ to an `int` gives 2³¹−1 divisions. Neither represents the specified quadtree. | Define the supported depth from both the subdivision count and the code representation. Reject negative depths at construction. Check depths 0, 30 and 31 and points on the upper edge in `MortonContextTest` and `MortonCodeTest`. |
+| `index` | `PackedRTree` bulk-loads immutable 2D bounds and treats contact at an edge or corner as an intersection. Its public builder accepts numeric bounds independently of any geometry or CRS. | Merging `Box` and `Envelope` need not change the numeric query API. For any geometry convenience overload, compare results with the existing numeric path in `PackedRTreeTest`, including point-sized bounds, duplicates and corner contact. |
+
+### 11.3 Reference systems and transformations
+
+| Package | Finding | Consequence for 2.0 |
+|---|---|---|
+| `crs` | Combining axes in `CompoundCoordinateReferenceSystem` requires a cast to the requested position type. A horizontal CRS with an added height or measure may retain its horizontal EPSG code. The code alone cannot select the correct position factory. | Carry the complete axis layout through the P1 migration. Test XY, XYZ, XYM and XYZM variants of the same horizontal CRS through registry lookup, construction and decoding. Include the one-dimensional vertical and measure systems when replacing the factories. |
+| `crs.trans` | B13. `EnvelopeTransform.forward` and `reverse` transform only the lower-left and upper-right corners. A rotated square can have its transformed X extrema at the other two corners. With a nonlinear projection, even an edge interior can supply an extremum. | Decide whether this API promises a bounding envelope. Document the supported transforms or implement bounds appropriate to that promise. Add a rotated-square case to `TestEnvelopeTransform` before changing the envelope representation. |
+| `crs.trans.projections` | `Projections.buildFrom` dispatches by method code **or** case-insensitive name. It selects Lambert Conformal Conic 2SP for 9802, selects Pseudo-Mercator for 1024 or the name `Mercator_1SP`, and accepts explicit `Projection.NOOP`. A conflicting name and code goes to the first matching branch. | Define precedence for conflicting metadata and verify which Mercator definitions the implementation supports. Add dispatch cases alongside `LambertCC2SPTest` and `PseudoMercatorTest`. Forward/reverse tests on a directly constructed projection cannot catch selection of the wrong method. |
+
+### 11.4 Text, binary and database codecs
+
+| Package | Finding | Consequence for 2.0 |
+|---|---|---|
+| `codec` | `Wkt` and `Wkb` select dialect-specific readers and writers. Shared parsers and visitors operate across SFA, PostGIS and other formats. Moving `ByteBuffer` changes the public binary codec API as well as implementation imports. | Inventory caller-visible signatures before the move and record replacements in the migration guide. Retain dialect fixtures for encoded bytes, dimension flags, SRID and empties. A successful round trip can conceal matching errors in a reader and writer. |
+| `codec.support` | The holders and `GeometryBuilder` delay typed geometry construction until a CRS is available. Both the WKT/WKB parsers and `json-core`'s `GeoJsonGeometryReader` import this package. | Treat a visibility or signature change as a cross-artifact change. Build both Jackson adapters against the resulting core and exercise empty collections and measured coordinates through their shared specifications. |
+| `codec.db` | The generic `Encoder<N>` and `Decoder<N>` each expose an `accepts` method in addition to conversion. A caller selecting a converter through this interface can therefore behave differently from a caller invoking the concrete converter directly. | Specify what acceptance guarantees for each implementation. Include dispatch through the interfaces in database adapter tests, particularly the DB2 case below. |
+| `codec.db.db2` | B11 and B14. `Db2ClobEncoder.accepts` always returns false although `encode` delegates to the DB2 WKT writer. `Db2ClobDecoder` takes `substring(0, 4)` before parsing, so an empty or three-character CLOB fails at the SRID probe. | Align acceptance with the supported geometry set. Check the prefix without requiring four characters and let the WKT parser report malformed text. Extend `Db2ClobEncoderDecoderTest` with acceptance, short input and WKT both with and without an SRID prefix. |
+| `codec.db.oracle` | SDO conversion spans JDBC object construction (`SQLTypeFactory`), element metadata (`ElemInfo`, `SDOGType`) and curved-element linearization. A fully decoded geometry loses information about how an SDO element was represented. | Preserve independent SDO ordinate and element-info fixtures alongside geometry comparisons. When replacing sequence visitors, exercise compound elements and LRS measure placement through the encoder and decoder. Use `SDOElemInfoSpecTest`, `SDOGTypeTest` and the per-geometry SDO tests. |
+| `codec.db.sqlserver` | Geometry and geography have distinct entry points over the native representation. Geography stores latitude before longitude. Figures and shapes identify ranges within shared point arrays. | Preserve both entry points. Use an asymmetric longitude/latitude pair and known native bytes to detect an axis swap. Keep empty-child and multipart cases in `TestSqlServerCodecEdgeCases` alongside `TestSqlServerGeographyCodec` when changing collection storage. |
+
+### 11.5 Order of work across packages
+
+1. Address the DB2 acceptance and prefix handling and the Morton depth boundary independently of the model redesign.
+   Resolve the bounding guarantee for transformed envelopes before merging the two envelope types.
+2. Migrate position types through CRS construction, the DSL, the JTS adapter and codec materialization together.
+   Verify the independently versioned GeoJSON consumer before changing access to `codec.support`.
+3. Re-run the planar, geographic and geodesic reference suites after the model changes. Retain the Java 17 production
+   release throughout these steps. None of the package findings requires a higher runtime baseline.
