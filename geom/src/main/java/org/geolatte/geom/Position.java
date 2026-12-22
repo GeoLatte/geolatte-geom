@@ -4,7 +4,6 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CoordinateSystemAxis;
 
 import java.util.Arrays;
-import java.util.List;
 
 /**
  * Represents a position in a coordinate system.
@@ -13,11 +12,11 @@ import java.util.List;
  *
  * <p>The order of coordinates must follow the order: x, y, z, measure (easting,
  * northing, altitude, measure) for coordinates in a projected coordinate reference system, or
- * longitude, latitude, altitude, measure for coordinates in a geographic coordinate reference system).
+ * longitude, latitude, altitude, measure for coordinates in a geographic coordinate reference system.
  * </p>
  *
  * <p> Usually the first coordinate value (X or Lon) increases along an EAST axis direction, and the second (Y or Lat)
- * along an NORTH axis direction. In some projected coordinate systems, such as those used in South-Africa,
+ * along an NORTH axis direction. In some projected coordinate systems, such as those used in South Africa,
  * the orientation is WEST for the first and SOUTH for the second coordinate value. To be sure of the interpretation
  * of the first and second coordinate, you can inspect the {@code CoordinateReferenceSystem} used with the
  * {@code Position}.
@@ -28,16 +27,15 @@ import java.util.List;
  */
 abstract public class Position{
 
+    private static final double[] EMPTY_COORDINATES = new double[0];
     protected final double[] coords;
 
     /**
      * Constructs an instance with the specified coordinates
-     * @param coords
-     */
+	 */
     protected Position(double... coords) {
         if (coords.length == 0) {
-            this.coords = new double[0];
-            Arrays.fill(this.coords, Double.NaN);
+            this.coords = EMPTY_COORDINATES;
         } else {
             if(coords.length == getCoordinateDimension()) {
                 this.coords = coords;
@@ -52,16 +50,19 @@ abstract public class Position{
     }
 
     /**
-     * Copies the coordinates of this {@code Position} in the specified Array, in normal order.
+     * Copies the coordinates of this position in normal order. For a nonempty position,
+     * a null or undersized destination causes a new array to be allocated. Any elements
+     * beyond the coordinate dimension in a larger destination retain their values.
      *
-     * <p>If the array is null or smaller than the coordinate dimension, then a new Array instance will be created.</p>
+     * <p>An empty position always returns a zero-length array. It reuses a zero-length
+     * destination if supplied and leaves a nonempty destination untouched.</p>
      *
      * @param dest the recipient of the coordinates of this instance (if large enough)
      * @return an array (possibly the same instance as specified by dest) holding the coordinates of this {@code Position}
      */
     public double[] toArray(double[] dest) {
         if (isEmpty()) {
-            return new double[0];
+            return dest != null && dest.length == 0 ? dest : EMPTY_COORDINATES;
         }
         int dim = getCoordinateDimension();
         if (dest == null || dest.length < dim) {
