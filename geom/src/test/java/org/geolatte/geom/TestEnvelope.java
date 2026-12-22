@@ -7,7 +7,7 @@ import static org.geolatte.geom.CrsMock.crs;
 import static org.geolatte.geom.builder.DSL.c;
 import static org.geolatte.geom.builder.DSL.cM;
 import static org.geolatte.geom.builder.DSL.point;
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.*;
 
 /**
  * Created by Karel Maesen, Geovise BVBA on 10/08/16.
@@ -19,6 +19,29 @@ public class TestEnvelope {
     Point<C2DM> point2DM = point(crsM, cM(1, 2, 3));
     Point<C3DM> point3DM = point(crsZM, c(1, 2, 3, 4));
 
+
+    @Test
+    public void horizontalExtentAndFullBoxUseDifferentAxes() {
+        var higher = point(crsZ, c(1, 2, 10));
+        assertEquals(point3D.getEnvelope(), higher.getEnvelope());
+        assertFalse(point3D.getBoundingBox().intersects(higher.getBoundingBox()));
+        var missingMeasure = point(crsM, cM(1, 2, Double.NaN));
+        assertEquals(point2DM.getEnvelope(), missingMeasure.getEnvelope());
+        assertThrows(IllegalArgumentException.class, missingMeasure::getBoundingBox);
+    }
+
+    @Test
+    public void emptyEnvelopeIsTheIdentityForUnionInItsCrs() {
+        var empty = new Envelope<>(crs);
+        var extent = point2D.getEnvelope();
+        assertEquals(extent, empty.union(extent));
+        assertEquals(extent, extent.union(empty));
+        var otherCrs = new Envelope<>(MERCATOR);
+        assertThrows(IllegalArgumentException.class, () -> empty.union(otherCrs));
+        assertThrows(IllegalArgumentException.class, () -> empty.intersect(otherCrs));
+        assertThrows(IllegalArgumentException.class, () -> empty.within(otherCrs));
+        assertThrows(IllegalArgumentException.class, () -> empty.intersects(otherCrs));
+    }
 
     @Test
     public void emptyIntersectionHasSameHashAsConstructedEmptyEnvelope() {
@@ -47,6 +70,9 @@ public class TestEnvelope {
         C3DM ur = c(2, 3, 0, 0);
         assertEquals(ll, env.lowerLeft());
         assertEquals(ur, env.upperRight());
+        assertEquals(c(0, 3, 0, 0), env.upperLeft());
+        assertEquals(c(2, 1, 0, 0), env.lowerRight());
+        assertArrayEquals(new double[]{0, 1, 2, 3}, env.toArray(), 0);
     }
 
     @Test

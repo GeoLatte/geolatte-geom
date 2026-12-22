@@ -1,42 +1,42 @@
 package org.geolatte.geom;
 
-import java.util.Objects;
-
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 import static java.lang.String.format;
 
 /**
- * A 2D envelope or bounding box implementation.
+ * Closed, axis-aligned bounds on X and Y (longitude and latitude in a geographic CRS).
+ * Containment and intersection use only these two axes. A point or line can have a non-empty
+ * envelope, and contact at an edge or corner counts as intersection.
  *
- * <p>An <code>Envelope</code> determines a 2D area characterized by a lower-left and an upper-right coordinate.</p>
- * <p>An <code>Envelope</code> is empty if the set of enclosed points are empty, and has empty corner positions. Reading their coordinates yields NaN.</p>
+ * <p>Bounds are expressed in the horizontal axis units of the CRS. Construction normalizes
+ * geographic longitudes and orders the two endpoints on each axis. A NaN horizontal bound
+ * produces an empty envelope. Non-empty bounds must be finite.</p>
  *
+ * <p>Corner accessors return positions in the full CRS with zero on any Z or M axis.
+ * An empty envelope returns empty corners. Binary envelope operations require equal CRSs,
+ * including for empty operands. An empty envelope is within every envelope in its CRS.</p>
+ *
+ * @see Geometry#getEnvelope()
+ * @see Box
  * @author Karel Maesen, Geovise BVBA, 2011
  */
 public class Envelope<P extends Position> {
 
     private final CoordinateReferenceSystem<P> crs;
-    private final P lowerLeft;
-    private final P upperRight;
+    private final double minX, minY, maxX, maxY;
 
 
     /**
-     * Creates an empty Envelop
+     * Creates an empty envelope in the given CRS.
      */
     public Envelope(CoordinateReferenceSystem<P> crs) {
-        this.crs = crs;
-        lowerLeft = Positions.mkPosition(crs);
-        upperRight = lowerLeft;
+        this(Double.NaN, Double.NaN, Double.NaN, Double.NaN, crs);
     }
+
     /**
-     * Creates an instance from specified lower-left and upper-right <code>Point</code>s.
-     * If the positions have coordinate dimension higher than 2, the Z/M coordinate values will be
-     * set to 0 in the constructed Envelope
-     *
-     * @param lowerLeft  the <code>Point</code> designating the lower-left coordinates
-     * @param upperRight the <code>Point</code> designating the upper-right coordinates
-     *                   of the envelope.
+     * Creates an envelope from the horizontal ordinates of two corners, in either order.
+     * A non-empty result requires matching horizontal units. Z and M are ignored.
      */
     public Envelope(P lowerLeft, P upperRight, CoordinateReferenceSystem<P> crs) {
         this(lowerLeft.getCoordinate(0), lowerLeft.getCoordinate(1), upperRight.getCoordinate(0), upperRight.getCoordinate(1), crs);
@@ -49,9 +49,7 @@ public class Envelope<P extends Position> {
 
 
     /**
-     * Create an instance using the specified coordinates and <code>CoordinateReferenceSystem</code>.
-     * If the {@code CoordinateReferenceSystem} has coordinate dimension higher than 2, the Z/M coordinate values will be set to 0
-     * in the envelope
+     * Creates an envelope from two horizontal coordinate pairs in the units of the CRS.
      *
      * @param minC1 minimum first coordinate
      * @param minC2 minimum second coordinate
@@ -66,22 +64,23 @@ public class Envelope<P extends Position> {
         }
 
         this.crs = crs;
+        var domain = CoordinateDomain.of(crs.getPositionFactory());
         if (Double.isNaN(minC1) || Double.isNaN(minC2) || Double.isNaN(maxC1) || Double.isNaN(maxC2)) {
-            this.lowerLeft = Positions.mkPosition(crs);
-            this.upperRight = this.lowerLeft;
+            minX = minY = maxX = maxY = Double.NaN;
             return;
         }
-        var domain = CoordinateDomain.of(crs);
         minC1 = domain.normalizeX(minC1, minC2);
         maxC1 = domain.normalizeX(maxC1, maxC2);
-        this.lowerLeft = corner(Math.min(minC1, maxC1), Math.min(minC2, maxC2));
-        this.upperRight = corner(Math.max(minC1, maxC1), Math.max(minC2, maxC2));
+        minX = Math.min(minC1, maxC1);
+        minY = Math.min(minC2, maxC2);
+        maxX = Math.max(minC1, maxC1);
+        maxY = Math.max(minC2, maxC2);
     }
 
     /**
      * Returns the <code>CoordinateReferenceSystem</code> for this <code>Envelope</code>
      *
-     * @return the coordinate referenced system
+     * @return the coordinate reference system
      */
     public CoordinateReferenceSystem<P> getCoordinateReferenceSystem() {
         return this.crs;
@@ -94,7 +93,7 @@ public class Envelope<P extends Position> {
      * @return the lower-left point
      */
     public P lowerLeft() {
-        return this.lowerLeft;
+        return corner(minX, minY);
     }
 
     /**
@@ -103,7 +102,7 @@ public class Envelope<P extends Position> {
      * @return the upper-right point
      */
     public P upperRight() {
-        return this.upperRight;
+        return corner(maxX, maxY);
     }
 
     /**
@@ -112,7 +111,7 @@ public class Envelope<P extends Position> {
      * @return the upper-left point
      */
     public P upperLeft() {
-        return isEmpty() ? lowerLeft : corner(lowerLeft.getCoordinate(0), upperRight.getCoordinate(1));
+        return corner(minX, maxY);
     }
 
     /**
@@ -121,10 +120,11 @@ public class Envelope<P extends Position> {
      * @return the lower-right point
      */
     public P lowerRight() {
-        return isEmpty() ? upperRight : corner(upperRight.getCoordinate(0), lowerLeft.getCoordinate(1));
+        return corner(maxX, minY);
     }
 
     private P corner(double x, double y) {
+        if (isEmpty()) return Positions.mkPosition(crs);
         double[] coordinates = new double[crs.getCoordinateDimension()];
         coordinates[0] = x;
         coordinates[1] = y;
@@ -137,43 +137,45 @@ public class Envelope<P extends Position> {
      * @return {@code [ll.x, ll.y, ur.x, ur.y]} for Cartesian envelopes; {@code [ll.lon, ll.lat, ur.lon, ur.lat]} for Geographic envelopes
      */
     public double[] toArray(){
-        return new double[]{lowerLeft.getCoordinate(0), lowerLeft.getCoordinate(1), upperRight.getCoordinate(0), upperRight.getCoordinate(1)};
+        return new double[]{minX, minY, maxX, maxY};
     }
 
     public String toString() {
 		return getCoordinateReferenceSystem().getCrsId().toString() + "LL: " +
-				this.lowerLeft.toString() +
+				lowerLeft() +
 				" - UR: " +
-				this.upperRight.toString();
+				upperRight();
     }
 
     protected double getMinC0() {
-        return lowerLeft.getCoordinate(0);
+        return minX;
     }
 
     protected double getMinC1() {
-        return lowerLeft.getCoordinate(1);
+        return minY;
     }
 
     protected double getMaxC0() {
-        return upperRight.getCoordinate(0);
+        return maxX;
     }
 
     protected double getMaxC1() {
-        return upperRight.getCoordinate(1);
+        return maxY;
     }
 
     /**
-     * Creates an <code>Envelope</code> that is the set-theoretic union of this {@code Envelope} with the specified {@code Envelope}
+     * Returns the smallest envelope enclosing both operands. An empty operand contributes no bounds.
+     * A null argument returns this envelope.
      *
      * @param other other Envelope
      * @return an <code>Envelope</code> that encompasses both operands.
      * @throws IllegalArgumentException when the operand <code>Envelope</code>s don't have the same coordinate reference system.
      */
     public Envelope<P> union(Envelope<P> other) {
-        if (other == null || other.isEmpty()) return this;
-        if (!this.getCoordinateReferenceSystem().equals(other.getCoordinateReferenceSystem()))
-            throw new IllegalArgumentException("Envelopes have different CRS.");
+        if (other == null) return this;
+        checkSameCrs(other);
+        if (other.isEmpty()) return this;
+        if (isEmpty()) return other;
         double minC0 = Math.min(getMinC0(), other.getMinC0());
         double minC1 = Math.min(getMinC1(), other.getMinC1());
         double maxC0 = Math.max(getMaxC0(), other.getMaxC0());
@@ -189,9 +191,8 @@ public class Envelope<P extends Position> {
      * @throws IllegalArgumentException when the specified <code>Envelope</code> doesn't have the same coordinate reference system as this instance.
      */
     public Envelope<P> intersect(Envelope<P> other) {
+        checkSameCrs(other);
         if (this.isEmpty() || other.isEmpty()) return mkEmpty();
-        if (!this.getCoordinateReferenceSystem().equals(other.getCoordinateReferenceSystem()))
-            throw new IllegalArgumentException("Envelopes have different CRS.");
         double minC0 = Math.max(getMinC0(), other.getMinC0());
         double minC1 = Math.max(getMinC1(), other.getMinC1());
         double maxC0 = Math.min(getMaxC0(), other.getMaxC0());
@@ -200,6 +201,10 @@ public class Envelope<P extends Position> {
             return mkEmpty();
         return new Envelope<>(minC0, minC1, maxC0, maxC1, this.getCoordinateReferenceSystem());
 
+    }
+
+    private void checkSameCrs(Envelope<?> other) {
+        if (!crs.equals(other.crs)) throw new IllegalArgumentException("Envelopes have different CRS.");
     }
 
     private Envelope<P> mkEmpty() {
@@ -212,7 +217,7 @@ public class Envelope<P extends Position> {
      * @return true iff this instance  is empty (the empty set).
      */
     public boolean isEmpty() {
-        return lowerLeft.isEmpty();
+        return Double.isNaN(minX);
     }
 
     /**
@@ -223,10 +228,9 @@ public class Envelope<P extends Position> {
      * @throws IllegalArgumentException when the specified <code>Envelope</code> doesn't have the same coordinate reference system as this instance.
      */
     public boolean within(Envelope<P> other) {
+        checkSameCrs(other);
         if (isEmpty()) return true;
         if (other.isEmpty()) return false;
-        if (!this.getCoordinateReferenceSystem().equals(other.getCoordinateReferenceSystem()))
-            throw new IllegalArgumentException("Envelopes have different CRS.");
         return other.getMinC0() <= this.getMinC0() &&
                 other.getMaxC0() >= this.getMaxC0() &&
                 other.getMinC1() <= this.getMinC1() &&
@@ -255,7 +259,7 @@ public class Envelope<P extends Position> {
         if (!p.getClass().equals(this.getCoordinateReferenceSystem().getPositionClass()))
             throw new IllegalArgumentException("Position and envelope of different types");
         if (isEmpty() || p.isEmpty()) return false;
-        lowerLeft.domain.requireSameHorizontalUnits(p.domain);
+        CoordinateDomain.of(crs).requireSameHorizontalUnits(p.domain);
         return getMinC0() <= p.getCoordinate(0) &&
                 getMaxC0() >= p.getCoordinate(0) &&
                 getMinC1() <= p.getCoordinate(1) &&
@@ -272,6 +276,7 @@ public class Envelope<P extends Position> {
      * @throws IllegalArgumentException when the specified <code>Envelope</code> doesn't have the same coordinate reference system as this instance.
      */
     public boolean intersects(Envelope<P> other) {
+        checkSameCrs(other);
         return !(isEmpty() || other.isEmpty()) &&
                 !(this.getMaxC0() < other.getMinC0() ||
                         this.getMinC0() > other.getMaxC0() ||
@@ -297,18 +302,19 @@ public class Envelope<P extends Position> {
 
         Envelope<?> envelope = (Envelope<?>) o;
 
-        if (!Objects.equals(crs, envelope.crs)) return false;
-        if (this.isEmpty() && envelope.isEmpty()) return true;
-        return Objects.equals(lowerLeft, envelope.lowerLeft) && Objects.equals(upperRight, envelope.upperRight);
+        return crs.equals(envelope.crs)
+                && Double.compare(minX, envelope.minX) == 0 && Double.compare(minY, envelope.minY) == 0
+                && Double.compare(maxX, envelope.maxX) == 0 && Double.compare(maxY, envelope.maxY) == 0;
     }
 
     @Override
     public int hashCode() {
-        int result = crs != null ? crs.hashCode() : 0;
+        int result = crs.hashCode();
         if (isEmpty()) return result;
-        result = 31 * result + (lowerLeft != null ? lowerLeft.hashCode() : 0);
-        result = 31 * result + (upperRight != null ? upperRight.hashCode() : 0);
-        return result;
+        result = 31 * result + Double.hashCode(minX);
+        result = 31 * result + Double.hashCode(minY);
+        result = 31 * result + Double.hashCode(maxX);
+        return 31 * result + Double.hashCode(maxY);
     }
 
 }

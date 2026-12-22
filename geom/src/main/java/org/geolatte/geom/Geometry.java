@@ -255,7 +255,9 @@ public abstract class Geometry<P extends Position> implements Serializable {
     }
 
     /**
-     * Returns the 2D {@code Envelope} of this instance.
+     * Returns the smallest closed XY envelope containing the positions of this geometry.
+     * Z and M are ignored, including missing values. An empty geometry yields an empty envelope in its CRS.
+     * @see #getBoundingBox()
      * @return the {@code Envelope} of this instance.
      */
     public Envelope<P> getEnvelope() {
@@ -269,6 +271,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
     /**
      * Returns the smallest closed box enclosing all positions on every CRS axis, including Z and M.
      * An empty geometry yields an empty box in its CRS.
+     * @see #getEnvelope()
      * @throws IllegalArgumentException if any position has a non-finite ordinate on any axis
      */
     public Box<P> getBoundingBox(){

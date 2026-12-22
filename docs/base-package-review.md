@@ -4,7 +4,7 @@
 structure and the move to Java 25. Written 18 November 2026 on branch `2.0` (after commit 6ffdce2); revised 2 December
 2026 with the design for value classes (section 6) and corrections, and expanded 21 December 2026 with the JUnit 6
 review (section 9) and Hegel property-based testing evaluation (section 10). The review changed no code; the status column of
-the bug table tracks the fixes.*
+the bug table tracks the fixes. Implementation notes below cover work through commit `4bdf7b8`. Conceptual designs and source inventories retain their original review baselines.*
 
 Build and release baseline checked 22 December 2026 at `b7e4ddf`. The branch POMs specify 2.0 for the parent and
 geometry library and 2.0.2 for the three GeoJSON modules. The latest release tags in this checkout are
@@ -14,6 +14,8 @@ geometry library and 2.0.2 for the three GeoJSON modules. The latest release tag
 `geom` module at the same revision. Sections 9–10 cover the test infrastructure across modules.
 
 Related documents:
+
+- [Version 2 design decisions](design-decisions-version-2.md) records the adopted coordinate and equality contracts.
 - [`migration.md`](migration.md): the API changes of 2.0 so far; the changes proposed here belong there too.
 - [`geographic-operations.md`](geographic-operations.md): its `P extends G2D` bounds change with decision P1 (section 6).
 - [`exact-cga.md`](exact-cga.md): the exact operations that the default `ProjectedGeometryOperations` uses.
@@ -54,7 +56,7 @@ Section 1 tracks defects across the library and its tests. B1–B10 come from th
 **Other source findings.** The following behaviours also affect the redesign. Their intended contracts need a decision before treating them as correctness failures.
 
 - **Resolved:** `Polygon.accept` calls `visit(Polygon)` once. The WKB writer encodes the rings inside that callback, and the transform visitor uses them to build one transformed polygon. The visitor API documents that callers can iterate the polygon to access its rings.
-- **Resolved:** Built-in packed and nested sequences compare and hash by position class and ordered coordinates, independently of child boundaries.
+- **Resolved:** Built-in packed and nested sequences compare and hash by position class and ordered coordinates, independently of child boundaries. Non-empty sequences also compare coordinate domains. Nested iterators support calling `next()` before `hasNext()`.
 - **Resolved:** `Position.toArray(dest)` returns a zero-length array for an empty position without allocating one per call. It reuses a zero-length destination and leaves a nonempty destination untouched.
 - `SegmentIntersectionResult.point()` and `overlap()` use `Optional` for absence. Invalid collection inputs currently raise the documented `IllegalStateException`. Sections 2–4 discuss API alternatives.
 - **Resolved:** `MultiLineString<P>` implements `Linear<P>`. The varargs constructors of `MultiLineString` and `MultiPolygon` are both annotated with `@SafeVarargs`.
@@ -84,30 +86,29 @@ ByteBuffer.allocate(0).get();                                               // B
 new Polygon<C2D>().getCoordinateReferenceSystem();                          // B10
 ```
 
-These are good candidates for regression tests when the bugs are fixed. The existing `DecimalDegreeTest` only covers
-angles in the north-eastern quadrant.
+These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegreeTest` now covers western and southern hemispheres, fractional seconds, signed zero, rounding across minute and degree boundaries, longitude normalization, and invalid input.
 
 ## 2. Clutter: what to delete or merge
 
-| Item | Finding | Suggestion |
+| Item | Finding | Outcome or remaining proposal |
 |---|---|---|
-| Equality: `PositionEquality`, `AbstractPositionEquality`, `ExactPositionEquality`, `WithinTolerancePositionEquality`, `PositionSequenceEquality`, `PositionSequencePositionEquality`, `GeometryEquality`, `GeometryPositionEquality`, `ApproximateGeometryEquality` | 9 types for two behaviours, exact and within a tolerance. `ApproximateGeometryEquality` only overrides `equals` to call `super`. `PositionSequenceEquality` has one implementation. `GeometryPositionEquality` has a FIXME. | One `GeometryEquality` interface with static factories `exact()` and `withinTolerance(t)`. Topological equality already exists as `ProjectedGeometryOperations.equalsTopologically`. |
-| `Positions.CanMakeXxx` (8 classes), the public **mutable** static `registeredFactoriesMap`, `PositionFactory` | About 300 lines of near-identical classes. `hasZComponent`/`hasMComponent`/`getMComponentIndex` ("required for JTS interop") are now only used by `jts.PositionSequenceCoordinateSequence`. | One enum `PositionType { C2D, C2DM, C3D, C3DM, G2D, G2DM, G3D, G3DM }` holding the class, dimension, hasZ, hasM, M index and a reader `read(double[] data, int offset)` (section 6). |
-| `Envelope` and `Box` | Two bounding-box classes. `Envelope` is 2D but stores positions of full dimension with Z/M = 0; `Box` is n-D and buggy (B8; its `isEmpty` requires both corners empty). `Envelope` is used by `curve`, `cga.VoronoiDiagram`, `codec.db.oracle` and `JTSGeometryOperations`; `Box` by `Feature` and GeoJSON. | One `Envelope` record with fixed minimum and maximum fields for X, Y, Z and M (NaN when absent), and a single method on `Geometry` instead of `getEnvelope()` and `getBoundingBox()`. |
+| Geometry equality | Nine strategy types originally implemented exact and approximate comparison. | **Done in `c4545bb`.** `Geometry.equals` and `GeometryEquality.exact()` share one structural comparison. `withinTolerance(t)` and `withinTolerance(xy, z, m)` provide inclusive per-ordinate comparisons. The eight obsolete strategy types were removed. |
+| Built-in position factories | Eight `CanMakeXxx` classes duplicated layout metadata and construction logic. The public registry allowed callers to replace a factory. | **Done in `4bdf7b8`.** `PositionType` defines the eight layouts and reads complete tuples at a packed ordinate offset. Class lookup is fixed. `PositionFactory<P>` remains the typed construction API, and each CRS caches its unit-aware factory. The migration guide covers streams naming removed factories. |
+| `Envelope` and `Box` | Horizontal extents and full-dimensional bounds have different containment and intersection semantics. B8 and B19 are fixed. | **Decided and implemented.** Keep both types and geometry getters. `Envelope` stores its CRS and four XY bounds and materializes corners on demand. `Box` requires finite bounds on every axis. See the [version 2 design decisions](design-decisions-version-2.md). |
 | `Vector` | Only `positionToSegment2D` is used, by `measureAt`. Contains the typo `substract`; `dot` returns NaN for empty input while `perpDot` throws. | Inline the one method or use `cga` distance code, then delete the class. |
 | `LLAPositionVisitor`, `LLAPositionVisitors`, `CombiningVisitor` | The visitor is a `Consumer<double[]>`; the combining visitor is `builder::add`, used once in `codec.db.oracle.Element`. Other implementations are in `Geometry`, `codec.db.oracle.AbstractSDOEncoder` and `crs.trans.TransformVisitor`. "LLA" is an obscure name. | Replace with `PositionSequence.forEachCoordinates(Consumer<double[]>)`. |
 | `PositionVisitor`, `PositionSequence.accept(PositionVisitor)` | Duplicates `Iterable.forEach`. | Delete. |
 | `GeometryOperation<R>` | Only wraps trivial computations in `DefaultMeasureGeometryOperations`. | Delete. |
-| `GeometryVisitor` | Four implementations: two in the measure operations, `codec.BaseWkbVisitor` and `crs.trans.TransformVisitor`. `Polygon` does not visit its rings. | A pattern-matching switch over a sealed hierarchy (section 4). |
-| `Simple`, `Complex` | Marker interfaces; used only by `Geometry.forceToCrs`. | Replace with sealed types. |
+| `GeometryVisitor` | Polygon traversal is documented: visitors receive one polygon callback and can iterate its rings. The visitor redesign remains open. | A pattern-matching switch over a sealed hierarchy (section 4). |
+| `Simple`, `Complex` | `Geometry.forceToCrs` uses both interfaces. Structural equality also uses `Complex` to compare ordered components. | Replace with sealed types. |
 | `PositionSequence.clone()`, `splitIterator()`, `toList()` | Sequences are immutable (`NestedPositionSequence.clone()` returns `this`). `splitIterator` is a misnamed duplicate of `Iterable.spliterator()`. `toList` duplicates `Stream.toList()`. | Delete. |
 | `FixedSizePositionSequenceBuilder`, `VariableSizePositionSequenceBuilder`, `AbstractPositionSequenceBuilder` | Three classes for one builder. | One builder with an optional capacity hint. |
 | `Point(Point)`, `LineString(LineString)` | Copy constructors for immutable objects. | Delete. |
 | `Geometry.forceToCrs` (static) and `Geometry.toCrs` (instance) | Two entry points for the same operation. | Keep one. |
 | `Position.getCoordinate(axis, crs)` | Deprecated. | Remove in 2.0. |
-| `Position` constructor | `Arrays.fill` on a zero-length array is dead code, and the padding branch is commented "shouldn't ever be the case". | Simplify. |
+| `Position` constructor | The original constructor contained a dead fill of a zero-length array. | **Done.** Empty positions share a zero-length array. Non-empty horizontal ordinates are validated in their native units. |
 | `GeometryType.CURVE`, `SURFACE` and the commented-out constants | Never used. The `camelCased` field is not final. | Remove them, or model them properly. |
-| `DefaultMeasureGeometryOperations.pntEq` | Unused field. | Delete. Also delete the unused `DecimalDegree` import in `crs/trans/projections/PseudoMercator.java`. |
+| `DefaultMeasureGeometryOperations.pntEq` | Unused equality strategy field. | **Partly done.** The field was removed in `c4545bb`. The unused `DecimalDegree` import in `crs/trans/projections/PseudoMercator.java` remains. |
 | `package.html` | A stub with empty headings and a TODO. | Replace with a `package-info.java` with real content. |
 | `as(Class)` | Overridden in the 8 concrete geometry classes only to narrow the return type. | Keep it on `Geometry` only, or accept the boilerplate as the price of covariance. |
 | `M`, `V` | Never instantiated and have no factory: they are only the position type tokens of `LinearCoordinateReferenceSystem` and `VerticalCoordinateReferenceSystem`. The javadoc of `M` talks about longitude and latitude. | Keep, but document them as type tokens, or move them next to the 1-D CRS classes. |
@@ -125,7 +126,7 @@ org.geolatte.geom          (the model)
   PositionSequence (sealed: packed, nested), PositionSequenceBuilder
   Geometry (sealed) + Point, LineString, LinearRing, Polygon,
            GeometryCollection, MultiPoint, MultiLineString, MultiPolygon
-  Linear, Polygonal (sealed marker interfaces), GeometryType, Envelope, Geometries
+  Linear, Polygonal (sealed marker interfaces), GeometryType, Envelope, Box, Geometries
   ProjectedGeometryOperations, MeasureGeometryOperations, GeographicGeometryOperations (interfaces)
   GeometryEquality
 
@@ -138,7 +139,7 @@ moves out of the base package:
   LineSegment, LineSegments, SegmentIntersection,
   SegmentIntersectionResult                           -> cga        (LineSegment already imports cga.exact)
   Feature, FeatureCollection                          -> json-core  (GeoJSON concepts: type "Feature", bbox)
-  DecimalDegree                                       -> crs.trans  (only secondsToRadians is used; fix or drop DMS)
+  DecimalDegree                                       -> crs.trans  (package move proposed; DMS fixed in B3)
 ```
 
 Two dependencies would remain, and are acceptable or can be hidden:
@@ -172,7 +173,6 @@ decision to raise the library's minimum Java version.
    - the `Class<?>`/`isAssignableFrom` dispatch in the four `Geometries.mkGeometry` overloads, with their fragile
      casts of generic arrays (used by `forceToCrs` and `cga.Reverse`);
    - `Geometry.forceToCrs`;
-   - the `instanceof` chains in `GeometryPositionEquality`;
    - `Geometries.mkEmptyGeometry` (as a switch expression).
 3. **Records.**
    - `LineSegment(P start, P end)`, which also gives it the equals/hashCode it lacks now.
@@ -183,7 +183,7 @@ decision to raise the library's minimum Java version.
    - The coordinate classes (section 6).
 4. **Flexible constructor bodies (JEP 513, final in Java 25).** `Polygon` and the collections can validate their
    arguments and compute the CRS before calling `super(...)`. That removes the static helpers
-   `nestPositionSequences` and `getCrs`, and with them the EPSG:-1 default of B10.
+   `nestPositionSequences` and `getCrs`, from the construction path. B10 already requires an explicit CRS for zero-member construction.
 5. **`List` instead of generic arrays.** Store collection members and polygon rings as `List.copyOf(...)` and return
    `List<G>`. Most of the `@SuppressWarnings("unchecked")` and raw types in the package come from `G[]`.
 6. **Smaller items.**
@@ -200,13 +200,13 @@ decision to raise the library's minimum Java version.
 
 ## 5. Other design changes
 
-- **Equality semantics.** Define `Geometry.equals` once: same geometry type, same CRS and the same coordinates,
-  compared with `Double.compare` so that it agrees with `hashCode` for NaN and −0.0 (B5, B6). Empty geometries are
-  equal only when they have the same type and CRS. Positions of different classes
-  are never equal (B4), which records give by default. Packed and nested position sequences now compare and hash by position class
-  and ordered coordinates across storage representations.
+- **Equality semantics (implemented).** Exact geometry equality requires matching geometry type, position class,
+  and CRS, including for empties. Non-empty geometries compare ordered vertices, rings, and members. Exact
+  ordinate comparison distinguishes signed zero and matches NaN with NaN. Non-empty positions and sequences also
+  compare their coordinate domains. Cartesian X/Y and optional Z/M use unit equality. Geographic X/Y use the
+  angular limits derived from each axis, so distinct angular unit definitions with identical limits compare equal.
 - **`NestedPositionSequence`.** Every random access walks the children linearly. Prefix sums of the child sizes plus a
-  binary search make it O(log k); internal code should not copy the children array.
+  binary search make it O(log k); B18 already removed repeated child-array copies during traversal. Indexed lookup remains open.
 - **`Linear`.** `MultiLineString` has `getStartPosition` and `getEndPosition`, but SQL/MM `ST_MultiCurve` has no start
   point. Consider separating "curve" (start and end, closed, ring: `LineString`) from "lineal" (the type bound used by
   `length`: `LineString` and `MultiLineString`).
@@ -216,10 +216,11 @@ decision to raise the library's minimum Java version.
 - **`measureAt`.** It throws when the point is outside the tolerance. Decide whether it should return NaN instead, to
   follow the empty-value convention.
 - **Serialization.** `AbstractPositionSequence` and `PositionFactory` are `Serializable` (the sequence with a
-  `serialVersionUID` copied from `Geometry`), but `Position`, `Envelope` and `Box` are not. Since `Geometry` serializes
-  through a WKB proxy, only `Geometry` needs to be `Serializable`.
+  `serialVersionUID` copied from `Geometry`), but `Position`, `Envelope` and `Box` are not. The geometry proxy uses EWKB and SRID lookup, with CRS metadata for definitions that lookup cannot reconstruct (`2b4c723`). Directly serialized sequences still use serializable factories. Removing that support remains an API decision.
 
 ## 6. Positions as records, prepared for value classes (JEP 401)
+
+The hierarchy and record accessors below are design targets. At `4bdf7b8` the coordinate classes still use inheritance.
 
 **Decision P1 (2 December 2026): `C3D` is no longer a `C2D`.** The same holds for `C2DM` and `C3DM`, and for `G2DM`,
 `G3D` and `G3DM` with respect to `G2D`. 2.0 breaks the API anyway, and keeping the inheritance would force a second
@@ -243,7 +244,7 @@ JDK 28. Check them against the JEP before relying on them.
 | Concrete value classes are final. | The inheritance between the coordinate classes has to go (P1). |
 | An array remains a separate object with identity. | `Position.coords` is replaced by fields. |
 | A constructor may not use `this` before all fields are set. | The `Position` constructor calls the abstract `getCoordinateDimension()`; this has to go. |
-| `==` compares the contents, doubles by bit pattern. | `if (first == second) return true` in `AbstractPositionEquality` would change the result for positions with NaN. Never use `==` on positions. |
+| `==` compares the contents, doubles by bit pattern. | `if (first == second) return true` was an identity shortcut in the former `AbstractPositionEquality`. Any value-class migration must preserve the exact equality contract in section 5. |
 | In fields and arrays a value is generally stored inline only if it fits in 8 bytes, including a null marker. | A `C2D` (16 bytes) does not, so a `C2D[]` still holds pointers. Keep packed `double[]` storage. |
 | Generics are erased; inline storage needs the concrete type. | `Geometry<P>`, `List<P>` and `LineSegment<P>` still hold pointers to positions. |
 | Serializable value classes need a proxy, except records. | Records need nothing extra; `Position` is not serializable today. |
@@ -289,17 +290,17 @@ public record C3DM(double x, double y, double z, double m) implements Cartesian,
 
 1. **Bounds.** `<P extends C2D>` becomes `<P extends Cartesian>`, `<P extends C2D & Measured>` becomes
    `<P extends Cartesian & Measured>`, and `<P extends G2D>` becomes `<P extends Geographic>`.
-2. **Empty positions.** A `Cartesian` or `Geographic` position is empty when its first two coordinates are both NaN; `V`
-   and `M` when their only coordinate is NaN. Z and M are ignored, because `forceToCrs` fills them with NaN. So
-   `new C2D(NaN, NaN)` becomes empty, and the sequence builders reject it.
+2. **Empty positions (decision supersedes the NaN sentinel proposal).** Empty positions have no stored ordinates.
+   Non-empty horizontal ordinates must be finite. A missing Z or M can be NaN. A future record representation
+   must preserve the distinction between an empty position and a position with a missing optional ordinate.
 3. **Accessors (P2).** The `get` methods only return the record component. `getX()`, `getY()`, `getLon()` and `getLat()`
    are default methods of the interfaces; the others are methods of the records. `getM()` stays in `Measured`.
-4. **Equality.** The `equals` of the record: same class, coordinates compared as by `Double.compare`. NaN equals NaN, and
-   0.0 differs from −0.0. This fixes B4. `Positions.equals2D` keeps its numerical comparison.
-5. **Creation.** `PositionType.read(double[] data, int offset)` reads directly from the packed array, without the
-   temporary arrays of `getPositionN` and `mkPosition(double...)`.
+4. **Equality (implemented).** A future record representation must preserve runtime class, exact ordinates, and
+   the coordinate domain of non-empty positions. Coordinate components alone are insufficient. See section 5.
+5. **Creation (implemented).** `PositionType.read(double[] data, int offset)` reads a tuple in class-default units.
+   Packed sequences use their factory's domain when reading at an offset and avoid the intermediate tuple array.
 6. **Sequences.** Keep `double[]`. Add `getX(i)` and `getY(i)`, and use these instead of `getPositionN` in hot loops.
-7. **Envelope.** One record with fixed fields (section 2), which can become a value record later.
+7. **Envelope.** Four horizontal bounds and a CRS (implemented). A future value-record representation must preserve the separate contracts for `Envelope` and `Box`.
 8. **Geometries and sequences remain identity classes.** They gain little, and `LinearRing extends LineString` would have
    to go. They should not rely on identity beyond the shortcut in `equals`.
 9. **Records in general.** Record constructors should only validate and assign: no use of `this` and no instance method
@@ -315,7 +316,7 @@ public record C3DM(double x, double y, double z, double m) implements Cartesian,
   `as(Cartesian.class)`. `CastBehaviorTest` changes, and so does the advice in [`manual.md`](manual.md) to cast decoded
   geometries with `as(G2D.class)`, which fails for decoded geometries with Z or M.
 - `C2D c = someC3D` and `position instanceof C2D` no longer work for the other classes.
-- Sealing `Position` removes the possibility to register one's own position class in `registeredFactoriesMap`.
+- Public factory registration was removed in `4bdf7b8`. Sealing `Position` remains a separate proposal.
 - `docs/positions_hierarchy.puml`, [`geographic-operations.md`](geographic-operations.md) and
   [`migration.md`](migration.md) need updating.
 
@@ -334,24 +335,22 @@ early. Types that exclude null, which would allow larger values to be stored inl
 - [JVM Weekly: Project Valhalla explained](https://www.jvm-weekly.com/p/project-valhalla-explained-how-a)
 - [The Register](https://theregister.com/devops/2026/06/15/javas-project-valhalla-finally-lands-a-preview-in-jdk-28/5255557)
 
-## 7. Open decisions
+## 7. Design decisions and open questions
 
-1. How far 2.0 may break the API: moving `ByteBuffer`, `ByteOrder` and `Feature` out of the base package, merging
-   `Box` into `Envelope`, and using `List` instead of arrays in public signatures. All of these need entries in
+1. How far 2.0 may break the API: moving `ByteBuffer`, `ByteOrder` and `Feature` out of the base package and using `List` instead of arrays in public signatures. All of these need entries in
    [`migration.md`](migration.md).
-2. Whether `Geometry.equals` stays exact or uses a tolerance, and whether NaN coordinates count as
-   equal. For positions, 6.3 proposes exact, with NaN equal to NaN.
+2. **Decided.** `Geometry.equals` stays exact. NaNs on optional axes compare equal. Tolerance comparisons use the separate factories in section 2.
 3. Whether the features in section 4 justify raising the production release above 17 and requiring users to upgrade.
 
 ## 8. Suggested order
 
 0. Upgrade the test infrastructure to JUnit 6 (section 9), retaining the existing regression coverage. Once the
    migration passes, introduce Hegel for selected property tests (section 10).
-1. Fix the bugs of section 1, with regression tests.
+1. **Done.** B1–B22 in section 1 are fixed.
 2. Turn the positions into Java 17 records (section 6).
 3. Seal the geometry hierarchy, and introduce the other records. Defer pattern switches until the production release supports them.
 4. Move classes to their new packages (section 3).
-5. Remove the clutter (section 2).
+5. **In progress.** Section 2 records the completed equality and position-factory changes and the remaining proposals.
 
 ## 9. Upgrading to JUnit 6 and modernising the tests
 
@@ -453,7 +452,7 @@ Keep public shared specifications and their inheritable test methods accessible 
 | High | `CodecUnitTestBase` and `WktWkbCodecTestBase` | Replace the four fixture loops with named parameterized invocations per WKT/WKB case. The fixtures now use a typed `CodecTestInput` record. An instance `@MethodSource` for the inherited tests needs `@TestInstance(Lifecycle.PER_CLASS)`, with explicit per-invocation setup for mutable state. A static source with dialect-specific fixture rows is an alternative. Prefer fresh buffers per invocation because they are mutable. Maintain separate encode/decode assertions and filter out only the cases that cannot be encoded as the specified WKT. |
 | High | `EmptyGeometryDimensionTest`, `EmptyPositionTest`, `CastBehaviorTest`, `ForceToCrsTest`, position/sequence builder tests | Express repeated cases as tables of dimension, CRS, coordinate class and expected result, using `@MethodSource` with typed records or `@EnumSource` where applicable. These tables also provide a natural place to specify the eight position types under section 6. Keep distinct behavioural cases (e.g. collections containing empty members) explicit. |
 | High | `TestSettings` and `TestForIssue67` | The existing JUnit 4 rule restores the SDO point setting after each test. On migration to Jupiter, preserve this isolation and use a system-properties resource lock if the tests run in parallel. |
-| Medium | `DecimalDegreeTest` | Use `@CsvSource` for small scalar cases (latitude/longitude text and expected angle). Add signed and fractional-second cases for B3 when fixing it. Use a delimiter or quoting that preserves DMS notation literally. |
+| Medium | `DecimalDegreeTest` | Use `@CsvSource` for small scalar cases (latitude/longitude text and expected angle). Retain the signed and fractional-second regression cases added for B3. Use a delimiter or quoting that preserves DMS notation literally. |
 | Medium | `cga/exact/datasets/*DatasetTest` | Keep `CgaDatasets`, the typed fixture records, exact bit-pattern decoding, independent oracle checks and fixture completeness assertions. Replace the repeated mismatch collection/reporting code with named parameterized rows where the dataset is small, e.g. the 84 cases in `OrientationDatasetTest`. For multiple independent results on one row, `assertAll` can present all failures. |
 | Medium | GeoJSON shared specs | Retain the existing test-jar contract architecture, which already isolates Jackson versions. Jupiter supports inherited test methods and tests declared on interface default methods. A possible future simplification is a contract interface per geometry type plus one implementing test class per adapter, but that loses class-per-geometry reporting and targeted test selection unless reorganised with `@Nested`. The current thin adapter classes are cheap, so leave this consolidation until there is a concrete maintenance benefit. Parameterize repeated setting and geometry cases inside the shared specs first. |
 | Low | `OverlayPropertyTest`, `BufferPropertyTest`, JTS comparison tests | Keep the seeded random loops initially. Report seed, iteration, input WKT and operation on failure. Use parameterized seeds for separate reproducible runs if helpful. `@RepeatedTest` alone does not provide generation or shrinking. After the Jupiter migration, adopt Hegel for shrinkable geometric properties, preserving validity constraints and independent oracles (section 10). |
@@ -506,8 +505,7 @@ reproducibility hash and category-specific tolerances intact.
   `assertGeometryWithinTolerance(expected, actual, tolerance)` and `assertEnvelopeWithinTolerance(...)`.
   Make the tolerance explicit at new call sites (the current default is 0.05). Use lazy message suppliers for
   expensive WKT formatting. Keep exact coordinate/equality checks, approximate comparisons and topological
-  equality distinct. Use separate CRS, type and dimension assertions where the geometry equality implementation
-  cannot detect those differences (see B4–B7). Never weaken an existing exact or bit-pattern assertion into a
+  equality distinct. Exact geometry equality checks the CRS, geometry type and position class. Separate assertions can pinpoint which property a codec changed. Never weaken an existing exact or bit-pattern assertion into a
   tolerance check as part of the framework migration.
 - Continue using the existing geometry DSL and WKT fixtures for readable inputs. Prefer named local variables or
   records to complicated generic fixture hierarchies. `@Nested` can group genuinely different behaviours within
@@ -767,7 +765,7 @@ composite generators remain appropriate when a value has constraints involving m
 
 | Existing tests / area | Property and generation opportunity |
 |---|---|
-| `PositionTest`, `PositionSequenceBuilderTest`, `NestedPositionSequenceTest` | Generate compatible positions and sequences, including empty sequences and varying partition boundaries. Check order, size, coordinate access, iterator consistency and equality across packed/nested representations. When B4–B7 are fixed, check equality symmetry, transitivity and equal hashes on distinct equal instances. Include signed zero and NaN deliberately where the contract permits them. |
+| `PositionTest`, `PositionSequenceBuilderTest`, `NestedPositionSequenceTest` | Generate compatible positions and sequences, including empty sequences and varying partition boundaries. Check order, size, coordinate access, iterator consistency and equality across packed/nested representations. Build on the B4–B7 regressions by checking equality symmetry, transitivity and equal hashes on distinct equal instances. Include signed zero and NaN deliberately where the contract permits them. |
 | `cga/exact/ExactSumTest`, `PredicatesTest`, `SegmentIntersectionTest`, `IntervalTest` | Generate lists of numbers, correlated near-cancellation terms, exponents, collinear and intersecting segments. Retain exact or interval oracles. Shrinking can isolate which terms or coordinates cause a numerical failure. |
 | `PackedRTreeTest`, `SegmentIndexTest` | Generate collections of bounded boxes/segments and query windows. Compare result sets with a brute-force scan, preserving original identity/index even when geometries repeat. Shrink the number of indexed elements and the query. |
 | `BufferPropertyTest` | Draw geometry family, vertices, width, distance, cap and join as individually controllable values. Preserve the current independent distance/area checks and JTS comparisons. Use simpler valid lines/rectangles first, then adapt the dense and wavy geometries. Keep the existing large-offset-curve stress workload. |
@@ -847,13 +845,13 @@ package, the root itself.
 | `cga.geographic.exact` | `EllipsoidPredicates` decides relations on great elliptic arcs, `EllipsoidConstructions` rounds crossing positions, and `LonLatGrid` and `SnapPredicates` implement grid decisions. These operate on the geographic representation, including `NVector`. | Moving the position hierarchy should leave these numerical inputs and their rounding rules intact. Run the predicate, construction and snap-predicate tests independently. Preserve the derivations alongside changes to the kernel. See the [geographic kernel](geographic-kernel.md). |
 | `geodesic` | The package vendors GeographicLib-Java 2.1 with documented changes to transcendental functions, angle conversion and temporary storage. It is explicitly internal despite having public classes. | Preserve the upstream diff and licence when updating it. Use `VendoringTest` and `GeodTestRegressionTest` to check provenance and numerical results. Keep this package internal when deciding JPMS exports. See its [package documentation](../geom/src/main/java/org/geolatte/geom/geodesic/package-info.java). |
 | `curve` | B12 fixed. `MortonContext` checks depths 0 through 31 and the resolution of both axes. Morton encoding and decoding use the same quadtree splits. | Rebuild stored keys when upgrading. Regression tests cover the root, deep grids, split ownership, outer edges, invalid contexts, empty inputs and malformed codes. |
-| `index` | `PackedRTree` bulk-loads immutable 2D bounds and treats contact at an edge or corner as an intersection. Its public builder accepts numeric bounds independently of any geometry or CRS. | Merging `Box` and `Envelope` need not change the numeric query API. For any geometry convenience overload, compare results with the existing numeric path in `PackedRTreeTest`, including point-sized bounds, duplicates and corner contact. |
+| `index` | `PackedRTree` bulk-loads immutable 2D bounds and treats contact at an edge or corner as an intersection. Its public builder accepts numeric bounds independently of any geometry or CRS. | The numeric query API already uses horizontal bounds. For any geometry convenience overload, compare results with the existing numeric path in `PackedRTreeTest`, including point-sized bounds, duplicates and corner contact. |
 
 ### 11.3 Reference systems and transformations
 
 | Package | Finding | Consequence for 2.0 |
 |---|---|---|
-| `crs` | Combining axes in `CompoundCoordinateReferenceSystem` requires a cast to the requested position type. A horizontal CRS with an added height or measure may retain its horizontal EPSG code. The code alone cannot select the correct position factory. | Carry the complete axis layout through the P1 migration. Test XY, XYZ, XYM and XYZM variants of the same horizontal CRS through registry lookup, construction and decoding. Include the one-dimensional vertical and measure systems when replacing the factories. |
+| `crs` | Combining axes in `CompoundCoordinateReferenceSystem` requires a cast to the requested position type. A horizontal CRS with an added height or measure may retain its horizontal EPSG code. The code alone cannot select the correct position factory. | Carry the complete axis layout through the P1 migration. Test XY, XYZ, XYM and XYZM variants of the same horizontal CRS through registry lookup, construction and decoding. The eight built-in factories are consolidated. Factory support for standalone `V` and `M` remains open. |
 | `crs.trans` | B13 fixed. `EnvelopeTransform.forward` and `reverse` enclose all four transformed corners. | This bounds the entire rectangle for affine transforms. Nonlinear projections can have extrema between the corners. |
 | `crs.trans.projections` | `Projections.buildFrom` dispatches by method code **or** case-insensitive name. It selects Lambert Conformal Conic 2SP for 9802, selects Pseudo-Mercator for 1024 or the name `Mercator_1SP`, and accepts explicit `Projection.NOOP`. A conflicting name and code goes to the first matching branch. | Define precedence for conflicting metadata and verify which Mercator definitions the implementation supports. Add dispatch cases alongside `LambertCC2SPTest` and `PseudoMercatorTest`. Forward/reverse tests on a directly constructed projection cannot catch selection of the wrong method. |
 

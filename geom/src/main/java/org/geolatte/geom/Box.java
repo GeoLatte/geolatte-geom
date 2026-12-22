@@ -12,7 +12,15 @@ import static java.lang.String.format;
  * A non-empty box has finite, ordered bounds on every axis.
  * An empty box has two empty corner positions and contains no points.
  *
- * <p>Binary box operations require equal CRSs, including for empty operands.</p>
+ * <p>Use {@link Geometry#getBoundingBox()} when every axis contributes to the extent.
+ * For example, two point boxes at the same X/Y and different heights are disjoint.
+ * {@link Geometry#getEnvelope()} gives their common horizontal extent.</p>
+ *
+ * <p>Containment and intersection compare corresponding intervals on every axis. Bounds use the
+ * units of the CRS. Binary box operations require equal CRSs, including for empty operands.
+ * A missing or infinite Z or M prevents construction of a non-empty box.</p>
+ *
+ * @see Envelope
  *
  * @author Karel Maesen, Geovise BVBA, 2011
  */
@@ -201,7 +209,8 @@ public class Box<P extends Position> {
     /**
      * Returns true if the position lies in the closed interval on every axis of this box.
      * An empty box, an empty position, or a non-finite ordinate gives false.
-     * @throws IllegalArgumentException if the position class differs from that of the CRS
+     * @throws IllegalArgumentException if the position class differs from that of the CRS or
+     *         the populated box and position have different axis units
      */
     public boolean contains(P p) {
         if (!p.getClass().equals(this.getCoordinateReferenceSystem().getPositionClass()))

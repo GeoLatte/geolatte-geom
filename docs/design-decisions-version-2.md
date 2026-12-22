@@ -113,3 +113,16 @@ Signed zeros are within zero tolerance. On optional axes, NaN matches only NaN,
 and an infinity matches only an infinity of the same sign. Tolerance-based
 comparison can be non-transitive, so it is a separate predicate from Java
 `equals` and has no corresponding hash code contract.
+
+## Keep horizontal envelopes and full-dimensional boxes
+
+`Geometry.getEnvelope()` returns the closed, axis-aligned XY extent in the geometry's
+CRS. It remains defined when a position has a missing Z or M. Store the CRS and the
+four horizontal bounds directly. Corner accessors produce positions in that CRS with
+zero on additional axes, or empty positions for an empty envelope.
+
+`Geometry.getBoundingBox()` returns a closed `Box` spanning every CRS axis. A
+non-empty box requires finite, ordered bounds on every axis. Two 3D points at the
+same XY and different heights therefore have equal envelopes and disjoint boxes.
+Keep both types and getters so callers choose the dimensions used for containment
+and intersection. Both types include their boundaries and retain the CRS when empty.
