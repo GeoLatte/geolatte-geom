@@ -795,6 +795,10 @@ Geometry<C2D> transformed = visitor.getTransformed();
 // SRID=31370;POINT(148679.448... 171066.810...)
 ```
 
+`EnvelopeTransform.forward` and `reverse` return the XY bounds of all four transformed corners.
+For affine operations, these bounds enclose the entire transformed rectangle, including after a
+rotation or shear. With a nonlinear projection, an edge can curve beyond the corner bounds.
+
 Supported transformations:
 
 - **Map projections:** Lambert Conformal Conic (2SP), as used by e.g. Belgian Lambert 72 (EPSG:31370) and

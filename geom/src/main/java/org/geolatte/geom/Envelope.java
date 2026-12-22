@@ -60,19 +60,9 @@ public class Envelope<P extends Position> {
             throw new IllegalArgumentException("Null CRS argument not allowed");
         }
 
-        double[] lowerLeft = new double[crs.getCoordinateDimension()];
-        double[] upperRight = new double[crs.getCoordinateDimension()];
-
-        lowerLeft[0] = Math.min(minC1, maxC1);
-        lowerLeft[1] = Math.min(minC2, maxC2);
-
-        upperRight[0] = Math.max(minC1, maxC1);
-        upperRight[1] = Math.max(minC2, maxC2);
-
-        this.crs =  crs;
-        this.lowerLeft = Positions.mkPosition(crs, lowerLeft);
-        this.upperRight = Positions.mkPosition(crs, upperRight);
-
+        this.crs = crs;
+        this.lowerLeft = corner(Math.min(minC1, maxC1), Math.min(minC2, maxC2));
+        this.upperRight = corner(Math.max(minC1, maxC1), Math.max(minC2, maxC2));
     }
 
     /**
@@ -109,7 +99,7 @@ public class Envelope<P extends Position> {
      * @return the upper-left point
      */
     public P upperLeft() {
-        return Positions.mkPosition(getCoordinateReferenceSystem(), lowerLeft.getCoordinate(0), upperRight.getCoordinate(1));
+        return corner(lowerLeft.getCoordinate(0), upperRight.getCoordinate(1));
     }
 
     /**
@@ -118,13 +108,20 @@ public class Envelope<P extends Position> {
      * @return the lower-right point
      */
     public P lowerRight() {
-        return Positions.mkPosition(getCoordinateReferenceSystem(), upperRight.getCoordinate(0), lowerLeft.getCoordinate(1));
+        return corner(upperRight.getCoordinate(0), lowerLeft.getCoordinate(1));
+    }
+
+    private P corner(double x, double y) {
+        double[] coordinates = new double[crs.getCoordinateDimension()];
+        coordinates[0] = x;
+        coordinates[1] = y;
+        return Positions.mkPosition(crs, coordinates);
     }
 
     /**
      * Returns the lower left and upper right coordinates in 2D for this envelope.
      *
-     * @return [ll.x, ll.y, ur.x, ur.y] for Cartesian envelopes; [ll.lon, ll.lat, ur.lon, ur.lat] for Geographic envelopes
+     * @return {@code [ll.x, ll.y, ur.x, ur.y]} for Cartesian envelopes; {@code [ll.lon, ll.lat, ur.lon, ur.lat]} for Geographic envelopes
      */
     public double[] toArray(){
         return new double[]{lowerLeft.getCoordinate(0), lowerLeft.getCoordinate(1), upperRight.getCoordinate(0), upperRight.getCoordinate(1)};
@@ -222,13 +219,6 @@ public class Envelope<P extends Position> {
                 other.getMaxC0() >= this.getMaxC0() &&
                 other.getMinC1() <= this.getMinC1() &&
                 other.getMaxC1() >= this.getMaxC1();
-    }
-
-    public double extentAlongDimension(int i) {
-        if (i < 0 || i > 2) {
-            throw new IndexOutOfBoundsException("Index negative or larger than defined extent dimension");
-        }
-        return upperRight.getCoordinate(i) - lowerLeft.getCoordinate(i);
     }
 
     /**
