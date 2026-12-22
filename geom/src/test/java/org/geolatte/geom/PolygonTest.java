@@ -26,6 +26,8 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
 import org.junit.Test;
 
+import java.util.NoSuchElementException;
+
 import static org.geolatte.geom.PositionSequenceBuilders.variableSized;
 import static org.geolatte.geom.builder.DSL.point;
 import static org.junit.Assert.*;
@@ -47,6 +49,23 @@ public class PolygonTest {
 
     PositionSequence<C2D> shellPoints3 = variableSized(C2D.class).add(1, 1).add(10, 0).add(10, 10).add(0, 10).add(1, 1).toPositionSequence();
 
+
+    @Test
+    public void ringIteratorThrowsWhenExhausted() {
+        var shell = new LinearRing<>(shellPoints, crs);
+        var hole = new LinearRing<>(innerPoints, crs);
+        var rings = new Polygon<>(shell, hole).iterator();
+        assertSame(shell, rings.next());
+        assertSame(hole, rings.next());
+        assertFalse(rings.hasNext());
+        assertThrows(NoSuchElementException.class, rings::next);
+    }
+
+    @Test
+    public void emptyPolygonIteratorThrowsOnFirstNext() {
+        var rings = new Polygon<>(crs).iterator();
+        assertThrows(NoSuchElementException.class, rings::next);
+    }
 
     @Test
     public void emptySequenceCreatesAnEmptyPolygonInTheSuppliedCrs() {

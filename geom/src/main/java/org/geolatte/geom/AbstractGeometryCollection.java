@@ -25,6 +25,7 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.NoSuchElementException;
 
 /**
  * A <code>Geometry</code> that is an ordered collection of some number of <code>Geometry</code>s.
@@ -134,6 +135,7 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
             @Override
             @SuppressWarnings("unchecked")
             public G next() {
+                if (!hasNext()) throw new NoSuchElementException();
                 return (G) geometries[index++];
             }
 

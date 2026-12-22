@@ -25,6 +25,7 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.NoSuchElementException;
 
 /**
  * A planar surface defined by 1 exterior boundary and 0 or more interior boundaries. Each interior boundary defines a
@@ -189,6 +190,7 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 
 			@Override
 			public LinearRing<P> next() {
+				if (!hasNext()) throw new NoSuchElementException();
 				return rings[index++];
 			}
 

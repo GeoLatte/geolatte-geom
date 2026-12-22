@@ -6,6 +6,8 @@ import org.geolatte.geom.codec.Wkt;
 import org.geolatte.geom.codec.WktDecodeException;
 import org.junit.Test;
 
+import java.util.NoSuchElementException;
+
 import static org.geolatte.geom.CrsMock.crs;
 import static org.geolatte.geom.CrsMock.crsZM;
 import static org.geolatte.geom.builder.DSL.*;
@@ -21,6 +23,21 @@ public class CollectionOfEmptyMembersTest {
     private final GeometryCollection<C3DM> gcOfEmptyPoint = new GeometryCollection<>(new Point<>(crsZM));
     private final MultiPolygon<C3DM> mpOfEmptyPolygon = new MultiPolygon<>(new Polygon<>(crsZM));
     private final MultiPoint<C2D> mpOfEmptyPoints = multipoint(point(crs), point(crs));
+
+    @Test
+    public void memberIteratorThrowsAfterTheLastEmptyMember() {
+        var members = mpOfEmptyPoints.iterator();
+        assertSame(mpOfEmptyPoints.getGeometryN(0), members.next());
+        assertSame(mpOfEmptyPoints.getGeometryN(1), members.next());
+        assertFalse(members.hasNext());
+        assertThrows(NoSuchElementException.class, members::next);
+    }
+
+    @Test
+    public void zeroMemberCollectionIteratorThrowsOnFirstNext() {
+        var members = new GeometryCollection<>(crs).iterator();
+        assertThrows(NoSuchElementException.class, members::next);
+    }
 
     @Test
     public void rejectsAnEmptyMemberInADifferentCrsInEitherOrder() {
