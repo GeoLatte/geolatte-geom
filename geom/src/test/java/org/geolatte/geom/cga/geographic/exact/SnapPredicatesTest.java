@@ -123,7 +123,7 @@ public class SnapPredicatesTest {
         return hq.abs().compareTo(hz.abs()) <= 0 || sign(hq.abs().subtract(hz.abs(), MC)) == 0;
     }
 
-    private static boolean refChordExceeds(NVector a, NVector d, NVector b, NVector c, double sin2) {
+    static boolean refChordExceeds(NVector a, NVector d, NVector b, NVector c, double sin2) {
         Frame f = new Frame(a, d);
         BigDecimal s2 = new BigDecimal(sin2);
         if (sign(f.height(b).pow(2, MC).subtract(s2, MC)) > 0) return true;

@@ -11,6 +11,7 @@ edges, the exactly rounded crossing construction, and the snapping of vectors to
 | `EllipsoidPredicates` | `org.geolatte.geom.cga.geographic.exact` | orientation, equality, edge intersection, order around a position, order along an edge, distance comparisons |
 | `EllipsoidConstructions` | same | the exactly rounded crossing point; the anchor point of the snap rounding (G5) |
 | `SnapPredicates`, `RootSigns` | same | the predicates of the snap rounding, and exact signs of sums with square roots (G5) |
+| `HeightFilter` | same | a floating point filter for heights above the plane of an edge, and for distances (fixed grids) |
 | `LonLatGrid` | same | SnapPoint |
 | `Summation` (extended) | `org.geolatte.geom.cga.exact` | exact sums of products of up to four doubles, products of sums, the exponent of the exact value |
 
@@ -341,6 +342,77 @@ of two doubles; `Summation` multiplies sums exactly, so nothing else changes.
     product of cross products.
   - The exact dot and cross products multiply the factors directly, as products of three and four doubles.
 
+### 3.4 The height filter (fixed grids)
+
+On a fixed grid of longitudes and latitudes almost every vertex is replaced by its owner, a site up to ρ away. So
+the snap rounding compares the heights of many sites above the planes of arcs (`compareHeight`,
+`compareEdgeDistance`), checks every chord against the deviation bound (`chordExceeds`), and checks the distance
+of every vertex to its node (`compareDistance`). With interval filters these took 70 % of an overlay on a grid of
+10⁻⁷. `HeightFilter` decides them in floating point with a proven error bound. It returns undecided when its
+bounds do not separate, and the interval and exact stages follow unchanged. Write u = 2⁻⁵³ and η = 2⁻¹⁰⁰⁰.
+
+**The normal.** Each component of n = a × d is a minor P₁P₂ − Q₁Q₂ of exact components, each the rounded one
+plus an exact error: P = p̂ + ε with ε = `getXError()` or `getYError()`, |ε| ≤ u|p̂|(1 + 2u), and ε = 0 for z.
+As in `crossI` (§3.2), the minor is computed as
+- p = fl(p̂₁p̂₂), e_p = fma(p̂₁, p̂₂, −p), and the same for q, so p + e_p = p̂₁p̂₂ exactly;
+- t = fl(p − q), w = fl((e_p − e_q) + (p̂₁ε₂ + ε₁p̂₂) − (q̂₁ε₄ + ε₃q̂₂)), n̂ = fl(t + w).
+
+With μ = |p̂₁p̂₂| + |q̂₁q̂₂|, the terms of w sum to at most (3u + 2.02u²)μ in magnitude, and its computation, with
+at most four roundings per term, adds at most 4.001u times that. The two roundings of t and of t + w add
+2.0003u|n̂| + 1.0001u|w|, and the neglected products ε₁ε₂ − ε₃ε₄ at most 1.0001u²μ. So
+
+  |n̂ − N| ≤ e = 2.001u|n̂| + 24u²(|p| + |q|) + η
+
+per component, since μ ≤ (|p| + |q|)(1 + 1.01u). The error is relative to n̂ itself, which keeps the normals of
+short edges accurate: for an edge of 10⁻¹² rad the bounds on the sine of a height are still about 10⁻¹⁵ apart.
+
+**The dot product with a position x.** With S = Σ|x̂ᵢ||n̂ᵢ| and T = Σ|x̂ᵢ|eᵢ, the computed ĝ = fl(x̂·n̂) satisfies
+
+  |ĝ − X·N| ≤ |(X − x̂)·N| + |x̂·(N − n̂)| + γ₃S ≤ 4.001uS + 1.001T + η.
+
+**The bounds.** |N| lies within Σeᵢ of |n̂|, and |X| within a relative 1.001u of |x̂|. The sine of the height is
+|X·N| / (|X||N|), so
+
+  (|ĝ| − E) / (|X|max |N|max) ≤ sin h ≤ (|ĝ| + E) / (|X|min |N|min).
+
+Every other quantity is a sum, product, quotient or square root of non-negative numbers, each step with at most
+ten roundings of a relative u. Multiplying by 1 ± 2⁻⁴⁵ after each step covers them 25 times over, and makes every
+bound one-sided. The filter compares the bounds with nextDown(√sin²r) and nextUp(√sin²r), which enclose sin r.
+
+**Underflow.** η covers the absolute errors of products below the normal range, of fma errors that are not exact
+below 2⁻⁹⁶⁸, and of components rounded to subnormals. A vector whose products lie below 2⁻⁹⁶⁸ has no exact
+errors (`hasErrors()` is false), and a normal whose components all lie below 2⁻⁴⁵⁰ could lose its sum of squares
+to underflow: for these there is no filter. Positions have a component of at least 1/4.
+
+**The width.** The bounds are about 10⁻¹⁵ apart in absolute terms, plus 3·10⁻¹³ of the sine for the relative
+slack. A comparison is undecided only when sin r is that close to sin h.
+
+**Chords.** For unit vectors b, c at an angle θ < π, a point of the chord between them is
+x(t) = (sin((1 − t)θ) b + sin(tθ) c) / sin θ, so for a unit normal ν
+
+  |ν·x(t)| ≤ max(|ν·b|, |ν·c|) (sin((1 − t)θ) + sin(tθ)) / sin θ ≤ max(|ν·b|, |ν·c|) / cos(θ/2),
+
+since sin((1 − t)θ) + sin(tθ) = 2 sin(θ/2) cos((1 − 2t)θ/2) and sin θ = 2 sin(θ/2) cos(θ/2). So `chordExceeds`
+returns false when the upper bounds at both ends lie below sin r times a lower bound on cos(θ/2). That bound comes
+from cos θ computed on the rounded components, which is within 14u of the exact cosine (5u in the dot product,
+7u in the lengths, u in the division); 10⁻¹⁴ is subtracted. It
+returns true when the lower bound at an end exceeds sin r. Chord ends are sites within ρ of the arc and the
+threshold is κρ = 1.1ρ, so this decides every chord shorter than about 49°.
+
+**Distances.** `compareDistance(x, y, sin²r)` uses the same normal for the edge x–y: sin θ = |X × Y| / (|X||Y|)
+lies between (|n̂| ∓ Σeᵢ) / (|x̂||ŷ|), up to the slack. Before that, the sign of X·Y is decided by
+|fl(x̂·ŷ) − X·Y| ≤ 5.1u Σ|x̂ᵢŷᵢ| + η: beyond a quarter turn the angle exceeds every r.
+
+**Effect.** Union and intersection of two wavy rings whose vertices are not nodes:
+
+| Vertices per ring | Double grid | 10⁻⁷, before | 10⁻⁷, after | 10⁻³, before | 10⁻³, after |
+|---|---|---|---|---|---|
+| 10 000 | 12 ms | 55 ms | 15 ms | 58 ms | 20 ms |
+| 100 000 | 168 ms | 636 ms | 204 ms | 1 504 ms | 280 ms |
+
+On 10⁻³ part of the gain came from the owners of vertices, which were compared with `compareDistances` on the
+exact vector, without a filter; the vertex itself now goes to the filtered predicate.
+
 ## 4. The crossing construction
 
 `EllipsoidConstructions.crossing(a, b, c, d)` requires a crossing (§2.2). It computes X = s (a × b) × (c × d),
@@ -428,6 +500,13 @@ normalised to (−180, 180] afterwards, which does not change the vector.
   - Most cases reach the exact stage of `RootSigns`: about 1 500 of the 2 000 envelope tests (three roots), all
     4 000 foot comparisons (two roots), and 3 960 of the 4 000 distances of equidistant points (A + B√C).
   - The bisector construction is checked to be on the edge and within `BISECTOR_ERROR` of the exact point.
+- **`HeightFilterTest`:** the bounds of `HeightFilter` against exact rational arithmetic (the products of the
+  factors in BigDecimal, without rounding), for edges from 10⁻¹² rad to nearly a half turn and positions from on
+  the plane to a radian above it: the bounds always enclose sin h, and are always within the width above. The
+  decisions of `compareHeight` and `compareDistance` agree with the exact signs for thresholds within 10⁻² to
+  10⁻¹⁴ of the height or angle, and are undecided only within the width. Positions on the plane of meridians and
+  of the equator have a lower bound of 0. Chords of up to 88° at the heights of grids of 10⁻⁶ to 10⁻¹² rad agree
+  with the 300-digit reference of `SnapPredicatesTest`. A run with 400 000 cases per test passed.
 - **`EllipsoidConstructionsTest`:**
   - 5 000 random crossings, from edges of 10⁻¹² to 30 degrees, are bit-identical to the BigDecimal reference
     scaled and correctly rounded by an independent routine.

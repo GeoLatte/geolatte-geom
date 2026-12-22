@@ -567,7 +567,9 @@ final class GeographicSnapRounder {
         for (int i = 0; i < j.near.size; i++) {
             int s = j.near.values[i];
             if (s == best) continue;
-            int c = EllipsoidPredicates.compareDistances(j.x, sites.get(s), sites.get(best));
+            // for a vertex, the same exact comparison with a floating point filter first
+            int c = j.vertex != null ? EllipsoidPredicates.compareDistances(j.vertex, sites.get(s), sites.get(best))
+                    : EllipsoidPredicates.compareDistances(j.x, sites.get(s), sites.get(best));
             if (c < 0 || (c == 0 && precedes(s, best))) best = s;
         }
         return j.owner = best;
@@ -751,8 +753,8 @@ final class GeographicSnapRounder {
      * error below (2&radic;2 + 2&radic;3) u |a| |d|, which tilts its plane by at most &tau; =
      * 10<sup>&minus;15</sup> |a| |d| / |n|; the sine of the distance is computed within
      * 6&middot;10<sup>&minus;16</sup> + &tau;, plus a relative error of a few u that the factor
-     * 1 + 10<sup>&minus;9</sup> covers. A sine above &tau; + 2.4&middot;10<sup>&minus;15</sup> thus exceeds &kappa;&rho; =
-     * 1.1&middot;10<sup>&minus;15</sup>. On a fixed grid, {@code deviation} is an upper bound on &kappa;&rho; plus the
+     * 1 + 10<sup>&minus;9</sup> covers. A sine above &tau; + 2.4&middot;10<sup>&minus;15</sup> thus exceeds
+     * &kappa;&rho; = 1.1&middot;10<sup>&minus;15</sup>. On a fixed grid, {@code deviation} is an upper bound on &kappa;&rho; plus the
      * same 1.3&middot;10<sup>&minus;15</sup>.
      */
     private static boolean farFromGreatCircle(NVector p, NVector a, NVector d, double deviation) {

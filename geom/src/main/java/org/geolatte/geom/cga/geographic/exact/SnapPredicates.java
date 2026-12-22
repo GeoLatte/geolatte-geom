@@ -96,6 +96,11 @@ public final class SnapPredicates {
     public static int compareHeight(NVector a, NVector d, NVector x, double sin2) {
         checkEdge(a, d);
         checkSin2(sin2);
+        HeightFilter filter = HeightFilter.of(a, d);
+        if (filter != null) {
+            int f = filter.compare(x, HeightFilter.sqrtLo(sin2), HeightFilter.sqrtHi(sin2));
+            if (f != 0) return f;
+        }
         Interval[] n = crossI(a, d);
         int s = dotI(x, n).sqr().sub(Interval.of(sin2).mul(dotI(x, x)).mul(dotI(n, n))).signum();
         if (s != Interval.UNDECIDED) return s;
@@ -204,6 +209,17 @@ public final class SnapPredicates {
      */
     public static boolean chordExceeds(NVector a, NVector d, NVector b, NVector c, double sin2) {
         checkEdge(b, c);
+        checkEdge(a, d);
+        checkSin2(sin2);
+        HeightFilter filter = HeightFilter.of(a, d);
+        if (filter != null) {
+            double lo = HeightFilter.sqrtLo(sin2), hi = HeightFilter.sqrtHi(sin2);
+            if (filter.compare(b, lo, hi) > 0 || filter.compare(c, lo, hi) > 0) return true;
+            // the sine of the height along the chord is at most that at its ends divided by cos(theta / 2), for the
+            // angle theta of the chord (docs/geographic-kernel.md, section 3.4)
+            double ends = Math.max(filter.upper(b), filter.upper(c));
+            if (ends < lo * HeightFilter.halfAngleCosLo(b, c) * (1 - 0x1p-40)) return false;
+        }
         if (compareHeight(a, d, b, sin2) > 0 || compareHeight(a, d, c, sin2) > 0) return true;
         // along the chord, p.n is sinusoidal; it has an extremum inside the chord iff its derivatives at b and c,
         // the signs of [m b n] and [m c n] with m = b x c, are opposite; its absolute value there is

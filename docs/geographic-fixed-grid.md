@@ -357,16 +357,20 @@ vertices are not nodes:
 
 | Vertices per ring | Double grid | 10⁻⁷ | 10⁻⁵ | 10⁻³ |
 |---|---|---|---|---|
-| 1 000 | 3.2 ms | 6.5 ms | 6.1 ms | 6.1 ms |
-| 10 000 | 12 ms | 55 ms | 55 ms | 58 ms |
-| 100 000 | 176 ms | 636 ms | 652 ms | 1 504 ms |
+| 1 000 | 2.9 ms | 3.3 ms | 2.3 ms | 2.4 ms |
+| 10 000 | 12 ms | 15 ms | 16 ms | 20 ms |
+| 100 000 | 168 ms | 204 ms | 223 ms | 280 ms |
 
 On 10⁻³ the vertices of the rings of 100 000 vertices are about 3·10⁻⁴ degrees apart, a third of a cell, and the
-results have 44 % fewer vertices. A profile on
-10⁻⁷ puts 70 % of the time in the interval filters of `compareHeight`, which attaches the owners of the ends to
-an arc, and of `chordExceeds`, which checks each chord. On the double grid an edge ends in its own vertices, which
-are known contacts, so neither runs. A floating point filter with a proven error bound in front of the interval
-filters, like the one of `farFromGreatCircle`, would remove most of this cost.
+results have 44 % fewer vertices.
+
+The first implementation took 55 ms and 636 ms on 10⁻⁷, and 1 504 ms for 100 000 vertices on 10⁻³: 70 % of the
+time went to the interval filters of `compareHeight`, which attaches the owners of the ends to an arc, and of
+`chordExceeds`, which checks each chord. On the double grid an edge ends in its own vertices, which are known
+contacts, so neither runs. A floating point filter with a proven error bound now decides these predicates, and
+`compareDistance`, before the interval filters (`HeightFilter`, [`geographic-kernel.md`](geographic-kernel.md)
+§3.4). On 10⁻³ the owners of vertices were also compared on their exact vectors, without a filter; they are now
+compared with the vertex itself.
 
 ## 11. Verification
 

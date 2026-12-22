@@ -399,6 +399,8 @@ public final class EllipsoidPredicates {
      */
     public static int compareDistance(NVector x, NVector y, double sin2) {
         checkSin2(sin2);
+        int f = HeightFilter.compareDistance(x, y, HeightFilter.sqrtLo(sin2), HeightFilter.sqrtHi(sin2));
+        if (f != 0) return f;
         int sd = sign(dotI(x, y), () -> dot(x, y));
         if (sd < 0) return 1;
         if (sd == 0) return sin2 == 1 ? 0 : 1;
@@ -426,6 +428,11 @@ public final class EllipsoidPredicates {
         // onEdgeCoplanar; if it lies on the edge, the distance is the angle between x and the plane
         if (crossDotSign(x, b, a, b) >= 0 && crossDotSign(a, x, a, b) >= 0) {
             // sin^2 of the angle with the plane is (x.n)^2 / (|x|^2 |n|^2), n = a x b
+            HeightFilter filter = HeightFilter.of(a, b);
+            if (filter != null) {
+                int f = filter.compare(x, HeightFilter.sqrtLo(sin2), HeightFilter.sqrtHi(sin2));
+                if (f != 0) return f;
+            }
             Interval[] n = crossI(a, b);
             Interval xn = dotI(x, n);
             int s = xn.sqr().sub(Interval.of(sin2).mul(dotI(x, x).mul(dotI(n, n)))).signum();
