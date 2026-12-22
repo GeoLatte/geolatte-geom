@@ -280,7 +280,7 @@ public class GeographicOverlayGridTest {
         }
     }
 
-    private static Geometry<G2D> checked(Geometry<G2D> g, String size) {
+    static Geometry<G2D> checked(Geometry<G2D> g, String size) {
         assertTrue("invalid result: " + g, GeographicValidity.isValid(g));
         FixedLonLatGrid grid = FixedLonLatGrid.of(new BigDecimal(size));
         for (NVector v : vertices(g)) assertTrue(v + " is not a node of " + grid + " in " + g, grid.isNode(v));
@@ -304,7 +304,7 @@ public class GeographicOverlayGridTest {
         return false;
     }
 
-    private static List<NVector> vertices(Geometry<?> g) {
+    static List<NVector> vertices(Geometry<?> g) {
         List<NVector> vs = new ArrayList<>();
         PositionSequence<?> ps = g.getPositions();
         for (int i = 0; i < ps.size(); i++) vs.add(NVector.of(ps.getPositionN(i).getCoordinate(0),
@@ -313,7 +313,7 @@ public class GeographicOverlayGridTest {
     }
 
     // the points and the edges of the geometry
-    private static List<NVector[]> parts(Geometry<?> g) {
+    static List<NVector[]> parts(Geometry<?> g) {
         List<NVector[]> parts = new ArrayList<>();
         addParts(g, parts);
         return parts;
@@ -337,7 +337,7 @@ public class GeographicOverlayGridTest {
     }
 
     // whether v lies within the angle of a part
-    private static boolean near(NVector v, List<NVector[]> parts, double angle) {
+    static boolean near(NVector v, List<NVector[]> parts, double angle) {
         double sin2 = Math.pow(Math.sin(angle), 2) * (1 + 1e-9);
         for (NVector[] s : parts) {
             boolean in = s.length == 1 ? EllipsoidPredicates.compareDistance(v, s[0], sin2) <= 0
@@ -348,7 +348,7 @@ public class GeographicOverlayGridTest {
     }
 
     // the length of the boundary, lines and points of the geometry on the sphere of normals, in floating point
-    private static double length(Geometry<?> g) {
+    static double length(Geometry<?> g) {
         double length = 0;
         for (NVector[] s : parts(g)) {
             if (s.length == 2) {
@@ -361,7 +361,7 @@ public class GeographicOverlayGridTest {
     }
 
     // a star shaped polygon, counterclockwise, with radius up to r degrees
-    private static Polygon<G2D> star(Random random, double cx, double cy, int n, double r) {
+    static Polygon<G2D> star(Random random, double cx, double cy, int n, double r) {
         List<G2D> ps = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             double a = 2 * Math.PI * i / n, d = r * (0.3 + 0.7 * random.nextDouble());

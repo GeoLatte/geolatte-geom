@@ -60,6 +60,12 @@ bevel joins, the mitre limit, and the simplify factor. Their ellipsoidal definit
 
 Mitres and square caps reach beyond d by their definition, as in the plane. A flat cap of a point gives nothing.
 
+**Fixed grids.** On a fixed grid of longitudes and latitudes the result is the buffer above, rounded with
+`reducePrecision` ([`geographic-fixed-grid.md`](geographic-fixed-grid.md) §7). It is valid, its vertices are nodes,
+and its boundary lies within κρ ≈ 0.78 g degrees of arc of the boundary above, so containment and coverage hold with
+that margin; parts thinner than about a cell collapse. As in the plane, the result is no longer certain to lie
+within d of the geometry.
+
 **Known defects at G9, fixed in G11** (`GeographicValidationTest`):
 - The reference depth skipped pieces by a box filter that does not contain their interior (§4): `POINT(90 0)` with
   d = 5,000 km and q = 16 gave an empty result.

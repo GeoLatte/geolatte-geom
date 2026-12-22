@@ -209,6 +209,12 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
         return GeographicBuffer.buffer(geometry, distance, parameters, model);
     }
 
+    @Override
+    public <P extends G2D> Geometry<P> buffer(Geometry<P> geometry, double distance, BufferParameters parameters,
+                                              EarthModel model, Grid grid) {
+        return GeographicBuffer.buffer(geometry, distance, parameters, model, grid);
+    }
+
     private static void checkSameCrs(Geometry<?> geometry, Geometry<?> other) {
         if (!geometry.getCoordinateReferenceSystem().equals(other.getCoordinateReferenceSystem())) {
             throw new IllegalArgumentException("Geometries have different CRS's");

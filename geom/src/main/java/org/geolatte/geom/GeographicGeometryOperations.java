@@ -690,4 +690,25 @@ public interface GeographicGeometryOperations {
      */
     <P extends G2D> Geometry<P> buffer(final Geometry<P> geometry, final double distance,
                                        final BufferParameters parameters, final EarthModel model);
+
+    /**
+     * Computes the buffer of a geometry, rounded to a grid. On {@link Grid#DOUBLE} this is
+     * {@link #buffer(Geometry, double, BufferParameters, EarthModel)}. On a fixed grid of longitudes and latitudes,
+     * the buffer on the double grid is rounded as by {@link #reducePrecision(Geometry, Grid)}: the result is valid,
+     * every vertex is a node of the grid, and its boundary lies within about 0.78 g degrees of arc of that of the
+     * buffer on the double grid, for the cell size g. As for the projected buffer on a fixed grid, it is no longer
+     * certain to lie within the distance of the geometry, and parts thinner than about a cell collapse.
+     *
+     * @param geometry the Geometry
+     * @param distance the distance in metres: 0, or between 1 &micro;m and 5 000 km in absolute value
+     * @param parameters the style
+     * @param model the model of the earth
+     * @param grid the grid: {@link Grid#DOUBLE}, or a fixed grid in degrees such as {@code Grid.fixed("0.000001")}
+     * @return a Polygon or MultiPolygon, possibly empty, without Z or M
+     * @throws IllegalArgumentException as {@link #buffer(Geometry, double, BufferParameters, EarthModel)}; if the
+     *                                  cell size of the grid is not allowed; or as
+     *                                  {@link #reducePrecision(Geometry, Grid)}
+     */
+    <P extends G2D> Geometry<P> buffer(final Geometry<P> geometry, final double distance,
+                                       final BufferParameters parameters, final EarthModel model, final Grid grid);
 }

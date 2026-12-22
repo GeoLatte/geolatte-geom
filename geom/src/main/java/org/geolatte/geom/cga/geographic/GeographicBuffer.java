@@ -24,8 +24,10 @@ package org.geolatte.geom.cga.geographic;
 import org.geolatte.geom.*;
 import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
 import org.geolatte.geom.cga.BufferParameters;
+import org.geolatte.geom.cga.Grid;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
+import org.geolatte.geom.cga.geographic.exact.FixedLonLatGrid;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
 
@@ -53,6 +55,12 @@ import java.util.Objects;
  * geometry (see {@code docs/geographic-buffer.md}). As in the plane, round arcs are approximated by chords with q
  * segments per quadrant, so the result contains the points within about (d &minus; &epsilon;) cos(3&pi;/8q) of the
  * geometry. Mitres and square caps reach beyond d by their definition.</p>
+ *
+ * <p><b>Fixed grids.</b> On a fixed grid of longitudes and latitudes the buffer is the buffer on the double grid,
+ * rounded with {@link GeographicOverlay#reducePrecision(Geometry, Grid)}. Its boundary then lies within &kappa;&rho;
+ * of that of the buffer on the double grid, about 0.78 g degrees of arc for the cell size g, and the other way round
+ * (see {@code docs/geographic-fixed-grid.md}, &sect;7). It is therefore no longer certain to lie within distance d
+ * of the geometry, as for the planar buffer on a fixed grid; parts thinner than about a cell collapse.</p>
  */
 public final class GeographicBuffer {
 
@@ -108,6 +116,24 @@ public final class GeographicBuffer {
             return GeographicOverlay.positive(polygons(elements), crs);
         }
         return GeographicOverlay.positive(curves(elements, frame, distance, parameters, model), crs);
+    }
+
+    /**
+     * The buffer with the given parameters and model of the earth, rounded to the grid.
+     *
+     * @return a Polygon or MultiPolygon, possibly empty, without Z or M, whose vertices are nodes of the grid
+     * @throws IllegalArgumentException as {@link #buffer(Geometry, double, BufferParameters, EarthModel)}; if the
+     *                                  cell size of the grid is not allowed (see {@link GeographicOverlay}); or if
+     *                                  the buffer covers the globe so densely, compared with the cell size, that the
+     *                                  overlay finds no reference position
+     */
+    public static <P extends Position> Geometry<P> buffer(Geometry<P> geometry, double distance,
+                                                          BufferParameters parameters, EarthModel model, Grid grid) {
+        Objects.requireNonNull(grid);
+        if (!grid.isFixed()) return buffer(geometry, distance, parameters, model);
+        // check the cell size before the buffer is computed
+        FixedLonLatGrid.of(grid.cellSize());
+        return GeographicOverlay.reducePrecision(buffer(geometry, distance, parameters, model), grid);
     }
 
     // the polygons of the elements only

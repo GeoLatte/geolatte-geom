@@ -4,9 +4,8 @@
 Revised 22 December 2026 for G12–G16: the overlay now selects its result on the exact arrangement and rounds only the
 selection (G16), with the snap rounding of arcs between junctions (G15). The decisions of §12 were taken on
 21 December 2026. Status: the grid geometry (`FixedLonLatGrid`), the snap rounding of arcs on a grid
-(`GeographicSnapRounder.snapArcs` with a `SnapGrid`), and the overlay and `reducePrecision` on a grid are
-implemented, 22 December 2026. The buffer, the documentation (F4, F5) and the conditioning lemma of §5 (c) are open
-(§13).*
+(`GeographicSnapRounder.snapArcs` with a `SnapGrid`), the overlay, `reducePrecision` and the buffer on a grid are
+implemented, 22 December 2026. The documentation (F5) and the conditioning lemma of §5 (c) are open (§13).*
 
 The planar overlay can snap round its result to a fixed grid with a decimal cell size, such as `Grid.fixed("0.001")`
 ([`exact-cga.md`](exact-cga.md), *Fixed grids*). This note does the same for geographic geometries: a grid of
@@ -346,7 +345,21 @@ like its other overlay operations, and `DefaultGeographicGeometryOperations` imp
 - **Z and M** need no change: the measures of a vertex of a selected chain, or of a selected point, go to the
   first site of the chain that starts at it, which on a fixed grid is its owner; the first run counts. Other
   nodes get values interpolated along their run.
-- **The buffer** still unites its pieces on the double grid (F4).
+
+**The buffer (F4).** `GeographicBuffer.buffer(geometry, distance, parameters, model, grid)` is the buffer on the
+double grid on `Grid.DOUBLE`, and otherwise `reducePrecision` of it (§7). It checks the cell size before it builds
+the buffer. `GeographicGeometryOperations` declares the overload as an abstract method, implemented in
+`DefaultGeographicGeometryOperations`. The grid adds little: rounding a result of a few thousand vertices is cheap
+compared with building the buffer. For a wavy ring with a buffer of 1 km (one machine, 22 December 2026):
+
+| Vertices | Double grid | 10⁻⁷ | 10⁻⁵ | 10⁻³ |
+|---|---|---|---|---|
+| 1 000 | 13 ms | 16 ms | 15 ms | 12 ms |
+| 10 000 | 40 ms | 46 ms | 44 ms | 46 ms |
+| 10 000, −1 km | 45 ms | 50 ms | 47 ms | 51 ms |
+| 100 000 | 149 ms | 150 ms | 147 ms | 150 ms |
+
+On 10⁻³ the results have 10 to 24 % fewer vertices: vertices less than about a cell apart share an owner.
 
 **Cost.** Chains get longer, because more sites lie within ρ of an arc. This is inherent to fixed grids and has the
 same cause in the plane. Anchors did not arise in random arrangements on the grid, only in input built for them
@@ -434,8 +447,20 @@ compared with the vertex itself.
   is 5, the copy rounds half even and the grid to the nearest node, so the two copies can have different nodes for
   one vertex, and the union keeps an ear of one cell there. In 12 of 200 such unions an ear was pinched off as a
   triangle that touches the rest in a node. The planar fixed grid does the same, in 3 of 200 unions of the same
-  coordinates: its cells reach 0.5 g from their grid points along the axes, the caps 0.71 g in every direction. The test checks that every such part
-  is smaller than a cell and touches the rest in a point.
+  coordinates: its cells reach 0.5 g from their grid points along the axes, the caps 0.71 g in every direction.
+  The test checks that every such part is smaller than a cell and touches the rest in a point.
+- **Buffer** (`GeographicBufferGridTest`, F4). Buffers of points, lines with every style, polygons with a hole,
+  erosion, distance 0, random star polygons and lines (grids of 10⁻⁷ to 0.05°) are compared with the buffer on
+  the double grid as the overlay above: valid, polygonal, with only nodes as vertices, within κρ̄ + 10⁻¹⁴ of it,
+  and with an area within the band. The oracle of `GeographicBufferTest` (the certified distance of G7) checks
+  sample points, with the margin of κρ̄ on the ground, at most 6.4·10⁶ m times the angle (a²/b, the largest
+  radius of curvature): with round joins and caps every point of the result lies within d plus the margin, and
+  with caps and joins that are not flat or bevelled, every point within d_in minus the margin is in the result.
+  For d < 0 the depth in the polygon, negative outside it, is at least d_in minus the margin in the result: an
+  eroded result on a coarse grid can reach outside the polygon. Also: a hole that closes, a buffer of 100 m on a
+  grid of 0.01° that collapses (also next to a polygon that remains), the pole and the antimeridian, empty input,
+  disallowed cell sizes, the double grid as the default, and the API. A run with 1 000 random cases
+  (`-Dbuffergrid.runs=1000`) passed.
 - **Stress (scratch):** the random arrangements above give no anchors: an anchor needs sites near ρ from a chord
   of tens of degrees. A scratch run built for them took long arcs (60° to 88°) whose ends are not nodes, with
   short arcs from nodes chosen by the exact height predicate: at 0.9 to 1.0 ρ from the arc near its ends, and at
@@ -475,7 +500,7 @@ the grid (§7).
 | F1 | Grid geometry: the rounding of §2 and §3, the radii with directed rounding, the Theorem 1 test. **Done** (22 December 2026) |
 | F2 | `snapArcs` with a grid parameter: candidates and owners for vertex ends and points, the quarter cut for vertex ends that are not nodes, anchors as nodes with the check of §5 (c), the constants of §10; the double grid unchanged. **Done** (22 December 2026), except the conditioning lemma of §5 (c) |
 | F3 | Overlay on the grid: the reference distance, Z and M, the API overloads and `reducePrecision`. **Done** (22 December 2026) |
-| F4 | Buffer on the grid, through `reducePrecision` |
+| F4 | Buffer on the grid, through `reducePrecision`. **Done** (22 December 2026) |
 | F5 | Documentation: the manual, the migration guide, the status of R4 in the plan |
 
 F1 and F2 can be checked without the overlay, with the property checks of §11.

@@ -249,9 +249,9 @@ depend on G3 and G6 respectively.
   snap rounding of arcs of G15, with every end of an arc rounded to a grid node and represented by its owner, and
   the covering radius as snap radius; the window is a single node, and termination does not depend on R11. Its
   decisions are taken. The grid geometry (`FixedLonLatGrid`), the snap rounding of arcs on a grid, and the
-  overlay and `reducePrecision` on a grid are implemented, with a floating point filter for the heights and
-  distances that a grid adds (overlays 1.2–1.7× the double grid); the buffer and the documentation (phases F4 and
-  F5 there) are open.
+  overlay, `reducePrecision` and the buffer on a grid are implemented, with a floating point filter for the
+  heights and distances that a grid adds (overlays 1.2–1.7× the double grid); the documentation (phase F5 there)
+  is open.
 - **R5: convex hull on the ellipsoid.** It is only defined for input within a hemisphere; the behaviour otherwise
   has to be decided.
 - **R6: `SPHERE` measures.** Resolved in G2: the mean radius (2a + b)/3 with geodetic latitudes, as PostGIS uses
