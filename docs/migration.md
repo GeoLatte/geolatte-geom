@@ -56,6 +56,11 @@ keeps working without changes, but some results differ, and two interfaces have 
     For an array or list of rings, use `Geometries.mkPolygon(rings)`. An empty ring array or list
     passed to that factory raises `IllegalArgumentException`, as does a zero-member collection
     constructed without a CRS.
+17. `MortonContext` requires depths 0 through 31 and finite, positive axis spans that support the
+    requested grid resolution. Encoding empty inputs raises `IllegalArgumentException`. An envelope
+    ending on a split can now encode to a deeper cell, and every decoded cell re-encodes to its original key.
+    Rebuild stored Morton keys when upgrading. Codes near split lines can change at any positive depth,
+    and depths 17 through 31 also receive corrected high-order digits. See [Morton codes](manual.md#space-filling-curves).
 
 ## `ProjectedGeometryOperations` has new methods
 

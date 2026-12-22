@@ -21,12 +21,14 @@
 
 package org.geolatte.geom.curve;
 
-import junit.framework.Assert;
 import org.geolatte.geom.Envelope;
 import org.geolatte.geom.C2D;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CrsRegistry;
 import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
 /**
  * Unit test for {@link MortonContext}
@@ -40,16 +42,57 @@ public class MortonContextTest {
 
     C2D p0 = new C2D(0, 0);
     C2D p1 = new C2D(10, 10);
-    Envelope<C2D> envelope = new Envelope<C2D>(p0, p1, crs);
+    Envelope<C2D> envelope = new Envelope<>( p0, p1, crs );
+
+    @Test
+    public void rejectsEmptyDegenerateAndNonFiniteSpans() {
+        assertThrows(IllegalArgumentException.class, () -> new MortonContext<>(new Envelope<>(crs), 0));
+        for (var invalid : java.util.List.of(new Envelope<>(0, 0, 0, 1, crs),
+                new Envelope<>(0, 0, 1, 0, crs), new Envelope<>(0, 0, 1, Double.POSITIVE_INFINITY, crs),
+                new Envelope<>(-Double.MAX_VALUE, 0, Double.MAX_VALUE, 1, crs))) {
+            assertThrows(IllegalArgumentException.class, () -> new MortonContext<>(invalid, 0));
+        }
+    }
+
+    @Test
+    public void requiresSufficientPrecisionOnBothAxes() {
+        double max = 1.0;
+        double middle = Math.nextDown(max);
+        double min = Math.nextDown(middle);
+        var narrow = new Envelope<>(0, min, 1, max, crs);
+        var code = new MortonCode<>(new MortonContext<>(narrow, 1));
+        assertEquals(new C2D(0.5, middle), code.envelopeOf("3").lowerLeft());
+        assertThrows(IllegalArgumentException.class, () -> new MortonContext<>(narrow, 2));
+
+        var tiny = new Envelope<>(0, 0, 3 * Double.MIN_VALUE, 1, crs);
+        assertThrows(IllegalArgumentException.class, () -> new MortonContext<>(tiny, 2));
+        var tinyCode = new MortonCode<>(new MortonContext<>(tiny, 1));
+        assertEquals(new C2D(2 * Double.MIN_VALUE, 0.5), tinyCode.envelopeOf("3").lowerLeft());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNegativeDepth() {
+        new MortonContext<>(envelope, -1);
+    }
+
+    @Test
+    public void subdivisionCountAndLeafSizeAreExactAtBoundaryDepths() {
+        for (int depth : new int[]{0, 30, 31}) {
+            MortonContext<C2D> context = new MortonContext<>(envelope, depth);
+            assertEquals(1L << depth, context.getNumberOfDivisionsAlongAxis());
+            assertEquals(Math.scalb(10.0, -depth), context.getLeafWidth(), 0.0);
+            assertEquals(Math.scalb(10.0, -depth), context.getLeafHeight(), 0.0);
+        }
+    }
 
     @Test(expected = IllegalArgumentException.class)
     public void testConstructorThrowsIllegalArgumentIfLevelExceedsLimit() {
-        new MortonContext<C2D>(envelope, 32);
+		new MortonContext<>( envelope, 32 );
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void testConstructorThrowsIllegalArgumentExcOnNullExtent() {
-        new MortonContext<C2D>(null, 4);
+		new MortonContext<>( null, 4 );
     }
 
     /**
@@ -57,16 +100,15 @@ public class MortonContextTest {
      */
     @Test
     public void testProperties() {
-        MortonContext<C2D> context = new MortonContext<C2D>(envelope, 3);
+        MortonContext<C2D> context = new MortonContext<>( envelope, 3 );
 
-        Assert.assertEquals(p0.getX(), context.getMinX());
-        Assert.assertEquals(p0.getY(), context.getMinY());
-        Assert.assertEquals(p1.getX(), context.getMaxX());
-        Assert.assertEquals(p1.getY(), context.getMaxY());
-        Assert.assertEquals(3, context.getDepth());
-        Assert.assertEquals(3, context.getDepth());
-        Assert.assertEquals(1.25, context.getLeafHeight());
-        Assert.assertEquals(1.25, context.getLeafWidth());
+        assertEquals(p0.getX(), context.getMinX(), 0.0);
+        assertEquals(p0.getY(), context.getMinY(), 0.0);
+        assertEquals(p1.getX(), context.getMaxX(), 0.0);
+        assertEquals(p1.getY(), context.getMaxY(), 0.0);
+        assertEquals(3, context.getDepth());
+        assertEquals(1.25, context.getLeafHeight(), 0.0);
+        assertEquals(1.25, context.getLeafWidth(), 0.0);
     }
 
 }

@@ -924,16 +924,17 @@ modules. You can also implement the interfaces on your own domain classes.
 
 ## Space-filling curves
 
-The `org.geolatte.geom.curve` package computes Morton codes (also known as Z-order codes) for 2D projected
-geometries, and orders points along a Hilbert curve. A Morton code labels a node in a QuadTree: a partition of a spatial extent made by recursively dividing it into four
-equal quadrants. At each level, the quadrants are labelled `0` (lower-left), `1` (upper-left), `2` (lower-right) and
-`3` (upper-right).
+A Morton code (Z-order code) labels a cell in a rectangular quadtree. A `MortonContext` defines
+the projected extent, its CRS, and a depth from 0 through 31. Both axis spans must be finite and
+positive. On each axis, the nominal leaf size (span divided by 2<sup>depth</sup>) must be at least
+the largest spacing between adjacent `double` coordinates inside that interval. Choose a shallower
+depth if the requested grid exceeds this resolution.
 
-The Morton code of a geometry is the path to the smallest quadrant that contains the envelope of the geometry. Because
-nearby geometries share code prefixes, Morton codes can be used as a simple spatial index in systems without native
-spatial support, for instance as a sortable string column in a database.
-
-A `MortonContext` defines the extent and the depth of the QuadTree; a `MortonCode` computes the codes.
+Each digit selects a child, starting at the root: `0` southwest, `1` northwest, `2` southeast,
+and `3` northeast. Leading zeros are significant. The empty string denotes the entire extent.
+`ofPosition` uses only X and Y and returns exactly `depth` digits. Supply positions in the
+context's CRS, since a bare position carries no CRS identifier. At each split, the east or north
+child owns the dividing line. Points on the extent's maximum X or Y belong to the last column or row.
 
 ```java
 import org.geolatte.geom.curve.*;
@@ -947,8 +948,22 @@ morton.ofPosition(new C2D(90, 90));    // "3330"
 morton.envelopeOf("3");                // the upper-right quadrant: (50, 50) - (100, 100)
 ```
 
-The codes have at most `depth` characters. An empty code means the geometry doesn't fit in any single quadrant. The
-methods throw an `IllegalArgumentException` for geometries outside the extent of the context.
+`ofEnvelope` returns the deepest cell whose **closed bounds** contain the entire envelope.
+An envelope can touch a child's edge and still fit in that child. If it lies entirely on a dividing
+line, it goes east or north on that axis, just as a point does. `ofGeometry` applies this rule to
+the geometry's XY envelope. Both require non-empty inputs in the context's CRS and extent.
+
+For every valid code `s`, `morton.ofEnvelope(morton.envelopeOf(s))` equals `s`, including
+`"0"` and the root `""`. In the opposite direction, `morton.envelopeOf(morton.ofEnvelope(e))`
+returns a cell containing `e`. It equals `e` exactly when `e` is already a cell's bounds.
+At depth zero every valid spatial input encodes as `""`. Codes may contain only digits `0`
+through `3`, up to the context depth. Invalid inputs raise `IllegalArgumentException`.
+
+Codes can serve as sortable spatial-index keys when generated in the same context. A prefix
+identifies a node and its descendants. Nearby points on opposite sides of a root split can differ
+in their first digit. For intersection queries, visit cells whose closed bounds intersect the
+query envelope, including cells that touch it only at an edge or corner. Check geometries stored
+at each visited node, including ancestors, and filter candidates by the actual geometry predicate.
 
 `HilbertCurve` maps the cells of a 2<sup>order</sup> × 2<sup>order</sup> grid to their position along a Hilbert
 curve, which visits every cell once and always moves to an adjacent cell. Sorting along it keeps nearby items

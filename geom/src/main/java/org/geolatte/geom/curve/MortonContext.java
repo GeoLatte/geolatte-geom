@@ -23,13 +23,12 @@ package org.geolatte.geom.curve;
 
 import org.geolatte.geom.Envelope;
 import org.geolatte.geom.C2D;
-import org.geolatte.geom.Position;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 /**
  * A context for the calculation of Morton codes.
  *
- * <p>This class holds the the maximum spatial extent and tree-depth of the implied
+ * <p>This class holds the rectangular spatial extent and maximum tree depth of the implied
  * QuadTree-index for a {@code MortonCode}.</p>
  *
  * @author Karel Maesen, Geovise BVBA
@@ -37,35 +36,51 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
  */
 public class MortonContext<P extends C2D> {
 
-    final private static String ERR_MSG_MAX_DEPTH = "Max. depth is limited to " + (Integer.SIZE - 1);
+    private static final int MAX_DEPTH = Integer.SIZE - 1;
     final private static String ERR_MSG_NULL = "No Null arguments allowed.";
     final private int depth;
     final private Envelope<P> extent;
-    final private int numOfDivisionsAlongAxis;
+    private final long numOfDivisionsAlongAxis;
     final private double leafWidth;
     final private double leafHeight;
 
     /**
      * Constructs a {@code MortonContext} with the specified extent and max. tree-depth
+     * <p>
+     * Each axis must have a finite positive span. Its nominal leaf size must be at least
+     * the largest spacing between adjacent doubles inside that axis interval.
      *
-     * @param extent the extent for this instance
-     * @param depth  the tree-depth
+     * @param extent the closed rectangular extent
+     * @param depth  the number of subdivisions from root to leaf, from 0 to 31 inclusive
+     * @throws IllegalArgumentException if the extent is null, either axis fails these requirements, or the depth is outside this range
      */
     public MortonContext(Envelope<P> extent, int depth) {
         if (extent == null) {
             throw new IllegalArgumentException(ERR_MSG_NULL);
         }
 
-        if (depth >= Integer.SIZE) {
-            throw new IllegalArgumentException(ERR_MSG_MAX_DEPTH);
+        if (depth < 0 || depth > MAX_DEPTH) {
+            throw new IllegalArgumentException("Morton depth must be between 0 and " + MAX_DEPTH + " inclusive.");
         }
         this.depth = depth;
         this.extent = extent;
 
-        this.numOfDivisionsAlongAxis = (int) (Math.pow(2, depth));
-        this.leafWidth =  (extent.extentAlongDimension(0)) / numOfDivisionsAlongAxis;
-        this.leafHeight = (extent.extentAlongDimension(1)) / numOfDivisionsAlongAxis;
+        this.numOfDivisionsAlongAxis = 1L << depth;
+        this.leafWidth = checkedLeafSize(extent.lowerLeft().getX(), extent.upperRight().getX(), depth);
+        this.leafHeight = checkedLeafSize(extent.lowerLeft().getY(), extent.upperRight().getY(), depth);
+    }
 
+    private static double checkedLeafSize(double min, double max, int depth) {
+        double span = max - min;
+        if (!(span > 0) || !Double.isFinite(span)) {
+            throw new IllegalArgumentException("Morton extents require finite, positive X and Y spans.");
+        }
+        // Use the spacing on the inside of each endpoint, including at a power of two.
+        double spacing = Math.max(Math.nextUp(min) - min, max - Math.nextDown(max));
+        if (span < Math.scalb(spacing, depth)) {
+            throw new IllegalArgumentException("Morton depth exceeds the coordinate resolution of the extent.");
+        }
+        return Math.scalb(span, -depth);
     }
 
     /**
@@ -113,9 +128,9 @@ public class MortonContext<P extends C2D> {
     }
 
     /**
-     * Returns the CrsId of the spatial extent
+     * Returns the coordinate reference system of the spatial extent
      *
-     * @return the CrsId of the spatial extent
+     * @return the coordinate reference system of the spatial extent
      */
     public CoordinateReferenceSystem<?> getCoordinateReferenceSystem() {
         return extent.getCoordinateReferenceSystem();
@@ -130,45 +145,38 @@ public class MortonContext<P extends C2D> {
      *
      * @return the number of subdivisions along an (X- or Y-)axis.
      */
-    int getNumberOfDivisionsAlongAxis() {
+    long getNumberOfDivisionsAlongAxis() {
         return this.numOfDivisionsAlongAxis;
     }
 
-    /**
-     * Returns the width of the extent of a leaf in the QuadTree at tree-depth (lowest-level)
-     *
-     * @return the width of the extent of a leaf in the QuadTree at tree-depth (lowest-level)
-     */
-    double getLeafWidth(){
+    /** @return the extent width divided by the number of cells per axis */
+    double getLeafWidth() {
         return this.leafWidth;
     }
 
-    /**
-     * Returns the height of the extent of a leaf in the QuadTree at tree-depth (lowest-level)
-     *
-     * @return the height of the extent of a leaf in the QuadTree at tree-depth (lowest-level)
-     */
-    double getLeafHeight(){
+    /** @return the extent height divided by the number of cells per axis */
+    double getLeafHeight() {
         return this.leafHeight;
     }
 
     /**
-     * Checks whether the specified {@code Point} is contained in the extent.
+     * Checks whether the position's XY coordinates lie in the closed extent.
      *
-     * @param pos a {@code Point} value
+     * @param pos a position expressed in the context's CRS
      * @return true if the specified point is contained in the extent, false otherwise
-     * @throws IllegalArgumentException if the specified point does not share this extent's {@code CrsId}
+     * @throws IllegalArgumentException if the position class differs from the CRS's position class
      */
     public boolean extentContains(P pos) {
         return this.extent.contains(pos);
     }
 
     /**
-     * Checks whether the specified {@code Envelope} is contained in the extent.
+     * Checks closed-envelope containment. An empty envelope is contained in the extent,
+     * although it has no Morton code.
      *
      * @param envelope an {@code Envelope} value
      * @return true if the specified envelope is contained in the extent, false otherwise
-     * @throws IllegalArgumentException if the specified envelope does not share this extent's {@code CrsId}
+     * @throws IllegalArgumentException if a non-empty envelope has a different coordinate reference system
      */
     public boolean extentContains(Envelope<P> envelope) {
         return this.extent.contains(envelope);
