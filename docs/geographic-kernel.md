@@ -364,7 +364,15 @@ at most four roundings per term, adds at most 4.001u times that. The two roundin
   |n̂ − N| ≤ e = 2.001u|n̂| + 24u²(|p| + |q|) + η
 
 per component, since μ ≤ (|p| + |q|)(1 + 1.01u). The error is relative to n̂ itself, which keeps the normals of
-short edges accurate: for an edge of 10⁻¹² rad the bounds on the sine of a height are still about 10⁻¹⁵ apart.
+short edges accurate: for an edge of 10⁻¹² rad the bounds on the sine of a height are still about 10⁻¹⁵ apart. It
+keeps the normals of nearly antipodal edges accurate as well, whose plane the rounded components tilt by up to u
+divided by the angle to the antipode.
+
+The normal is `EllipsoidConstructions.normal`, shared with the measures (`geographic-area-distance.md` §2.3, §3.2).
+For a vector whose products lie below 2⁻⁹⁶⁸ (`hasErrors()` false) the computed error terms are off by at most
+2⁻¹⁰⁷⁵, which η covers; the filter still leaves those vectors to the exact stage. Where the bounds exceed 2⁻⁴⁰ of
+the largest component, `accurateNormal` replaces the normal by the exact one, correctly rounded
+(`exactNormal`).
 
 **The dot product with a position x.** With S = Σ|x̂ᵢ||n̂ᵢ| and T = Σ|x̂ᵢ|eᵢ, the computed ĝ = fl(x̂·n̂) satisfies
 

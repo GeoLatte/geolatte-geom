@@ -167,7 +167,6 @@ public class GeographicValidationTest {
 
     // ---- measures -------------------------------------------------------------------------------------------------
 
-    @Ignore("open: distance to a nearly antipodal edge")
     @Test
     public void distanceToANearlyAntipodalEdge() {
         double delta = 0x1p-30;
@@ -179,7 +178,6 @@ public class GeographicValidationTest {
         assertTrue(ops.distance(edge, p, EarthModel.SPHERE) <= pq + 1e-6);
     }
 
-    @Ignore("open: area of a polygon with a nearly antipodal edge")
     @Test
     public void areaWithANearlyAntipodalEdge() {
         double lon = 179.999999;
@@ -191,7 +189,6 @@ public class GeographicValidationTest {
         assertTrue(Math.abs(error) <= 1.2e-8 * ops.perimeter(tri) + 1e-15 * reference.doubleValue());
     }
 
-    @Ignore("open: cancellation in the point-arc distance on the sphere")
     @Test
     public void sphereDistanceFromNearThePoleToTheEquator() {
         double r = (2 * A + B) / 3;

@@ -24,6 +24,7 @@ package org.geolatte.geom.cga.geographic;
 import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.Point;
+import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.geodesic.GeodesicMask;
 
 import java.util.ArrayList;
@@ -92,8 +93,9 @@ public final class GeographicDistance {
      */
     static final class Primitives {
         final List<NVector> from = new ArrayList<>(), to = new ArrayList<>();
-        // the unit vector p of a, the unit vector q perpendicular to it towards b, and the angle of the arc
-        double[] p, q, theta;
+        // the unit vector p of a, the unit vector q perpendicular to it towards b, the unit normal n of the arc's
+        // plane, and the angle of the arc; a point, or an arc without a normal, has angle 0
+        double[] p, q, n, theta;
         final BoxTree tree;
 
         Primitives(GeographicElements elements) {
@@ -106,24 +108,32 @@ public final class GeographicDistance {
             int n = from.size();
             p = new double[3 * n];
             q = new double[3 * n];
+            this.n = new double[3 * n];
             theta = new double[n];
             double[] boxes = new double[6 * n];
+            double[] normal = new double[3], error = new double[3];
             for (int i = 0; i < n; i++) {
                 NVector a = from.get(i), b = to.get(i);
                 double[] ua = BoxTree.unit(a);
                 System.arraycopy(ua, 0, p, 3 * i, 3);
                 if (a != b) {
-                    double dx = b.getX() - a.getX(), dy = b.getY() - a.getY(), dz = b.getZ() - a.getZ();
-                    double nx = a.getY() * dz - a.getZ() * dy, ny = a.getZ() * dx - a.getX() * dz;
-                    double nz = a.getX() * dy - a.getY() * dx;
+                    // the plane from the exact vectors: for nearly antipodal a and b, the cross product of the
+                    // rounded components would tilt it by up to u divided by the angle to the antipode
+                    EllipsoidConstructions.accurateNormal(a, b, normal, error);
+                    double nx = normal[0], ny = normal[1], nz = normal[2];
                     double nn = Math.sqrt(nx * nx + ny * ny + nz * nz);
-                    theta[i] = Math.atan2(nn, a.getX() * b.getX() + a.getY() * b.getY() + a.getZ() * b.getZ());
-                    nx /= nn;
-                    ny /= nn;
-                    nz /= nn;
-                    q[3 * i] = ny * ua[2] - nz * ua[1];
-                    q[3 * i + 1] = nz * ua[0] - nx * ua[2];
-                    q[3 * i + 2] = nx * ua[1] - ny * ua[0];
+                    if (nn > 0) {
+                        theta[i] = Math.atan2(nn, a.getX() * b.getX() + a.getY() * b.getY() + a.getZ() * b.getZ());
+                        nx /= nn;
+                        ny /= nn;
+                        nz /= nn;
+                        this.n[3 * i] = nx;
+                        this.n[3 * i + 1] = ny;
+                        this.n[3 * i + 2] = nz;
+                        q[3 * i] = ny * ua[2] - nz * ua[1];
+                        q[3 * i + 1] = nz * ua[0] - nx * ua[2];
+                        q[3 * i + 2] = nx * ua[1] - ny * ua[0];
+                    }
                     BoxTree.edgeBox(a, b, boxes, 6 * i);
                 } else {
                     BoxTree.pointBox(a, boxes, 6 * i);
@@ -457,41 +467,54 @@ public final class GeographicDistance {
         // ---- the sphere: closed forms on unit vectors -------------------------------------------------------
 
         private double angle(int i, int j) {
-            double[] pi = vertex(a, i, false), pj = vertex(b, j, false);
-            if (a.theta[i] == 0 && b.theta[j] == 0) return angle(pi, pj);
-            if (b.theta[j] == 0) return pointArc(pj, a, i);
-            if (a.theta[i] == 0) return pointArc(pi, b, j);
-            double[] qi = vertex(a, i, true), qj = vertex(b, j, true);
+            NVector pi = a.from.get(i), qi = a.to.get(i), pj = b.from.get(j), qj = b.to.get(j);
+            // a point, or an arc without a normal, by its ends
+            if (b.theta[j] == 0) {
+                return qj == pj ? pointArc(pj, a, i) : Math.min(pointArc(pj, a, i), pointArc(qj, a, i));
+            }
+            if (a.theta[i] == 0) {
+                return qi == pi ? pointArc(pi, b, j) : Math.min(pointArc(pi, b, j), pointArc(qi, b, j));
+            }
             return Math.min(Math.min(pointArc(pi, b, j), pointArc(qi, b, j)),
                     Math.min(pointArc(pj, a, i), pointArc(qj, a, i)));
         }
 
-        private static double[] vertex(Primitives s, int i, boolean end) {
-            return BoxTree.unit(end ? s.to.get(i) : s.from.get(i));
+        /**
+         * The angle between the normals of two positions: atan2(|v &times; (w &minus; v)|, v &middot; w), whose
+         * arguments both scale with |v| |w|. Its error is a few u in absolute terms, as that of the normals: their
+         * components are rounded to doubles, which moves a position by up to 0.7 nm.
+         */
+        private static double angle(NVector v, NVector w) {
+            double vx = v.getX(), vy = v.getY(), vz = v.getZ();
+            double dx = w.getX() - vx, dy = w.getY() - vy, dz = w.getZ() - vz;
+            double cx = vy * dz - vz * dy, cy = vz * dx - vx * dz, cz = vx * dy - vy * dx;
+            return Math.atan2(Math.sqrt(cx * cx + cy * cy + cz * cz), vx * w.getX() + vy * w.getY() + vz * w.getZ());
         }
 
-        // the angle between unit vectors: atan2(|p x (q - p)|, p . q)
-        private static double angle(double[] p, double[] q) {
-            double dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2];
-            double cx = p[1] * dz - p[2] * dy, cy = p[2] * dx - p[0] * dz, cz = p[0] * dy - p[1] * dx;
-            return Math.atan2(Math.sqrt(cx * cx + cy * cy + cz * cz), p[0] * q[0] + p[1] * q[1] + p[2] * q[2]);
-        }
-
-        // the angle from unit vector p to arc i of s
-        private static double pointArc(double[] p, Primitives s, int i) {
-            double[] x = vertex(s, i, false), y = vertex(s, i, true);
-            double wx = y[0] - x[0], wy = y[1] - x[1], wz = y[2] - x[2];
-            // n = x × (y − x), the normal of the arc's plane
-            double nx = x[1] * wz - x[2] * wy, ny = x[2] * wx - x[0] * wz, nz = x[0] * wy - x[1] * wx;
-            double nn = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        /**
+         * The angle from the position v to arc i of s, with the unit normal n of the arc's plane. Where the foot of
+         * the perpendicular lies on the arc, the angle is atan2(|(v &minus; x) &middot; n|, |n &times; v|) for
+         * unit vectors v and x, with x the start of the arc: both the sine and the cosine are computed directly, so
+         * that the angle is accurate in absolute terms also near a quarter turn, where a cosine recovered from the
+         * sine would not be.
+         */
+        private static double pointArc(NVector v, Primitives s, int i) {
+            NVector xv = s.from.get(i), yv = s.to.get(i);
+            if (s.theta[i] == 0) return yv == xv ? angle(v, xv) : Math.min(angle(v, xv), angle(v, yv));
+            double[] p = BoxTree.unit(v), x = BoxTree.unit(xv), y = BoxTree.unit(yv);
+            double nx = s.n[3 * i], ny = s.n[3 * i + 1], nz = s.n[3 * i + 2];
             // the foot of the perpendicular lies on the arc if x × p and p × y point along n
-            double xp = nx * (x[1] * p[2] - x[2] * p[1]) + ny * (x[2] * p[0] - x[0] * p[2]) + nz * (x[0] * p[1] - x[1] * p[0]);
-            double py = nx * (p[1] * y[2] - p[2] * y[1]) + ny * (p[2] * y[0] - p[0] * y[2]) + nz * (p[0] * y[1] - p[1] * y[0]);
-            if (nn == 0 || xp < 0 || py < 0) return Math.min(angle(p, x), angle(p, y));
-            // det(p, x, y) = (p − x) . (x × (y − x)), accurate relative to the distances
+            double xp = nx * (x[1] * p[2] - x[2] * p[1]) + ny * (x[2] * p[0] - x[0] * p[2])
+                    + nz * (x[0] * p[1] - x[1] * p[0]);
+            double py = nx * (p[1] * y[2] - p[2] * y[1]) + ny * (p[2] * y[0] - p[0] * y[2])
+                    + nz * (p[0] * y[1] - p[1] * y[0]);
+            if (xp < 0 || py < 0) return Math.min(angle(v, xv), angle(v, yv));
+            // the sine from the difference vector, accurate relative to the distance near the start of the arc
             double ux = p[0] - x[0], uy = p[1] - x[1], uz = p[2] - x[2];
-            double sin = Math.abs(ux * nx + uy * ny + uz * nz) / nn;
-            double cos = Math.sqrt(Math.max(0, (1 - sin) * (1 + sin)));
+            double sin = Math.abs(ux * nx + uy * ny + uz * nz);
+            // the cosine as the length of the projection of p onto the plane
+            double cx = ny * p[2] - nz * p[1], cy = nz * p[0] - nx * p[2], cz = nx * p[1] - ny * p[0];
+            double cos = Math.sqrt(cx * cx + cy * cy + cz * cz);
             return Math.atan2(sin, cos);
         }
     }

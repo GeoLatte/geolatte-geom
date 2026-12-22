@@ -613,9 +613,10 @@ Topology is the same for both.
 - `distance` is the minimum geodesic distance between the geometries, to within max(1 µm, 10⁻⁹ × distance), and 0
   if they intersect. Between two points it is the geodesic distance.
 
-These accuracies of `area` and `distance` do not hold for geometries with an edge that is nearly half a turn long
-(endpoints within about a metre of being antipodal): there the area can be wrong by a relative 10⁻⁸, and the
-distance by metres.
+These accuracies hold for every edge, also one that is nearly half a turn long. Such an edge is sensitive to its
+endpoints, though. The operations represent a position to within 3 nm. If the endpoints of an edge are within 1 m
+of being antipodal, a change of an endpoint by that much can move the middle of the edge by about 2 cm, and by about
+20 m if they are within 1 mm. All operations use the same representation, so their results agree with each other.
 
 The length and area of an empty geometry are 0, its perimeter and the distance to it are NaN.
 

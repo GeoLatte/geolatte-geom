@@ -1,8 +1,8 @@
 # Geographic area and distance
 
 *Design note for phase G7 of [`geographic-operations.md`](geographic-operations.md), 3 December 2026. Status:
-implemented. Corrected 21 December 2026: the accuracy statements exclude edges close to a half-turn (§2.5, §3.4,
-open item R7), and several proof steps are restated.*
+implemented. Corrected 21 December 2026: several proof steps are restated. Updated 22 December 2026: edges close to
+a half-turn (R7) and the `SPHERE` point–arc angle (R8) are resolved (§2.3, §2.5, §3.2, §3.4).*
 
 This note covers two measures of geographic geometries whose edges are great elliptic arcs (decision D1):
 - the **area** of polygons, which resolves research item R1;
@@ -97,25 +97,43 @@ integrate it with Gauss–Legendre quadrature.
 ### 2.3 Ω accurately, without pole cases
 
 **Each edge** ab contributes the signed area of the triangle from the pole on its side: N if a_z + b_z > 0, else
-S. The denominator below is then at least 2 − |d|²/2 = 1 + a · b. The choice keeps the apex away from the
-antipodes of a and b. The two choices satisfy T_N ≡ T_S + 2Δλ (mod 4π), away from the poles, so mixing them is
-consistent modulo 4π.
+S. The denominator below is then at least 1 + a · b. The choice keeps the apex away from the antipodes of a and b.
+The two choices satisfy T_N ≡ T_S + 2Δλ (mod 4π), away from the poles, so mixing them is consistent modulo 4π.
 
-**The triangle** is the formula of Van Oosterom and Strackee for unit vectors, computed from the difference vector
-d = b − a:
-- det = ±(a_x d_y − a_y d_x), with the minus sign for the apex S;
-- den = 2 + |a_z + b_z| − |d|²/2 (from 1 + a · b ± (a_z + b_z), with a · b = 1 − |d|²/2);
-- T = 2 atan2(det, den).
+**The triangle** is the formula of Van Oosterom and Strackee, T = 2 atan2(det, den), with det = ±(a × b)_z and
+den = 1 + a · b + |a_z + b_z| for unit vectors (the minus sign of det for the apex S). It is evaluated for the
+exact vectors A = (r·c, r·s, z) of the positions (`geographic-kernel.md` §1), from their rounded components and the
+exact errors of the products. The normal N = A × B is computed as in the height filter
+(`EllipsoidConstructions.normal`, `geographic-kernel.md` §3.4): each component is within 2.001u of itself, plus
+24u²(|p| + |q|).
+- **Edges of at most a quarter turn** (a · b ≥ 0): det = N_z, from one such minor, and den = 1 + a · b ± (a_z + b_z)
+  from the rounded components. The denominator of the exact vectors, |A||B| + A · B ± (|B|A_z + |A|B_z), is about 1
+  at least, and the rounded one is within 30u of it (|A||B| within 7.7u of 1, |B|A_z and |A|B_z within 3.83u of
+  A_z and B_z, 2u for the rounded components and 7u for the evaluation).
+- **Longer edges.** Here 1 + a · b and a_z + b_z tend to 0 as θₑ tends to π, and computing them from the vectors
+  cancels: on the equator the denominator is exactly 1 + cos Δλ. Worse, the rounding of the components tilts the
+  plane of a nearly antipodal edge by up to u divided by the angle to the antipode. With n = N/(|A||B|) the normal of
+  the unit vectors, from the full normal of the exact vectors, the terms are computed as
 
-Its error is about u · θₑ, not u, **for edges that are not close to a half-turn.** The lower bound 1 + a · b
-tends to 0 as θₑ tends to π, and on the equator the denominator is exactly 1 + cos Δλ. The subtraction
-2 − |d|²/2 then loses the small result. For unit vectors, |a + b|²/2 is the same quantity without the
-subtraction; it is not used yet (R7 of the plan).
+    1 + a · b = |n|²/(1 − a · b),  a + b = −((a − b) × n)/(1 − a · b),
 
-**Runs of S-apex edges** add 2(λ_end − λ_start). This is evaluated as 2 atan2(s × (e − s), s · e) on the projections
-onto the equatorial plane, so it is accurate relative to the distance between the two vertices. An earlier version
-added the absolute longitudes of each transition. It lost 4·10⁻⁸ m per metre of perimeter on polygons straddling the
-equator.
+  since (a − b) × (a × b) = −(1 − a · b)(a + b) for unit vectors. Both keep the relative accuracy of n:
+  1 − a · b ≥ 1 has a relative error of at most 16u, and a − b of order 1 an absolute one of 13u per component.
+  The bounds are about 40u relative for 1 + a · b, and (2.001(e_x + e_y) + 18u(|n_x| + |n_y|))/(1 − a · b) plus a
+  relative 30u for a_z + b_z.
+
+Where the bound of the floating point normal exceeds 2⁻⁴⁰ of its largest component (positions within about
+2·10⁻¹⁸ rad of each other or of each other's antipode), the exact normal is computed and rounded
+(`EllipsoidConstructions.exactNormal`). The error of T follows from those of det and den to first order, plus
+4(d/r)², with d the sum of the two bounds and r = |(det, den)|; where d exceeds 10⁻³r, the term is given the bound
+4π, which sends the result to the exact decision of §2.4.
+
+**Runs of S-apex edges** add 2(λ_end − λ_start). This is evaluated as 2 atan2(s × e, s · e) on the projections onto
+the equatorial plane, with s × e = (A × B)_z from one minor of the exact vectors, as det above. It is accurate
+relative to itself, so to the distance between the two vertices, and also where one projection is much shorter than
+the other. The earlier form s × (e − s) lost the ratio of their lengths: 27u·R² on a triangle with vertices at
+±88.75°. An earlier version still added the absolute longitudes of each transition. It lost 4·10⁻⁸ m per metre of
+perimeter on polygons straddling the equator.
 
 **Summation.** The sums are in double-double and reduced modulo 4π. Each term carries a rigorous error bound, and
 the sum of these bounds is E.
@@ -129,9 +147,10 @@ If the reduced value lies within E of 0 or 4π, the branch is decided exactly:
 1. Take a reference position R more than 10⁻¹⁰ rad from every edge (`Walks.reference`), and the apex O = −R.
 2. Then Ω = Σ T_O + 4π · depth(R), with depth(R) = Σ_rings leftOf(ring, R) − (k − 1) from the exact
    `GeographicRelateComputer.leftOf`.
-3. The sum Σ T_O only has to be accurate to better than 2π. It is computed in doubles; that this accuracy is
-   reached is not certified for edges close to a half-turn, where the distance from R to the edge does not control
-   the conditioning of the triangle.
+3. The sum Σ T_O only has to be accurate to better than 2π. It is computed in doubles, with the terms of edges of
+   more than a quarter turn computed as in §2.3, from the normal of the exact vectors. Close to a half-turn every
+   apex gives a small denominator, and the triangle from the rounded components would depend on the rounding by up
+   to u divided by the angle to the antipode.
 
 ### 2.5 Accuracy
 
@@ -141,10 +160,17 @@ elliptic edges.
 **The a priori bound** from the analysis is about 1.2·10⁻⁸ m × perimeter + 10⁻¹⁵ × area. Most of the first term is
 the rounding of the normals of the vertices to doubles, which moves each edge by about a nanometre.
 
-**The bound does not hold for edges close to a half-turn** (§2.3). The triangle (0 0, 179.999999 0, 0 90) is the
-fraction Δλ/2π of the northern hemisphere, so its area is R_q² Δλ = 127 516 404 722 597.65 m². The computed area
-is 708 424 m² less, a relative 5.6·10⁻⁹, against a bound of 0.61 m². The equatorial edge is 0.11 m short of a
-half-turn. This is open (R7); `GeographicValidationTest` has the case.
+**It holds for edges close to a half-turn** (§2.3). The triangle (0 0, 179.999999 0, 0 90) is the fraction Δλ/2π of
+the northern hemisphere, so its area is R_q² Δλ = 127 516 404 722 597.65 m². The computed area is 0.0018 m² more.
+Before the terms of §2.3 for long edges it was 708 424 m² less, a relative 5.6·10⁻⁹, against a bound of 0.61 m².
+The equatorial edge is 0.11 m short of a half-turn.
+
+**Such edges are sensitive to their endpoints.** Moving an endpoint of an edge at the angle ε from a half-turn by δ
+off its plane turns the plane by up to δ/ε about the other endpoint. The area is computed for the positions that the
+kernel represents, the vectors (r·c, r·s, z) of the rounded sines and cosines; these differ from the exact longitude
+and latitude by up to e_V = 4.9·10⁻¹⁶ rad (`geographic-snap-bound.md` §4.2). Relative to the exact longitudes and
+latitudes, the area of a polygon with such an edge is therefore only defined to about 2e_V/ε times R². That is a
+property of the input, not of the computation; every operation of the kernel works with the same vectors.
 
 **Measured**, against the formula evaluated with 60 significant digits (`BigDecimal`):
 
@@ -154,9 +180,18 @@ half-turn. This is open (R7); `GeographicValidationTest` has the case.
 | lune, octant, hemisphere, pole–equator triangle | exact to the last bits |
 | a 1 cm triangle | 1.8·10⁻¹² m² |
 | 0.1° square at Brussels | 1.9·10⁻⁶ m² on 7.8·10⁷ m² |
+| `SPHERE`: 6,000 random polygons and their reverses, 1 µm to 10⁶ m | error ≤ 7.7·10⁻¹⁰ m × perimeter + 2.3·10⁻¹⁶ × area (before §2.3's terms: 8.5·10⁻¹⁰ m) |
+| `SPHERE`: 52,000 triangles and quadrilaterals with one or two edges 10⁻¹³ to 10⁻¹ rad from a half-turn | error ≤ 0.46 × (2·10⁻⁹ m × perimeter + 10⁻¹⁵ × area) |
+| triangles of the equator and a meridian, 10⁻¹³° to 0.2° short of a half-turn, both models | error ≤ 0.19 × the same |
+| `SPHEROID`: a vertex added in the middle of an edge 10⁻¹³ to 10⁻¹ rad from a half-turn | change ≤ 0.17 × the same |
+| thin triangles along such an edge, 0 to 10⁻¹³ rad wide, and their complements | the branch near 0 and 4π correct |
 
-**Performance.** A polygon of 100,000 vertices takes 7.4 ms (2.6 ms on the sphere). GeographicLib's `PolygonArea`
-takes 27 ms for the geodesic polygon with the same vertices.
+The sets with nearly antipodal edges are `NearlyAntipodalMeasuresTest`, at 1,000 cases per angle; the edges are
+measured against the exact vectors of the positions (see above).
+
+**Performance.** A polygon of 100,000 vertices takes 7.8 ms (3.1 ms on the sphere); before the terms of §2.3 it
+took 7.3 ms (2.7 ms) on the same machine. GeographicLib's `PolygonArea` takes 27 ms for the geodesic polygon with
+the same vertices.
 
 **R1 resolved.** Of the options listed in R1, this is the exact formulation on the auxiliary sphere. The other two
 are not needed: the correction per edge relative to the geodesic polygon, and densification.
@@ -183,16 +218,28 @@ computed distance between a point of each geometry, and the exact minimum is at 
 On the sphere of normals the edges are great circle arcs. If two arcs do not cross, their closest pair includes an
 endpoint. The distance between two primitives is therefore the minimum of point–point and point–arc angles:
 - point–point: atan2(|p × (q − p)|, p · q);
-- point–arc: a determinant of difference vectors.
+- point–arc, where the foot of the perpendicular lies on the arc: atan2(|(p − a) · n|, |n × p|) for unit vectors,
+  with a the start of the arc and n the unit normal of its plane. Otherwise the smaller angle to an endpoint.
 
 Why an endpoint: at an interior minimum of two arcs that do not cross, both tangents are perpendicular to the
 plane of the two radii. Moving both points along that common direction by an angle t changes p · q to
 (p · q) cos²t + sin²t > p · q, so the angle decreases.
 
-The result is that minimum times R₁. Its accuracy is limited in two cases (R8 of the plan):
-- **point–arc**, when the angle is near π/2: the cosine is recovered from a sine that rounds to 1. From
-  (0, 89.9999999) to the equator the result is 11.1 mm too large;
-- **arcs close to a half-turn**, as in §3.4.
+The result is that minimum times R₁, with an error of a few u in absolute terms: a few nanometres.
+- **The normal n** comes from the exact vectors of the endpoints (`EllipsoidConstructions.accurateNormal`, §2.3), so
+  it keeps its direction for arcs close to a half-turn (§3.4).
+- **Both the sine and the cosine** of the point–arc angle are computed, the cosine as the length of the projection
+  of p onto the plane. An earlier version recovered the cosine from a sine that rounds to 1 near π/2: from
+  (0, 89.9999999) to the equator the result was 11.1 mm too large. It is now within 1.9 nm.
+- **Points a few ulps apart** have a point–point angle that is accurate in absolute terms only, like every angle
+  here: the components of the normals are rounded to doubles, which moves each position by up to 0.7 nm, and the
+  vectors of the rounded sines and cosines differ from the exact positions by up to e_V = 4.9·10⁻¹⁶ rad, 3 nm
+  (`geographic-snap-bound.md` §4.2). Relative accuracy below a
+  nanometre would need both to be computed in higher precision. It is not needed for the tolerance τ ≥ 1 µm (§3.4).
+
+Measured against the formula with 60 digits for the exact vectors (`NearlyAntipodalMeasuresTest`, 1,000 cases per
+angle): ≤ 2.9 nm for points at 0 to 1.5 rad from arcs 10⁻¹³ to 10⁻¹ rad from a half-turn, and ≤ 1.9 nm for points
+10⁻¹³ to 10⁻¹ rad from the pole of an arc.
 
 ### 3.3 `SPHEROID`: a certified branch-and-bound
 
@@ -291,14 +338,17 @@ valley therefore cost no geodesic evaluation at all.
 exact minimum by at most τ plus the 15 nm of GeographicLib. The geocentric positions carry a margin of 10⁻⁸ m for
 rounding.
 
-**This does not hold for arcs close to a half-turn.** The search parametrizes each arc in a basis (a, q) of its
-plane, with the normal computed as a × (b − a) in doubles. For nearly antipodal a and b that cross product is
-tiny compared with its terms, and normalizing it amplifies the error: the search then runs on a different arc.
+**This holds for arcs close to a half-turn.** The search parametrizes each arc in a basis (a, q) of its plane. The
+normal of the plane is computed from the exact vectors of the endpoints (`EllipsoidConstructions.accurateNormal`,
+§2.3), not as a × (b − a) from their rounded components: for nearly antipodal a and b that cross product is tiny
+compared with its terms, and normalizing it amplified the error, so that the search ran on a different arc.
 - Example, with δ = 2⁻³⁰°: the line (−45 + δ, 40) → (135 − δ, −40) passes through Q = (45, 0), because the sum of
-  its endpoint normals is a positive multiple of (1, 1, 0). The point P = (45, 10⁻¹⁰) is 11 µm from Q. The result
-  is 20.03 m on `SPHEROID` and 10.73 m on `SPHERE`.
-- The plane of such an arc must come from an exact or error-bounded cross product of the original vectors. This
-  is open (R7); `GeographicValidationTest` has the case.
+  its endpoint normals is a positive multiple of (1, 1, 0). The point P = (45, 10⁻¹⁰) is 11.06 µm from Q. The result
+  is now 8.73 µm on `SPHEROID` and 8.52 µm on `SPHERE`; it was 20.03 m and 10.73 m.
+- Such an arc is sensitive to its endpoints, as an edge of a polygon (§2.5): the distance is that to the arc of the
+  vectors that the kernel represents.
+- `NearlyAntipodalMeasuresTest`: points rounded from the arc, at 10⁻¹³ to 10⁻¹ rad from a half-turn, are within
+  τ + 30 nm on `SPHEROID`.
 
 ### 3.5 Measurements
 

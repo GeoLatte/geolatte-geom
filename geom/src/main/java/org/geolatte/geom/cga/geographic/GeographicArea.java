@@ -26,6 +26,7 @@ import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.Polygon;
 import org.geolatte.geom.PositionSequence;
+import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.geodesic.GeoMath;
 import org.geolatte.geom.geodesic.Pair;
 
@@ -155,16 +156,29 @@ public final class GeographicArea {
         double ox = -r.getX(), oy = -r.getY(), oz = -r.getZ();
         double sum = 0;
         int depth = 1 - rings.length;
+        double[] n = new double[3], e = new double[3];
         for (NVector[] vs : vectors) {
             for (int j = 0; j + 1 < vs.length; j++) {
                 NVector a = vs[j], b = vs[j + 1];
-                double cx = a.getY() * b.getZ() - a.getZ() * b.getY();
-                double cy = a.getZ() * b.getX() - a.getX() * b.getZ();
-                double cz = a.getX() * b.getY() - a.getY() * b.getX();
-                double det = ox * cx + oy * cy + oz * cz;
-                double den = 1 + ox * a.getX() + oy * a.getY() + oz * a.getZ()
-                        + ox * b.getX() + oy * b.getY() + oz * b.getZ()
-                        + a.getX() * b.getX() + a.getY() * b.getY() + a.getZ() * b.getZ();
+                double ax = a.getX(), ay = a.getY(), az = a.getZ(), bx = b.getX(), by = b.getY(), bz = b.getZ();
+                double dot = ax * bx + ay * by + az * bz, det, den;
+                if (dot >= 0) {
+                    double cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+                    det = ox * cx + oy * cy + oz * cz;
+                    den = 1 + ox * ax + oy * ay + oz * az + ox * bx + oy * by + oz * bz + dot;
+                } else {
+                    // more than a quarter turn: for the unit vectors, from the normal n of the exact vectors, as in
+                    // Ring.terms, 1 + a . b = |n|^2 / (1 - a . b) and a + b = -((a - b) x n) / (1 - a . b), which keep
+                    // their relative accuracy close to a half turn
+                    EllipsoidConstructions.accurateNormal(a, b, n, e);
+                    double la = Math.sqrt(ax * ax + ay * ay + az * az), lb = Math.sqrt(bx * bx + by * by + bz * bz);
+                    double l = la * lb, omc = 1 - dot / l;
+                    double nx = n[0] / l, ny = n[1] / l, nz = n[2] / l;
+                    double wx = ax / la - bx / lb, wy = ay / la - by / lb, wz = az / la - bz / lb;
+                    double sx = wz * ny - wy * nz, sy = wx * nz - wz * nx, sz = wy * nx - wx * ny;
+                    det = ox * nx + oy * ny + oz * nz;
+                    den = ((nx * nx + ny * ny + nz * nz) + ox * sx + oy * sy + oz * sz) / omc;
+                }
                 sum += 2 * Math.atan2(det, den);
             }
             depth += GeographicRelateComputer.leftOf(vs, r);
@@ -201,8 +215,11 @@ public final class GeographicArea {
      */
     private static final class Ring {
 
-        final double[] lon, lat, x, y, z;
+        // the longitudes and latitudes, the rounded components of the vectors, and the exact errors of x and y
+        final double[] lon, lat, x, y, z, ex, ey;
         final int n;   // number of edges
+        // the normal of an edge and the bounds on its errors
+        private final double[] normal = new double[3], normalError = new double[3];
 
         Ring(PositionSequence<?> positions, Frame frame, double[] c) {
             int size = positions.size();
@@ -220,6 +237,8 @@ public final class GeographicArea {
             x = new double[m];
             y = new double[m];
             z = new double[m];
+            ex = new double[m];
+            ey = new double[m];
             Pair sc = new Pair();
             for (int i = 0; i < m; i++) {
                 positions.getCoordinates(i < size ? i : 0, c);
@@ -229,10 +248,89 @@ public final class GeographicArea {
                 GeoMath.sincosd(sc, lon[i]);
                 double sinLon = sc.first, cosLon = sc.second;
                 GeoMath.sincosd(sc, lat[i]);
-                x[i] = sc.second * cosLon;
-                y[i] = sc.second * sinLon;
+                double cosLat = sc.second;
+                x[i] = cosLat * cosLon;
+                y[i] = cosLat * sinLon;
                 z[i] = sc.first;
+                ex[i] = Math.fma(cosLat, cosLon, -x[i]);
+                ey[i] = Math.fma(cosLat, sinLon, -y[i]);
             }
+        }
+
+        /**
+         * Computes the normal of edge i from the exact vectors into {@link #normal}, with bounds on its errors in
+         * {@link #normalError} ({@link EllipsoidConstructions#normal}): accurate also for nearly antipodal vertices,
+         * where the cross product of the rounded components tilts the plane by up to u divided by the angle to the
+         * antipode. Where its bound is not small compared with the normal, the exact normal, rounded.
+         */
+        private void normal(int i) {
+            int j = i + 1;
+            EllipsoidConstructions.normal(x[i], ex[i], y[i], ey[i], z[i], x[j], ex[j], y[j], ey[j], z[j], normal,
+                    normalError);
+            double max = Math.max(Math.abs(normal[0]), Math.max(Math.abs(normal[1]), Math.abs(normal[2])));
+            if (!(normalError[0] + normalError[1] + normalError[2] <= 0x1p-40 * max)) {
+                EllipsoidConstructions.exactNormal(NVector.of(lon[i], lat[i]), NVector.of(lon[j], lat[j]), normal,
+                        normalError);
+            }
+        }
+
+        /**
+         * Computes the terms of the triangle from the north pole over edge i into t: det, opc and zs, followed by
+         * bounds on their errors. The triangle from the north pole is 2 atan2(det, opc + zs), and that from the south
+         * pole 2 atan2(&minus;det, opc &minus; zs). For unit vectors a and b, det = (a &times; b)<sub>z</sub>,
+         * opc = 1 + a &middot; b and zs = a<sub>z</sub> + b<sub>z</sub>.
+         *
+         * <p>For an edge of at most a quarter turn, they are the terms of the exact vectors A and B, whose lengths are
+         * within 3.83u of 1: det = (A &times; B)<sub>z</sub> from the exact minor, and opc + zs approximates |A||B| +
+         * A &middot; B + |B|A<sub>z</sub> + |A|B<sub>z</sub>, which is about 1 at least, to within 30u.</p>
+         *
+         * <p>For a longer edge, opc and zs are small where the edge is close to a half turn, and computing them from
+         * the vectors would cancel. With n = a &times; b for the unit vectors, from the normal of the exact vectors,
+         * they are then computed as opc = |n|&sup2; / (1 &minus; a &middot; b) and zs = &minus;((a &minus; b) &times;
+         * n)<sub>z</sub> / (1 &minus; a &middot; b), since (a &minus; b) &times; (a &times; b) = &minus;(1 &minus; a
+         * &middot; b)(a + b) for unit vectors. Both are accurate relative to |n| when n is.</p>
+         */
+        private void terms(int i, double[] t) {
+            int j = i + 1;
+            double ax = x[i], ay = y[i], az = z[i], bx = x[j], by = y[j], bz = z[j];
+            double dot = ax * bx + ay * by + az * bz;
+            if (dot >= 0) {
+                // |A||B| within 7.7u of 1, |B|A_z and |A|B_z within 3.83u of a_z and b_z, the dot product of the
+                // rounded components within 2u of A . B, and 7u for the evaluation (omega adds that of the last sum)
+                t[0] = EllipsoidConstructions.minor(ax, ex[i], by, ey[j], ay, ey[i], bx, ex[j], normalError, 0);
+                t[1] = 1 + dot;
+                t[2] = az + bz;
+                t[3] = normalError[0];
+                t[4] = 30 * U;
+                t[5] = 0;
+                return;
+            }
+            normal(i);
+            double la = Math.sqrt(ax * ax + ay * ay + az * az), lb = Math.sqrt(bx * bx + by * by + bz * bz);
+            double l = la * lb;
+            double nx = normal[0], ny = normal[1], nz = normal[2];
+            double enx = normalError[0], eny = normalError[1], enz = normalError[2];
+            // |A| and |B| are within 3.5u of la and lb, and |A||B| within 8u of l; the cosine is within 15u
+            double cos = dot / l;
+            double det = nz / l;
+            t[0] = det;
+            t[3] = 1.001 * enz / l + 10 * U * Math.abs(det);
+            double omc = 1 - cos;
+            // the squared length of the normal, and the bound on its error
+            double s2 = nx * nx + ny * ny + nz * nz;
+            double ds2 = 2 * (Math.abs(nx) * enx + Math.abs(ny) * eny + Math.abs(nz) * enz)
+                    + enx * enx + eny * eny + enz * enz + 3.01 * U * s2;
+            double l2 = l * l;
+            double opc = s2 / (l2 * omc);
+            // a - b of the unit vectors, each component within 13u, and at most 2
+            double wx = ax / la - bx / lb, wy = ay / la - by / lb;
+            double k = wx * ny - wy * nx;
+            double dk = 2.001 * (enx + eny) + 18 * U * (Math.abs(nx) + Math.abs(ny));
+            double zs = -k / (l * omc);
+            t[1] = opc;
+            t[2] = zs;
+            t[4] = 1.001 * ds2 / (l2 * omc) + 40 * U * opc;
+            t[5] = 1.001 * dk / (l * omc) + 30 * U * Math.abs(zs);
         }
 
         NVector[] vectors() {
@@ -252,34 +350,33 @@ public final class GeographicArea {
         double omega(DoubleDouble omega) {
             if (n == 0) return 0;
             double error = 0;
-            boolean previous = z[n - 1] + z[n] > 0;
+            double[] terms = new double[6];
+            terms(n - 1, terms);
+            boolean previous = terms[2] > 0;
             // the vertices where a run of edges with apex S starts (odd entries) and ends (even entries), in order
             int[] transitions = new int[4];
             int count = 0;
             for (int i = 0; i < n; i++) {
-                double ax = x[i], ay = y[i], az = z[i], bx = x[i + 1], by = y[i + 1], bz = z[i + 1];
-                boolean north = az + bz > 0;
+                terms(i, terms);
+                double zs = terms[2];
+                boolean north = zs > 0;
                 if (north != previous) {
                     if (count == transitions.length) transitions = java.util.Arrays.copyOf(transitions, 2 * count);
                     transitions[count++] = north ? -1 - i : i;   // an end is encoded as -1 - i
                     previous = north;
                 }
-                double dx = bx - ax, dy = by - ay, dz = bz - az;
-                double det = ax * dy - ay * dx;
-                double zs = az + bz;
-                if (!north) {
-                    det = -det;
-                    zs = -zs;
-                }
-                double d2 = dx * dx + dy * dy + dz * dz;
-                double den = 2 + zs - d2 / 2;
+                // the apex on the side of the edge, so that the denominator is opc + |zs|
+                double det = north ? terms[0] : -terms[0];
+                double den = terms[1] + Math.abs(zs);
                 double t = 2 * Math.atan2(det, den);
                 omega.add(t);
-                double ddet = 3.01 * U * (Math.abs(ax * dy) + Math.abs(ay * dx)) + 6.01 * U * Math.abs(det);
-                double dden = 16 * U;
-                double norm = det * det + den * den;
-                error += norm > 1e-20
-                        ? 2.02 * (Math.abs(den) * ddet + Math.abs(det) * dden) / norm + 2 * U * Math.abs(t)
+                double ddet = terms[3], dden = terms[4] + terms[5] + U * den;
+                double norm = det * det + den * den, d = ddet + dden;
+                // the angle of (den, det) moves by at most f (1 + 2 d / r) <= f + 2 (d / r)^2, with r = |(det, den)|,
+                // f the first order term and d the larger move, for d / r <= 1e-3; atan2 is within 2 ulps
+                error += d <= 1e-3 * Math.sqrt(norm)
+                        ? 2.02 * (Math.abs(den) * ddet + Math.abs(det) * dden) / norm + 4 * d * d / norm
+                        + 4 * U * Math.abs(t)
                         : FOUR_PI;
             }
             // pair each start with the next end (cyclically), and add twice their longitude difference
@@ -292,21 +389,25 @@ public final class GeographicArea {
         }
 
         /**
-         * Adds twice the longitude difference from vertex i to vertex j, as 2 atan2(i &times; (j &minus; i),
-         * i &middot; j) on the projections onto the equatorial plane, accurate relative to their distance; returns its
-         * error bound.
+         * Adds twice the longitude difference from vertex i to vertex j, as 2 atan2(s &times; e, s &middot; e) on the
+         * projections s and e of the exact vectors onto the equatorial plane; returns its error bound.
+         *
+         * <p>The cross product is the z component of the normal of the exact vectors ({@link #normal}), accurate
+         * relative to itself: also when one projection is much shorter than the other, at a vertex near a pole,
+         * where s &times; (e &minus; s) would lose the ratio of their lengths.</p>
          */
         private double lonDifference(int i, int j, DoubleDouble omega) {
-            double sx = x[i], sy = y[i], ex = x[j], ey = y[j];
-            double dx = ex - sx, dy = ey - sy;
-            double det = sx * dy - sy * dx;
-            double den = sx * ex + sy * ey;
+            double det = EllipsoidConstructions.minor(x[i], ex[i], y[j], ey[j], y[i], ey[i], x[j], ex[j], normalError,
+                    0);
+            double den = x[i] * x[j] + y[i] * y[j];
             double t = 2 * Math.atan2(det, den);
             omega.add(t);
-            double ddet = 3.01 * U * (Math.abs(sx * dy) + Math.abs(sy * dx));
-            double dden = 2.01 * U * (Math.abs(sx * ex) + Math.abs(sy * ey));
-            double norm = det * det + den * den;
-            return norm > 1e-20 ? 2.02 * (Math.abs(den) * ddet + Math.abs(det) * dden) / norm + 2 * U * Math.abs(t)
+            // the dot product of the rounded components, each within u of the exact one
+            double ddet = normalError[0], dden = 4.01 * U * (Math.abs(x[i] * x[j]) + Math.abs(y[i] * y[j]));
+            double norm = det * det + den * den, d = ddet + dden;
+            return d <= 1e-3 * Math.sqrt(norm)
+                    ? 2.02 * (Math.abs(den) * ddet + Math.abs(det) * dden) / norm + 4 * d * d / norm
+                    + 4 * U * Math.abs(t)
                     : FOUR_PI;
         }
 
@@ -316,11 +417,25 @@ public final class GeographicArea {
         void correction(Coefficients co, DoubleDouble sum) {
             for (int i = 0; i < n; i++) {
                 double ax = x[i], ay = y[i], az = z[i], bx = x[i + 1], by = y[i + 1], bz = z[i + 1];
-                double dx = bx - ax, dy = by - ay, dz = bz - az;
-                double cx = ay * dz - az * dy, cy = az * dx - ax * dz, cz = ax * dy - ay * dx;
+                double dot = ax * bx + ay * by + az * bz, cx, cy, cz;
+                if (dot >= 0) {
+                    // the normal a x (b - a) of the rounded vectors: it tilts the plane by about u / theta, which
+                    // changes the term, about theta G, by about u G
+                    double dx = bx - ax, dy = by - ay, dz = bz - az;
+                    cx = ay * dz - az * dy;
+                    cy = az * dx - ax * dz;
+                    cz = ax * dy - ay * dx;
+                } else {
+                    // the plane from the exact vectors, as in omega: close to a half turn, the rounded vectors tilt
+                    // it by up to u divided by the angle to the antipode
+                    normal(i);
+                    cx = normal[0];
+                    cy = normal[1];
+                    cz = normal[2];
+                }
                 double cn = Math.sqrt(cx * cx + cy * cy + cz * cz);
                 if (cn == 0) continue;
-                double theta = Math.atan2(cn, ax * bx + ay * by + az * bz);
+                double theta = Math.atan2(cn, dot);
                 double an = Math.sqrt(ax * ax + ay * ay + az * az);
                 double nx = cx / cn, ny = cy / cn, nz = cz / cn;
                 // s(t) = pz cos t + qz sin t, with p = a/|a| and q = n x p

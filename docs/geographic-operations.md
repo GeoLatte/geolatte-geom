@@ -1,13 +1,14 @@
 # Geographic operations: design and plan
 
 *Plan for operations on geometries in a geographic CRS (`G2D` and subtypes). Written 18 November 2026; the status
-columns track the implementation. All phases are done (3 December 2026), and research item R4, fixed grids, is
-done (22 December 2026); R5 (§7) remains open. For users, the [manual](manual.md#operations-on-geographic-geometries)
+columns track the implementation. All phases are done (3 December 2026), and research items R4, fixed grids, R7
+and R8, the measures for edges close to a half-turn and on the sphere, are done (22 December 2026); R5 (§7) remains
+open. For users, the [manual](manual.md#operations-on-geographic-geometries)
 describes the operations.*
 
 *Revised 21 December 2026, after a validation of the design notes against the implementation. It found
 counterexamples to several guarantees that this plan stated. The statements below are corrected, the fixes are
-phases G10–G16 (§6), and what is still open is listed in §7 (R7–R11).*
+phases G10–G16 (§6), and what is still open is listed in §7 (R7–R11; R7 and R8 are done since).*
 
 Related documents:
 - [`geographic-snap-bound.md`](geographic-snap-bound.md): the edge model (section 1.1) and the snap bound.
@@ -78,8 +79,9 @@ WGS84, so they are upper bounds.
 | Snap radius ρ: edges are rerouted through the sites within ρ | 1.0·10⁻¹⁵ | ≤ 6.4 nm | G5 (`geographic-snap-rounding.md`) |
 | Output edge deviation, κρ: a snapped edge from its own input edge | 1.1·10⁻¹⁵ | ≤ 7.04 nm | derived and enforced (G5) |
 | Geodesic distance and length (GeographicLib) | — | ≈ 15 nm per geodesic | published by Karney |
-| Area of a polygon with great elliptic edges | — | ≤ 1.2·10⁻⁸ m × perimeter + 10⁻¹⁵ × area (measured: 1.1·10⁻⁹ m × perimeter), for edges that are not close to a half-turn (R7) | derived and tested (G7, `geographic-area-distance.md`) |
-| Distance between geometries (`SPHEROID`) | — | ≤ max(1 µm, 10⁻⁹ × distance) + 15 nm above the minimum, for edges that are not close to a half-turn (R7) | certified search (G7) |
+| Area of a polygon with great elliptic edges | — | ≤ 1.2·10⁻⁸ m × perimeter + 10⁻¹⁵ × area (measured: 1.1·10⁻⁹ m × perimeter), also for edges close to a half-turn (R7) | derived and tested (G7, `geographic-area-distance.md`) |
+| Distance between geometries (`SPHEROID`) | — | ≤ max(1 µm, 10⁻⁹ × distance) + 15 nm above the minimum, also for edges close to a half-turn (R7) | certified search (G7) |
+| Distance between geometries (`SPHERE`) | — | a few nm (measured: ≤ 2.9 nm, R8) | closed form (G7) |
 | Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) and the inner margin | — | inside the true buffer (round styles); covers (1 − 10⁻³) d cos(3π/8q) − 2h − 10⁻⁷ m: 98.8 % of d with q = 8 without simplification, 96.8 % with the default h = 0.01 d | derived, with open proof steps (G8, `geographic-buffer.md` §2; R9) |
 
 For comparison:
@@ -259,13 +261,20 @@ depend on G3 and G6 respectively.
   has to be decided.
 - **R6: `SPHERE` measures.** Resolved in G2: the mean radius (2a + b)/3 with geodetic latitudes, as PostGIS uses
   for `use_spheroid = false` (`geographic-measures.md` §2).
-- **R7: measures with edges close to a half-turn.** The area and the distance lose accuracy when the endpoints of
+- **R7: measures with edges close to a half-turn.** The area and the distance lost accuracy when the endpoints of
   an edge are nearly antipodal (`geographic-area-distance.md` §2.5, §3.4): a distance of 20 m where it is below
-  12 µm, and an area error of 7·10⁵ m² on 1.3·10¹⁴ m². The plane of such an edge must be computed with an
-  error-bounded cross product, and the area needs the form |a + b|²/2 of its denominator.
-- **R8: `SPHERE` distances.** The point–arc angle recovers a cosine from a sine near 1 (11 mm error at the pole),
-  and the point–point angle of two adjacent doubles is only accurate in absolute terms
-  (`geographic-area-distance.md` §3.2).
+  12 µm, and an area error of 7·10⁵ m² on 1.3·10¹⁴ m². **Done** (22 December 2026): the plane of an edge comes
+  from the normal of the exact vectors with a proven error bound (`EllipsoidConstructions.normal`, shared with the
+  height filter), and for edges of more than a quarter turn the area computes 1 + a · b and a + b from that normal,
+  without cancellation (§2.3 there). The longitude differences between apexes and the exact decision near 0 and 4π
+  use the same normals. The examples now give 8.7 µm and an error of 0.0018 m²; the area costs 6 % more on the
+  spheroid and 15 % more on the sphere. Such an edge remains sensitive to its endpoints, as any computation on the
+  vectors of the positions (§2.5 there).
+- **R8: `SPHERE` distances.** The point–arc angle recovered a cosine from a sine near 1 (11 mm error at the pole).
+  **Done** (22 December 2026): the sine and the cosine are computed directly, from the normal of R7 (1.9 nm at the
+  pole). The point–point angle of two adjacent doubles is accurate in absolute terms only, a few nm. That is the
+  accuracy of the vectors of the positions themselves, so no other formula can do better without computing them in
+  higher precision (`geographic-area-distance.md` §3.2).
 - **R9: the buffer lemma.** The proof that the pieces lie inside the buffer has open steps: the assumption
   h ≤ d, the absence of interior maxima, and the length of the spokes (`geographic-buffer.md` §2).
 - **R10: the result of an overlay relative to the exact Boolean result** (§3.4): done in G14–G16. What remains

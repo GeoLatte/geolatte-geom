@@ -28,7 +28,8 @@ import org.geolatte.geom.cga.geographic.NVector;
  * ({@code docs/geographic-kernel.md}, &sect;3.4).
  *
  * <ul>
- *   <li>The normal is computed as the interval filter {@code crossI} does: each product of rounded components as
+ *   <li>The normal is {@link EllipsoidConstructions#normal}, computed as the interval filter {@code crossI} does:
+ *   each product of rounded components as
  *   p + e with the exact error e = fma(p<sub>1</sub>, p<sub>2</sub>, &minus;p), plus the products with the exact
  *   errors of the rounded components. Each computed component n&#770;<sub>i</sub> is then within
  *   e<sub>i</sub> = 2.001 u |n&#770;<sub>i</sub>| + 24 u&sup2; (|p| + |q|) + &eta; of the exact one, so the normals
@@ -77,27 +78,10 @@ final class HeightFilter {
      */
     static HeightFilter of(NVector a, NVector d) {
         if (!a.hasErrors() || !d.hasErrors()) return null;
-        double ax = a.getX(), ay = a.getY(), az = a.getZ(), axe = a.getXError(), aye = a.getYError();
-        double dx = d.getX(), dy = d.getY(), dz = d.getZ(), dxe = d.getXError(), dye = d.getYError();
-        double[] e = new double[3];
-        double nx = minor(ay, aye, dz, 0, az, 0, dy, dye, e, 0);
-        double ny = minor(az, 0, dx, dxe, ax, axe, dz, 0, e, 1);
-        double nz = minor(ax, axe, dy, dye, ay, aye, dx, dxe, e, 2);
-        if (Math.max(Math.abs(nx), Math.max(Math.abs(ny), Math.abs(nz))) < MIN_NORMAL) return null;
-        return new HeightFilter(nx, ny, nz, e[0], e[1], e[2]);
-    }
-
-    // p1 p2 - q1 q2 for the factors p1 + e1, p2 + e2, q1 + e3 and q2 + e4, whose errors e are exact; a bound on the
-    // error of the result goes to err[k]
-    private static double minor(double p1, double e1, double p2, double e2, double q1, double e3, double q2, double e4,
-                                double[] err, int k) {
-        double p = p1 * p2, q = q1 * q2;
-        double ep = Math.fma(p1, p2, -p), eq = Math.fma(q1, q2, -q);
-        double t = p - q;
-        double w = (ep - eq) + (p1 * e2 + e1 * p2) - (q1 * e4 + e3 * q2);
-        double n = t + w;
-        err[k] = up(2.001 * U * Math.abs(n) + 24 * U * U * (Math.abs(p) + Math.abs(q)) + ETA);
-        return n;
+        double[] n = new double[3], e = new double[3];
+        EllipsoidConstructions.normal(a, d, n, e);
+        if (Math.max(Math.abs(n[0]), Math.max(Math.abs(n[1]), Math.abs(n[2]))) < MIN_NORMAL) return null;
+        return new HeightFilter(n[0], n[1], n[2], e[0], e[1], e[2]);
     }
 
     /**
