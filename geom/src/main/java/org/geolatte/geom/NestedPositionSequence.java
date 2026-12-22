@@ -21,14 +21,18 @@
 
 package org.geolatte.geom;
 
+import java.io.Serial;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.NoSuchElementException;
 
 /**
  * @author Karel Maesen, Geovise BVBA, 2011
  */
 class NestedPositionSequence<P extends Position> extends AbstractPositionSequence<P> {
 
+    @Serial
     private static final long serialVersionUID = 284517647682708148L;
 
     protected final PositionSequence<P>[] children;
@@ -147,8 +151,7 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
     /**
      * Creates a new <code>PositionSequence</code> with positions in reverse order.
      *
-     * @return
-     */
+	 */
     @Override
     public PositionSequence<P> reverse() {
         PositionSequence<P>[] childrenCopy =  this.getChildren();
@@ -156,7 +159,7 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
             childrenCopy[i] = childrenCopy[i].reverse();
         }
         reverseInPlace(childrenCopy);
-        return new NestedPositionSequence<P>(childrenCopy);
+        return new NestedPositionSequence<>( childrenCopy );
     }
 
     private void reverseInPlace(PositionSequence<P>[] arr ) {
@@ -182,27 +185,22 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
     @Override
     public Iterator<P> iterator() {
 
-        return new Iterator<P>() {
+        return new Iterator<>() {
             private int childIndex = 0;
-            private Iterator<P> currentChildIterator;
+            private Iterator<P> currentChildIterator = Collections.emptyIterator();
 
             @Override
             public boolean hasNext() {
-                advanceChildIterator();
-                return currentChildIterator.hasNext();
-            }
-
-            /**
-             * set currentChildIterator to the iterator of the next child, if this child has no more elements and a next child exists.
-             */
-            private void advanceChildIterator() {
-                while (childIndex < children.length && (currentChildIterator == null || !currentChildIterator.hasNext())) {
+                while (!currentChildIterator.hasNext()) {
+                    if (childIndex == children.length) return false;
                     currentChildIterator = children[childIndex++].iterator();
                 }
+                return true;
             }
 
             @Override
             public P next() {
+                if (!hasNext()) throw new NoSuchElementException();
                 return currentChildIterator.next();
             }
 

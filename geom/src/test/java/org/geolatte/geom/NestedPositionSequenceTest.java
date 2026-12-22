@@ -3,6 +3,8 @@ package org.geolatte.geom;
 import org.junit.Test;
 
 import java.util.HashSet;
+import java.util.List;
+import java.util.NoSuchElementException;
 
 import static org.geolatte.geom.builder.DSL.*;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.PROJECTED_2D_METER;
@@ -13,6 +15,30 @@ import static org.junit.Assert.*;
  * Created by Karel Maesen, Geovise BVBA on 06/02/16.
  */
 public class NestedPositionSequenceTest {
+
+    @Test
+    public void nextTraversesChildBoundariesWithoutCallingHasNext() {
+        var empty = point(WGS84);
+        var first = point(WGS84, g(1, 2));
+        var second = point(WGS84, g(3, 4));
+        var collection = geometrycollection(empty, first, empty, geometrycollection(second), empty);
+        var it = collection.getPositions().iterator();
+
+        assertEquals(first.getPosition(), it.next());
+        assertEquals(second.getPosition(), it.next());
+        assertThrows(NoSuchElementException.class, it::next);
+        assertFalse(it.hasNext());
+    }
+
+    @Test
+    public void emptyNestedIteratorsAreExhaustedFromTheStart() {
+        var noChildren = Geometry.<G2D>nestPositionSequences(null);
+        var emptyChildren = multipoint(point(WGS84), point(WGS84)).getPositions();
+        for (var sequence : List.of(noChildren, emptyChildren)) {
+            assertThrows(NoSuchElementException.class, sequence.iterator()::next);
+            assertFalse(sequence.iterator().hasNext());
+        }
+    }
 
     @Test
     public void equalityIgnoresStorageAndChildBoundaries() {
