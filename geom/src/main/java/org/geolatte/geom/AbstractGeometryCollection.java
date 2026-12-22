@@ -22,7 +22,6 @@
 package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.CrsId;
 
 import java.util.Arrays;
 import java.util.Iterator;
@@ -30,7 +29,7 @@ import java.util.Iterator;
 /**
  * A <code>Geometry</code> that is an ordered collection of some number of <code>Geometry</code>s.
  *
- * <p>All elements in a <code>GeometryCollection</code> must be in the same <code>CoordinateReferenceSystem</code>,
+ * <p>All elements, including empty geometries, must be in the same <code>CoordinateReferenceSystem</code>,
  * which is also the <code>CoordinateReferenceSystem</code> for the <code>GeometryCollection</code>.</p>
  *
  * @author Karel Maesen, Geovise BVBA, 2011
@@ -160,19 +159,6 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
         visitor.endVisit(this);
     }
 
-    /**
-     * Verifies that the <code>Geometry</code> array can be used to construct a Geometry collection.
-     *
-     * <p>Conditions:</p>
-     * <il>
-     * <li>Array contains no NULL values</li>
-     * <li>All non-empty elements have the same coordinate reference system/li>
-     * </il>
-     *
-     * @param geometries geometries to be checked
-     * @throws IllegalStateException When geometries contains a null value or when the given geometries do not share the
-     *                               same {@link CrsId}
-     */
     private void check(G[] geometries) {
         if (geometries == null || geometries.length == 0) return;
         String msg = "NULL element not allowed in Geometry array";
@@ -180,8 +166,8 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
         CoordinateReferenceSystem<P> crs = geometries[0].getCoordinateReferenceSystem();
         for (int i = 1; i < geometries.length; i++) {
             if (geometries[i] == null) throw new IllegalStateException(msg);
-            if (!(geometries[i].isEmpty() || crs.equals(geometries[i].getCoordinateReferenceSystem()))) {
-                throw new IllegalStateException("Geometries in the array do no share the same coordinate reference systems.");
+            if (!crs.equals(geometries[i].getCoordinateReferenceSystem())) {
+                throw new IllegalStateException("All collection members must share the same coordinate reference system.");
             }
         }
     }

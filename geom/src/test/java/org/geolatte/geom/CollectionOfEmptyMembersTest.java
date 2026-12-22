@@ -9,6 +9,7 @@ import org.junit.Test;
 import static org.geolatte.geom.CrsMock.crs;
 import static org.geolatte.geom.CrsMock.crsZM;
 import static org.geolatte.geom.builder.DSL.*;
+import static org.geolatte.geom.crs.CoordinateReferenceSystems.WEB_MERCATOR;
 import static org.junit.Assert.*;
 
 /**
@@ -20,6 +21,27 @@ public class CollectionOfEmptyMembersTest {
     private final GeometryCollection<C3DM> gcOfEmptyPoint = new GeometryCollection<>(new Point<>(crsZM));
     private final MultiPolygon<C3DM> mpOfEmptyPolygon = new MultiPolygon<>(new Polygon<>(crsZM));
     private final MultiPoint<C2D> mpOfEmptyPoints = multipoint(point(crs), point(crs));
+
+    @Test
+    public void rejectsAnEmptyMemberInADifferentCrsInEitherOrder() {
+        Point<C2D> member = point(crs, c(1, 2));
+        Point<C2D> empty = point(WEB_MERCATOR);
+        assertThrows(IllegalStateException.class, () -> new GeometryCollection<>(member, empty));
+        assertThrows(IllegalStateException.class, () -> new GeometryCollection<>(empty, member));
+    }
+
+    @Test
+    public void rejectsDifferentCrsEvenWhenEveryMemberIsEmpty() {
+        assertThrows(IllegalStateException.class, () -> new MultiPoint<>(point(crs), point(WEB_MERCATOR)));
+    }
+
+    @Test
+    public void retainsSameCrsEmptyMembersInEitherOrder() {
+        Point<C2D> member = point(crs, c(1, 2));
+        Point<C2D> empty = point(crs);
+        assertSame(empty, new GeometryCollection<>(member, empty).getGeometryN(1));
+        assertSame(empty, new GeometryCollection<>(empty, member).getGeometryN(0));
+    }
 
     @Test
     public void collectionOfEmptyMembersIsEmpty() {

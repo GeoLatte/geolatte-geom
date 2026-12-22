@@ -62,6 +62,8 @@ keeps working without changes, but some results differ, and two interfaces have 
     ending on a split can now encode to a deeper cell, and every decoded cell re-encodes to its original key.
     Rebuild stored Morton keys when upgrading. Codes near split lines can change at any positive depth,
     and depths 17 through 31 also receive corrected high-order digits. See [Morton codes](manual.md#space-filling-curves).
+18. Every member of a geometry collection must share its CRS, including empty members of multi-geometries.
+    When adding an empty member, construct it with the collection's CRS.
 
 ## `ProjectedGeometryOperations` has new methods
 
