@@ -65,7 +65,7 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
 
     private int calculateSize() {
         int size = 0;
-        for (PositionSequence<P> child : getChildren()) {
+        for (PositionSequence<P> child : children) {
             size += child.size();
         }
         return size;
@@ -130,14 +130,14 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
 
     @Override
     public void accept(PositionVisitor<P> visitor) {
-        for (PositionSequence<P> child : getChildren()) {
+        for (PositionSequence<P> child : children) {
             child.accept(visitor);
         }
     }
 
     @Override
     public void accept(LLAPositionVisitor visitor) {
-        for (PositionSequence<P> child : getChildren()) {
+        for (PositionSequence<P> child : children) {
             child.accept(visitor);
         }
     }
@@ -190,7 +190,7 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
         builder.append("[");
         for (int i = 0; i < children.length; i++) {
             if (i > 0) builder.append(",");
-            builder.append(getChildren()[i].toString());
+            builder.append(children[i]);
         }
         builder.append("]");
         return builder.toString();
