@@ -88,17 +88,19 @@ class BaseWkbParser<P extends Position> {
     }
 
     protected void matchPoint(GeometryBuilder builder) {
-        PointHolder ph = readPosition();
-        builder.setPositions(ph);
+        double[] tuple = readPosition();
+        if (dialect.emptyPointAsNaN() && Double.isNaN(tuple[0])
+                && java.util.Arrays.stream(tuple).allMatch(Double::isNaN)) {
+            return; // A builder without positions creates the typed empty point.
+        }
+        builder.setPositions(new PointHolder(tuple));
     }
 
-    protected PointHolder readPosition() {
-        PointHolder ph = new PointHolder();
-        ph.push(buffer.getDouble());
-        ph.push(buffer.getDouble());
-        if (hasZ) ph.push((buffer.getDouble()));
-        if (hasM) ph.push(buffer.getDouble());
-        return ph;
+    private double[] readPosition() {
+        int dimension = 2 + (hasZ ? 1 : 0) + (hasM ? 1 : 0);
+        double[] tuple = new double[dimension];
+        for (int i = 0; i < dimension; i++) tuple[i] = buffer.getDouble();
+        return tuple;
     }
 
     protected void matchLineString(GeometryBuilder builder) {
@@ -110,7 +112,7 @@ class BaseWkbParser<P extends Position> {
         LinearPositionsHolder lh = new LinearPositionsHolder();
         long numPositions = buffer.getUInt();
         for (long i = 0; i < numPositions; i++) {
-            lh.push(readPosition());
+            lh.push(new PointHolder(readPosition()));
         }
         return lh;
     }

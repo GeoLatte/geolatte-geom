@@ -12,6 +12,7 @@ public class G3D extends G2D {
         super();
     }
 
+    /** Constructs a position with longitude and latitude in degrees, as specified by {@link G2D}. */
     public G3D(double lon, double lat, double alt) {
         super(lon, lat, alt);
     }
@@ -22,6 +23,10 @@ public class G3D extends G2D {
 
     public double getHeight() {
         return getCoordinate(2);
+    }
+
+    G3D(HorizontalCoordinateDomain units, double... coordinates) {
+        super(units, coordinates);
     }
 
     @Override

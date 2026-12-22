@@ -7,6 +7,7 @@ import org.geolatte.geom.G3D;
 import org.geolatte.geom.Point;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.CrsRegistry;
 import org.junit.Test;
 
 import static org.geolatte.geom.builder.DSL.c;
@@ -28,6 +29,8 @@ import static org.geolatte.geom.json.GeoJsonStrings.pointTextWithUrnCrs;
 import static org.geolatte.geom.json.Setting.IGNORE_CRS;
 import static org.geolatte.geom.json.Setting.SUPPRESS_CRS_SERIALIZATION;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Contract for the GeoJSON {@link Point} encode/decode behaviour.
@@ -65,6 +68,25 @@ public abstract class PointSpec extends AbstractGeoJsonContract {
     }
 
     // ─── Deserialization ────────────────────────────────────────────────────
+
+    @Test
+    public void deserializeGeographicPointInGrads() {
+        var crs = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4807);
+        var mapper = newMapper(crs);
+        var point = mapper.readValue("{\"type\":\"Point\",\"coordinates\":[300,99]}", Point.class);
+        assertEquals(-100, point.getPosition().getCoordinate(0), 0);
+        assertEquals(99, point.getPosition().getCoordinate(1), 0);
+        for (String invalid : new String[]{"[0,101]", "[null,0]", "[0,\"invalid\"]"}) {
+            assertThrows(RuntimeException.class, () -> mapper.readValue(
+                    "{\"type\":\"Point\",\"coordinates\":" + invalid + "}", Point.class));
+        }
+    }
+
+    @Test
+    public void nullOptionalOrdinateRepresentsAMissingValue() {
+        var point = newMapper(wgs3D).readValue("{\"type\":\"Point\",\"coordinates\":[1,2,null]}", Point.class);
+        assertTrue(Double.isNaN(point.getPosition().getCoordinate(2)));
+    }
 
     @Test
     public void deserializePointText() {

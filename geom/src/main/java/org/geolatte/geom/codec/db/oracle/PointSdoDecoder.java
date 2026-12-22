@@ -17,7 +17,6 @@ public class PointSdoDecoder extends AbstractSDODecoder {
     }
 
     @Override
-    @SuppressWarnings({"unchecked", "rawtypes"})
     protected Geometry<?> internalDecode() {
         CoordinateReferenceSystem<? extends Position> crs = nativeGeom.getCoordinateReferenceSystem();
 
@@ -28,27 +27,24 @@ public class PointSdoDecoder extends AbstractSDODecoder {
             } else {
                 ordinates = new Double[]{nativeGeom.getPoint().x, nativeGeom.getPoint().y, nativeGeom.getPoint().z};
             }
-            return new Point(buildSeq(ordinates, crs.getPositionClass()), crs);
+            return point(ordinates, crs);
         } else {
             return decode(nativeGeom.getGType(), nativeGeom.getElements(), crs);
         }
     }
 
-    @SuppressWarnings("rawtypes")
     @Override
     protected <P extends Position> Geometry<P> decode(SDOGType gtype, List<Element> elements, CoordinateReferenceSystem<P> crs) {
         assert (elements.size() <= 1);
-        return new Point(elements.get(0).linearizedPositions(gtype, crs), crs);
+        return new Point<>(elements.get(0).linearizedPositions(gtype, crs), crs);
     }
 
-    private <P extends Position> PositionSequence<P> buildSeq(Double[] ordinates, Class<P> posClass) {
-        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(1, posClass);
+    private <P extends Position> Point<P> point(Double[] ordinates, CoordinateReferenceSystem<P> crs) {
         double[] coords = new double[ordinates.length];
         for (int i = 0; i < ordinates.length; i++) {
             coords[i] = ordinates[i] == null ? Double.NaN : ordinates[i];
         }
-        builder.add(coords);
-        return builder.toPositionSequence();
+        return new Point<>(Positions.mkPosition(crs, coords), crs);
     }
 
 }

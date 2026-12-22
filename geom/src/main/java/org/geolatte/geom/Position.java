@@ -8,7 +8,8 @@ import java.util.Arrays;
 /**
  * Represents a position in a coordinate system.
  *
- * <p>A {@code Position} is represented by an array of coordinates. There must be at least two coordinates.</p>
+ * <p>A {@code Position} is represented by an array of coordinates. A non-empty position with horizontal axes requires finite X and Y.
+ * Empty positions store no ordinates. Vertical-only and measure-only positions have one ordinate.</p>
  *
  * <p>The order of coordinates must follow the order: x, y, z, measure (easting,
  * northing, altitude, measure) for coordinates in a projected coordinate reference system, or
@@ -28,24 +29,22 @@ import java.util.Arrays;
 abstract public class Position{
 
     private static final double[] EMPTY_COORDINATES = new double[0];
-    protected final double[] coords;
+    private final double[] coords;
+    final HorizontalCoordinateDomain horizontal;
 
     /**
      * Constructs an instance with the specified coordinates
 	 */
     protected Position(double... coords) {
-        if (coords.length == 0) {
-            this.coords = EMPTY_COORDINATES;
-        } else {
-            if(coords.length == getCoordinateDimension()) {
-                this.coords = coords;
-            } else {
-                // only do this if we don't have the correct number of coords
-                // but this shouldn't ever be the case
-                double[] c = new double[getCoordinateDimension()];
-                System.arraycopy(coords, 0, c, 0, coords.length);
-                this.coords = c;
-            }
+        this(HorizontalCoordinateDomain.CARTESIAN, coords);
+    }
+
+    Position(HorizontalCoordinateDomain horizontal, double... coords) {
+        this.horizontal = horizontal;
+        this.coords = coords.length == 0 ? EMPTY_COORDINATES : Arrays.copyOf(coords, getCoordinateDimension());
+        if (this.coords.length >= 2) {
+            if (coords.length < 2) throw new IllegalArgumentException("Both horizontal ordinates are required");
+            this.coords[0] = horizontal.normalizeX(this.coords[0], this.coords[1]);
         }
     }
 
@@ -85,7 +84,7 @@ abstract public class Position{
      * <p>Note that the index here refers to the coordinates ordered in a normalized order.</p>
      *
      * @param idx the index of the coordinate (0-based)
-     * @return the coordinate value at the specified index.
+     * @return the coordinate in its stored unit, or NaN for an empty position.
      */
     public double getCoordinate(int idx) {
         return isEmpty() ? Double.NaN : this.coords[idx];
@@ -100,7 +99,7 @@ abstract public class Position{
      * @throws IllegalArgumentException if the specified axis is not present in the {@code CoordinateReferenceSystem}
      *                                  of this instance
      *
-     * @Deprecated Use {@code getCoordinate(CoordinateSystemAxis axis)}
+     * @deprecated Use {@code getCoordinate(CoordinateSystemAxis axis)}
      *
      */
     @Deprecated

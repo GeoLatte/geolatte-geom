@@ -49,7 +49,7 @@ abstract class AbstractSqlServerEncoder implements Encoder<SqlServerGeometry> {
             nativeGeom.setHasZValues();
         }
 
-        CountingPositionSequenceBuilder<?> coordinates = new CountingPositionSequenceBuilder(geom.getCoordinateReferenceSystem());
+        CountingPositionSequenceBuilder<?> coordinates = new CountingPositionSequenceBuilder<>(geom.getCoordinateReferenceSystem());
         List<Figure> figures = new ArrayList<Figure>();
         List<Shape> shapes = new ArrayList<Shape>();
 

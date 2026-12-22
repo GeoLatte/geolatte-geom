@@ -8,6 +8,7 @@ import java.util.NoSuchElementException;
 
 import static org.geolatte.geom.builder.DSL.*;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.PROJECTED_2D_METER;
+import static org.geolatte.geom.crs.CoordinateReferenceSystems.PROJECTED_3D_METER;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.WGS84;
 import static org.junit.Assert.*;
 
@@ -42,9 +43,9 @@ public class NestedPositionSequenceTest {
 
     @Test
     public void equalityIgnoresStorageAndChildBoundaries() {
-        var crs = PROJECTED_2D_METER;
-        var a = point(crs, c(-0.0, Double.NaN));
-        var b = point(crs, c(3, 4));
+        var crs = PROJECTED_3D_METER;
+        var a = point(crs, c(-0.0, 2, Double.NaN));
+        var b = point(crs, c(3, 4, 5));
         var line = linestring(crs, a.getPosition(), b.getPosition());
         var packed = line.getPositions();
         var nested = multipoint(a, b).getPositions();
@@ -56,13 +57,13 @@ public class NestedPositionSequenceTest {
         assertEquals(repartitioned, packed);
         assertEquals(packed.hashCode(), nested.hashCode());
         assertEquals(packed.hashCode(), repartitioned.hashCode());
-        var keys = new HashSet<PositionSequence<C2D>>();
+        var keys = new HashSet<PositionSequence<C3D>>();
         keys.add(repartitioned);
         assertTrue(keys.contains(packed));
         assertNotEquals(nested, multipoint(b, a).getPositions());
         assertNotEquals(nested, a.getPositions());
-        assertNotEquals(nested, linestring(crs, c(+0.0, Double.NaN), b.getPosition()).getPositions());
-        assertNotEquals(nested, linestring(WGS84, g(-0.0, Double.NaN), g(3, 4)).getPositions());
+        assertNotEquals(nested, linestring(crs, c(+0.0, 2, Double.NaN), b.getPosition()).getPositions());
+        assertNotEquals(nested, linestring(WGS84, g(-0.0, 2), g(3, 4)).getPositions());
     }
 
     @Test

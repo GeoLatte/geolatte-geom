@@ -41,7 +41,8 @@ class FixedSizePositionSequenceBuilder<P extends Position> extends AbstractPosit
     }
 
     protected void addCoordinate(double x) {
-        this.coordinates[index++] = x;
+        this.coordinates[index] = x;
+        index++;
     }
 
     @Override
@@ -50,7 +51,7 @@ class FixedSizePositionSequenceBuilder<P extends Position> extends AbstractPosit
             throw new IllegalStateException("PointSequence not filled to capacity. Index at " + index + " and not at "
                     + coordinates.length );
         }
-        return new PackedPositionSequence<P>(factory, this.coordinates);
+        return PackedPositionSequence.fromBuilder(factory, this.coordinates);
     }
 
 }

@@ -49,12 +49,12 @@ public class LineString<P extends Position> extends Geometry<P> implements Linea
      * and <code>CoordinateReferenceSystem</code>.
      *
      * @param positions the {@code PositionSequence} that determines the geometry
-     * @params crs the  {@code CoordinateReferenceSystem} for the geometry
+     * @param crs the  {@code CoordinateReferenceSystem} for the geometry
      * @throws IllegalArgumentException if the passed <code>PointSequence</code> is non-empty and of size less than 2
      */
     public LineString(PositionSequence<P> positions, CoordinateReferenceSystem<P> crs) {
         super(positions, crs);
-        if (positions.size() != 0 && positions.size() < 2) {
+        if (getNumPositions() == 1) {
             throw new IllegalArgumentException("Require at least two points for a linestring");
         }
     }

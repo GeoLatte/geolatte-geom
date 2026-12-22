@@ -12,9 +12,9 @@ public class TestForIssue140 {
 
 
     @Test
-    //this is the test as provided in PR #141
+    // The collection from PR #141 uses planar coordinates.
     public void test_sdo(){
-        SDOGeometry sdo = SDOGeometryHelper.sdoGeometry(2004, 4326, null, new int[]{ 1, 1, 1, 3, 1, 3, 9, 1003, 1, 19, 2003, 1} ,
+        SDOGeometry sdo = SDOGeometryHelper.sdoGeometry(2004, 3857, null, new int[]{ 1, 1, 1, 3, 1, 3, 9, 1003, 1, 19, 2003, 1} ,
                 new Double[]{10.,5.,10.,10.,20.,10.,20.,10.,0.,0.,50.,0.,100.,100.,0.,100.,0.,0.,1.,1.,49.,1.,99.,99.,1.,99.,1.,1.});
         Decoder<SDOGeometry> decoder = Decoders.decoderFor(sdo);
         Geometry<?> decoded = decoder.decode(sdo);

@@ -55,7 +55,7 @@ class BaseWktParser<P extends Position> {
         CoordinateReferenceSystem<P> geomCrs = selectCoordinateReferenceSystem();
         try {
             return builder.createGeometry(geomCrs);
-        } catch (DecodeException e) {
+        } catch (DecodeException | IllegalArgumentException e) {
             throw new WktDecodeException("Failure in decoding Wkt", e);
         }
     }

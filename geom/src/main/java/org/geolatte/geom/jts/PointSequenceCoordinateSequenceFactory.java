@@ -22,6 +22,8 @@
 package org.geolatte.geom.jts;
 
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateXYM;
+import org.locationtech.jts.geom.CoordinateXYZM;
 import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.CoordinateSequenceFactory;
 import org.locationtech.jts.geom.impl.CoordinateArraySequence;
@@ -46,6 +48,7 @@ class PointSequenceCoordinateSequenceFactory implements CoordinateSequenceFactor
 
     @Override
     public CoordinateSequence create(Coordinate[] coordinates) {
+        if (coordinates == null) coordinates = new Coordinate[0];
         CoordinateReferenceSystem<?> crs = determineCRS(coordinates);
         return fromCoordinateArray(coordinates, crs);
     }
@@ -87,19 +90,18 @@ class PointSequenceCoordinateSequenceFactory implements CoordinateSequenceFactor
     }
 
     @SuppressWarnings("unchecked")
-    public <P extends Position> PositionSequence<P> toPositionSequence(CoordinateSequence cs, Class<P> posType,
+    public <P extends Position> PositionSequence<P> toPositionSequence(CoordinateSequence cs,
                                                                        CoordinateReferenceSystem<P> crs) {
         if (cs instanceof PositionSequenceCoordinateSequence) {
             PositionSequence<?> source = ((PositionSequenceCoordinateSequence) cs).unmodifiedSource();
-            if (source != null && source.getPositionClass().equals(posType)) {
+            if (source != null && Positions.getFactoryFor(crs).equals(source.getPositionFactory())) {
                 return (PositionSequence<P>) source;
             }
         }
 
-        Coordinate c = new Coordinate();
         double[] psc = new double[crs.getCoordinateDimension()];
         Arrays.fill(psc, Double.NaN);
-        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(cs.size(), posType);
+        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(cs.size(), crs);
         for (int i = 0; i < cs.size(); i++) {
             psc[0] = cs.getX(i);
             psc[1] = cs.getY(i);
@@ -120,13 +122,13 @@ class PointSequenceCoordinateSequenceFactory implements CoordinateSequenceFactor
     }
 
     private CoordinateReferenceSystem<?> determineCRS(Coordinate[] coordinates) {
-        boolean hasZ, hasM = false;
-        if (coordinates == null || coordinates.length == 0) {
-            return PROJECTED_2D_METER;
+        if (coordinates.length == 0) return PROJECTED_2D_METER;
+        boolean hasZ = false, hasM = false;
+        for (Coordinate coordinate : coordinates) {
+            hasM |= coordinate instanceof CoordinateXYM || coordinate instanceof CoordinateXYZM;
+            hasZ |= coordinate instanceof CoordinateXYZM || !Double.isNaN(coordinate.getZ());
+            if (hasM && hasZ) break;
         }
-
-        hasM = !Double.isNaN( coordinates[0].getM());
-        hasZ = !Double.isNaN(coordinates[0].getZ());
 
         if (hasM && hasZ) {
             return PROJECTED_3DM_METER;
@@ -142,7 +144,7 @@ class PointSequenceCoordinateSequenceFactory implements CoordinateSequenceFactor
     private <P extends Position> CoordinateSequence fromCoordinateArray(Coordinate[] coordinates,
                                                                         CoordinateReferenceSystem<P> crs) {
         PositionSequenceBuilder<P> builder =
-                PositionSequenceBuilders.fixedSized(coordinates.length, crs.getPositionClass());
+                PositionSequenceBuilders.fixedSized(coordinates.length, crs);
 
         double[] ordinates = new double[crs.getCoordinateDimension()];
         for (Coordinate co : coordinates) {

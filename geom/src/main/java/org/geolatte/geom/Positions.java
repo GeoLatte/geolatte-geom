@@ -51,7 +51,8 @@ public class Positions {
 	}
 
 	/**
-	 * Factory method for {@code Position}s in the reference system.
+	 * Creates a position by class. Geographic longitude and latitude are in degrees
+	 * and follow the ranges and normalization of {@link G2D}.
 	 *
 	 * The coordinates array should be in normalized order. See
 	 * {@link Position}
@@ -60,16 +61,35 @@ public class Positions {
 	 *
 	 * @return the {@code Position} with the specified coordinates.
 	 */
-	@SuppressWarnings("unchecked")
 	public static <P extends Position> P mkPosition(Class<P> pClass, double... coordinates) {
 		PositionFactory<P> factory = getFactoryFor( pClass );
 		return factory.mkPosition( coordinates );
 	}
 
-	@SuppressWarnings("unchecked")
-	public static <P extends Position> P mkPosition(CoordinateReferenceSystem<P> crs, double... coordinates) {
-		return mkPosition( crs.getPositionClass(), coordinates );
-	}
+    /**
+     * Creates a position using the horizontal axis units of the supplied CRS, including the
+     * geographic base of a compound CRS. Supply longitude before latitude. Geographic limits
+     * and normalization are described by {@link G2D}. Getters retain the supplied units.
+     * @throws IllegalArgumentException if a horizontal ordinate is non-finite or outside its angular range
+     */
+    public static <P extends Position> P mkPosition(CoordinateReferenceSystem<P> crs, double... coordinates) {
+        return getFactoryFor(crs).mkPosition(coordinates);
+    }
+
+    /** Returns the factory for the position type and horizontal axis units of the CRS. */
+    public static <P extends Position> PositionFactory<P> getFactoryFor(CoordinateReferenceSystem<P> crs) {
+        return inUnits(getFactoryFor(crs.getPositionClass()), HorizontalCoordinateDomain.of(crs));
+    }
+
+    /** Returns a factory for the runtime type and horizontal axis units of the given position. */
+    @SuppressWarnings("unchecked")
+    public static <P extends Position> PositionFactory<P> getFactoryFor(P position) {
+        return inUnits(getFactoryFor((Class<P>) position.getClass()), position.horizontal);
+    }
+
+    private static <P extends Position> PositionFactory<P> inUnits(PositionFactory<P> factory, HorizontalCoordinateDomain units) {
+        return units.equals(HorizontalCoordinateDomain.of(factory)) ? factory : new GeographicPositionFactory<>(factory, units);
+    }
 
 	/**
 	 * Tests whether two positions coincide in the horizontal plane, i.e. have equal first (X or longitude) and
@@ -116,7 +136,8 @@ public class Positions {
 	/**
 	 * Copies the source positions to a new PositionSequence.
 	 *
-	 * <P>The coordinates are taken as-is. If the target coordinate reference systems has a larger coordinate
+	 * <P>Geographic-to-geographic copies retain the horizontal axis units of the source.
+	 * If the target position class has a larger coordinate
 	 * dimensions then the source, the specified defaultValue is used for the missing coordinate values.</p>
 	 *
 	 * @param source
@@ -130,8 +151,21 @@ public class Positions {
 			final PositionSequence<Q> source,
 			final Class<P> targetPosClass,
 			double defaultValue) {
-		PositionFactory<P> factory = Positions.getFactoryFor( targetPosClass );
-		final PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized( source.size(), targetPosClass );
+		PositionFactory<P> factory = getFactoryFor(targetPosClass);
+        if (G2D.class.isAssignableFrom(targetPosClass) && source.getPositionFactory() != null
+                && G2D.class.isAssignableFrom(source.getPositionClass())) {
+            factory = inUnits(factory, HorizontalCoordinateDomain.of(source.getPositionFactory()));
+        }
+        return copy(source, factory, defaultValue);
+    }
+
+    static <Q extends Position, P extends Position> PositionSequence<P> copy(
+            PositionSequence<Q> source, PositionFactory<P> factory, double defaultValue) {
+        if (!source.isEmpty() && G2D.class.isAssignableFrom(source.getPositionClass())
+                && G2D.class.isAssignableFrom(factory.forClass())) {
+            HorizontalCoordinateDomain.of(factory).requireSameUnits(HorizontalCoordinateDomain.of(source.getPositionFactory()));
+        }
+        PositionSequenceBuilder<P> builder = new FixedSizePositionSequenceBuilder<>(source.size(), factory);
 		if ( source.isEmpty() ) {
 			return builder.toPositionSequence();
 		}
@@ -154,7 +188,8 @@ public class Positions {
 	/**
 	 * Copies the source positions to a new PositionSequence.
 	 *
-	 * <P>The coordinates are taken as-is. If the target coordinate reference systems has a larger coordinate
+	 * <P>Geographic-to-geographic copies retain the horizontal axis units of the source.
+	 * If the target position class has a larger coordinate
 	 * dimensions then the source, Double.NaN is used for the missing coordinate values.</p>
 	 *
 	 * @param source

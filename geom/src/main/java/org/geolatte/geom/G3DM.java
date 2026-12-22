@@ -12,8 +12,13 @@ public class G3DM extends G3D implements Measured {
         super();
     }
 
+    /** Constructs a position with longitude and latitude in degrees, as specified by {@link G2D}. */
     public G3DM(double lon, double lat, double alt, double m) {
         super(lon, lat, alt, m);
+    }
+
+    G3DM(HorizontalCoordinateDomain units, double... coordinates) {
+        super(units, coordinates);
     }
 
     @Override

@@ -1,6 +1,6 @@
 package org.geolatte.geom.codec;
 
-import org.geolatte.geom.AbstractGeometryCollection;
+import org.geolatte.geom.GeometryType;
 import org.geolatte.geom.ByteBuffer;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.Position;
@@ -18,15 +18,16 @@ class MySqlWkbDialect extends Sfa110WkbDialect {
         return ByteBuffer.UINT_SIZE;
     }
 
-    private <P extends Position> boolean hasEmpty(Geometry<P> geometry) {
-        if (geometry.isEmpty()) {
-            return true;
-        }
-        if (geometry instanceof AbstractGeometryCollection) {
-            for (Geometry<P> part : (AbstractGeometryCollection<P, ?>) geometry) {
-                if (hasEmpty(part)) return true;
-            }
-        }
+    @Override
+    boolean emptyPointAsNaN() {
         return false;
+    }
+
+    @Override
+    protected <P extends Position> Long geometryTypeCode(Geometry<P> geometry) {
+        if (geometry.isEmpty() && geometry.getGeometryType() == GeometryType.POINT) {
+            return (long) WKB_GEOMETRYCOLLECTION;
+        }
+        return super.geometryTypeCode(geometry);
     }
 }

@@ -374,7 +374,7 @@ public final class GeographicOverlay {
 
         PositionSequence<P> sequence(List<Node> nodes, boolean close) {
             PositionSequenceBuilder<P> builder =
-                    PositionSequenceBuilders.fixedSized(nodes.size() + (close ? 1 : 0), crs.getPositionClass());
+                    PositionSequenceBuilders.fixedSized(nodes.size() + (close ? 1 : 0), crs);
             for (Node node : nodes) builder.add(coordinates(node));
             if (close) builder.add(coordinates(nodes.get(0)));
             return builder.toPositionSequence();

@@ -79,7 +79,7 @@ public class MeasureInterpolatingVisitor<P extends C2D & Measured> implements Ge
 
     @Override
     public void visit(LineString<P> lineString) {
-        currentBuilder = PositionSequenceBuilders.variableSized(this.geometry.getPositionClass());
+        currentBuilder = PositionSequenceBuilders.variableSized(getCrs());
         P lastAddedPoint = null;
         LineSegments<P> segments = new LineSegments<P>(lineString.getPositions());
         for (LineSegment<P> segment : segments) {
@@ -126,7 +126,7 @@ public class MeasureInterpolatingVisitor<P extends C2D & Measured> implements Ge
     private void startNewPointSequenceIfNotEmpty() {
         if (currentBuilder.getNumAdded() > 0) {
             positionSequences.add(currentBuilder.toPositionSequence());
-            currentBuilder = PositionSequenceBuilders.variableSized(this.geometry.getPositionClass());
+            currentBuilder = PositionSequenceBuilders.variableSized(getCrs());
         }
     }
 

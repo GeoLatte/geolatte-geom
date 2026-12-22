@@ -41,7 +41,13 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
 
     NestedPositionSequence(PositionSequence<P>[] children) {
         super(extractFactory(children));
-        this.children = children;
+        this.children = children.clone();
+        for (int i = 0; i < this.children.length; i++) {
+            var child = this.children[i];
+            if (!(child instanceof AbstractPositionSequence<?>)) {
+                this.children[i] = PackedPositionSequence.copyOf(child, child.getPositionFactory());
+            }
+        }
         this.size = calculateSize();
     }
 

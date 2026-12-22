@@ -54,6 +54,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
      * When forcing from a smaller to a larger coordinate dimension, the coordinateValue specified will be used
      * for filling the missing coordinate values.
      *
+     * @throws IllegalArgumentException if non-empty geographic source and target have different angular units
      * @param geometry source {@code Geometry} that supplies the {@code Position}s for the returned {@code Geometry}
      * @param crs the {@code CoordinateReferenceSystem} for the returned {@code Geometry}
      * @param coordinateValue the default to fill in when for missing coordinate values (if any)
@@ -66,7 +67,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
         if (crs == null || geometry == null) return (Geometry<Q>) geometry;
         if (crs.equals(geometry.getCoordinateReferenceSystem())) return (Geometry<Q>) geometry;
         if ( geometry instanceof Simple simple ) {
-			PositionSequence<Q> positions = Positions.copy(geometry.getPositions(), crs.getPositionClass(), coordinateValue);
+			PositionSequence<Q> positions = Positions.copy(geometry.getPositions(), Positions.getFactoryFor(crs), coordinateValue);
             return Geometries.mkGeometry(simple.getClass(), positions, crs);
         } else {
             Complex<?, ?> complex = (Complex<?, ?>) geometry;
@@ -90,6 +91,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
      * When forcing from a smaller to a larger coordinate dimension, the NaN will be used for the missing coordinate
      * values.
      *
+     * @throws IllegalArgumentException if non-empty geographic source and target have different angular units
      * @param geometry source {@code Geometry} that supplies the {@code Position}s for the returned {@code Geometry}
      * @param crs the {@code CoordinateReferenceSystem} for the returned {@code Geometry}
      * @param <Q> the {@code Position} type for the returned Geometry*
@@ -111,14 +113,21 @@ public abstract class Geometry<P extends Position> implements Serializable {
 
     static <P extends Position> PositionSequence<P> emptyPositions(CoordinateReferenceSystem<P> crs) {
         if (crs == null) throw new IllegalArgumentException("Received null CRS argument");
-        return PositionSequenceBuilders.fixedSized(0, crs.getPositionClass()).toPositionSequence();
+        return PositionSequenceBuilders.fixedSized(0, crs).toPositionSequence();
     }
 
     protected Geometry(PositionSequence<P> positions, CoordinateReferenceSystem<P> crs) {
         if (crs == null) throw new IllegalArgumentException("Received null CRS argument");
         if (positions == null) throw new IllegalArgumentException("Null Positions argument not allowed.");
         this.crs = crs;
-        this.positions = positions;
+        if (!positions.isEmpty()) {
+            if (positions.getPositionClass() != crs.getPositionClass()) {
+                throw new IllegalArgumentException("Sequence position class differs from CRS position class");
+            }
+            HorizontalCoordinateDomain.of(crs).requireSameUnits(HorizontalCoordinateDomain.of(positions.getPositionFactory()));
+        }
+        this.positions = positions instanceof AbstractPositionSequence<?> ? positions
+                : PackedPositionSequence.copyOf(positions, Positions.getFactoryFor(crs));
     }
 
     @SuppressWarnings("unchecked")

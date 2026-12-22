@@ -21,6 +21,7 @@
 
 package org.geolatte.geom;
 
+import java.io.Serial;
 import java.util.Arrays;
 import java.util.Iterator;
 
@@ -35,14 +36,43 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
 
 
     PackedPositionSequence(PositionFactory<P> factory, double[] coordinates) {
+        this(factory, coordinates == null ? new double[0] : coordinates.clone(), false);
+    }
+
+    // Builders transfer an owned buffer whose tuples have already been validated.
+    static <P extends Position> PackedPositionSequence<P> fromBuilder(PositionFactory<P> factory, double[] owned) {
+        return new PackedPositionSequence<>(factory, owned, true);
+    }
+
+    private PackedPositionSequence(PositionFactory<P> factory, double[] owned, boolean validated) {
         super(factory);
-        if (coordinates == null) {
-            this.coordinates = new double[0];
-        } else {
-            this.coordinates = coordinates;
+        this.coordinates = owned;
+        int dimension = getCoordinateDimension();
+        if (owned.length % dimension != 0) throw new IllegalArgumentException("Incomplete coordinate tuple");
+        if (!validated && dimension >= 2) {
+            var horizontal = HorizontalCoordinateDomain.of(factory);
+            for (int i = 0; i < owned.length; i += dimension) {
+                owned[i] = horizontal.normalizeX(owned[i], owned[i + 1]);
+            }
         }
-        if ((this.coordinates.length % getCoordinateDimension()) != 0)
-            throw new IllegalArgumentException(String.format("coordinate array size should be a multiple of %d. Current size = %d", getCoordinateDimension(), this.coordinates.length));
+    }
+
+    /** Copy externally supplied coordinates through the validating builder. */
+    static <P extends Position> PositionSequence<P> copyOf(PositionSequence<P> source, PositionFactory<P> factory) {
+        int size = source.size();
+        var builder = new FixedSizePositionSequenceBuilder<>(size, factory);
+        double[] tuple = new double[factory.getCoordinateDimension()];
+        for (int i = 0; i < size; i++) {
+            source.getCoordinates(i, tuple);
+            builder.add(tuple);
+        }
+        return builder.toPositionSequence();
+    }
+
+    @Serial
+    private Object readResolve() {
+        // Older serialized sequences may predate validation and longitude normalization.
+        return new PackedPositionSequence<>(getPositionFactory(), coordinates);
     }
 
     @Override
@@ -73,7 +103,7 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
      */
     @Override
     public PositionSequence<P> reverse() {
-        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(size(), getPositionClass());
+        PositionSequenceBuilder<P> builder = new FixedSizePositionSequenceBuilder<>(size(), getPositionFactory());
         double[] coords = new double[getCoordinateDimension()];
         for (int i = size() - 1; i >= 0 ; i--) {
             getCoordinates(i, coords);
@@ -95,7 +125,7 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
 
     @Override
     public PositionSequence<P> clone() {
-        return new PackedPositionSequence<>(getPositionFactory(), Arrays.copyOf(this.coordinates, this.coordinates.length));
+        return fromBuilder(getPositionFactory(), coordinates.clone());
     }
 
     @Override

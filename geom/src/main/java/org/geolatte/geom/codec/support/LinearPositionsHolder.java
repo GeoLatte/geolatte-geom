@@ -36,13 +36,16 @@ public class LinearPositionsHolder extends Holder {
             return isEmpty() ? Geometries.mkEmptyLineString(crs) : Geometries.mkLineString(toPositionSequence(crs), crs);
         }
         if (geomType == MULTIPOINT) {
-            return isEmpty() ? Geometries.mkEmptyMultiPoint(crs) : Geometries.mkMultiPoint(toPositionSequence(crs), crs);
+            if (isEmpty()) return Geometries.mkEmptyMultiPoint(crs);
+            List<Point<P>> points = new ArrayList<>(pointHolderList.size());
+            for (PointHolder holder : pointHolderList) points.add(holder.toGeometry(crs, GeometryType.POINT));
+            return Geometries.mkMultiPoint(points);
         }
         throw new DecodeException("Can't convert this coordinates array to requested Geomtype: " + geomType);
     }
 
     public <P extends Position> PositionSequence<P> toPositionSequence(CoordinateReferenceSystem<P> crs) {
-        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(pointHolderList.size(), crs.getPositionClass());
+        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(pointHolderList.size(), crs);
         pointHolderList.forEach(h -> builder.add(h.toPosition(crs)));
         return builder.toPositionSequence();
     }

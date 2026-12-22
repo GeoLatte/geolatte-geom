@@ -54,6 +54,11 @@ final class Jackson3JsonTreeNode implements JsonTreeNode {
     }
 
     @Override
+    public boolean isNumber() {
+        return node.isNumber();
+    }
+
+    @Override
     public double asDouble() {
         return node.asDouble();
     }

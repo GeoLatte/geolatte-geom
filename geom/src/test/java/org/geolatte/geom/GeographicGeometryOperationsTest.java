@@ -81,7 +81,7 @@ public class GeographicGeometryOperationsTest {
                 1e-8);
         assertEquals(MEAN_RADIUS * Math.PI, ops.length(linestring(WGS84, g(10, 20), g(-170, -20)), EarthModel.SPHERE),
                 1e-8);
-        assertEquals(0, ops.length(linestring(WGS84, g(10, 20), g(370, 20)), EarthModel.SPHERE), 0);
+        assertEquals(0, ops.length(linestring(WGS84, g(-10, 20), g(350, 20)), EarthModel.SPHERE), 0);
         // a tiny distance is accurate (no cancellation in 1 - cos)
         assertEquals(MEAN_RADIUS * 1e-9 * Math.PI / 180,
                 ops.length(linestring(WGS84, g(0, 0), g(1e-9, 0)), EarthModel.SPHERE), 1e-15);
@@ -159,10 +159,10 @@ public class GeographicGeometryOperationsTest {
         // NTF (Paris): Clarke 1880 (IGN), coordinates in grads, prime meridian of Paris
         GeographicCoordinateReferenceSystem<G2D> ntf = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4807);
         double a = ntf.getDatum().getEllipsoid().getSemiMajorAxis();
-        assertEquals(a * Math.PI / 2, ops.length(linestring(ntf, g(0, 0), g(100, 0))), 1e-6);
+        assertEquals(a * Math.PI / 2, ops.length(linestring(ntf, Positions.mkPosition(ntf, 0, 0), Positions.mkPosition(ntf, 100, 0))), 1e-6);
         // 99 grads is a valid latitude, 101 grads is not
-        assertTrue(ops.length(linestring(ntf, g(0, 0), g(0, 99))) > 0);
-        assertInvalid(() -> ops.length(linestring(ntf, g(0, 0), g(0, 101))));
+        assertTrue(ops.length(linestring(ntf, Positions.mkPosition(ntf, 0, 0), Positions.mkPosition(ntf, 0, 99))) > 0);
+        assertInvalid(() -> Positions.mkPosition(ntf, 0, 101));
     }
 
     @Test

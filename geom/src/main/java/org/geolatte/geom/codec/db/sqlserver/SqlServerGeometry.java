@@ -225,7 +225,7 @@ public class SqlServerGeometry {
     }
 
     PositionSequence<?> coordinateRange(IndexRange range) {
-        PositionSequenceBuilder<?> psBuilder = PositionSequenceBuilders.fixedSized(range.end - range.start, crs.getPositionClass());
+        PositionSequenceBuilder<?> psBuilder = PositionSequenceBuilders.fixedSized(range.end - range.start, crs);
         double[] coordinates = new double[crs.getCoordinateDimension()];
         for (int idx = range.start, i = 0; idx < range.end; idx++, i++) {
             copyCoordinate(idx, coordinates, crs);

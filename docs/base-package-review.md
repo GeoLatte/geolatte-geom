@@ -57,7 +57,7 @@ Section 1 tracks defects across the library and its tests. B1–B10 come from th
 - **Resolved:** Built-in packed and nested sequences compare and hash by position class and ordered coordinates, independently of child boundaries.
 - **Resolved:** `Position.toArray(dest)` returns a zero-length array for an empty position without allocating one per call. It reuses a zero-length destination and leaves a nonempty destination untouched.
 - `SegmentIntersectionResult.point()` and `overlap()` use `Optional` for absence. Invalid collection inputs currently raise the documented `IllegalStateException`. Sections 2–4 discuss API alternatives.
-- `MultiLineString` implements raw `Linear`. Its varargs constructor and that of `MultiPolygon` have commented-out `@SafeVarargs` annotations, so callers get unchecked warnings.
+- **Resolved:** `MultiLineString<P>` implements `Linear<P>`. The varargs constructors of `MultiLineString` and `MultiPolygon` are both annotated with `@SafeVarargs`.
 - Section 11 records the live-list behaviour of `Choice` and the precedence of conflicting projection metadata. Both need an explicit input contract.
 
 ### 1.1 Reproduction
@@ -185,8 +185,7 @@ decision to raise the library's minimum Java version.
    arguments and compute the CRS before calling `super(...)`. That removes the static helpers
    `nestPositionSequences` and `getCrs`, and with them the EPSG:-1 default of B10.
 5. **`List` instead of generic arrays.** Store collection members and polygon rings as `List.copyOf(...)` and return
-   `List<G>`. Most of the `@SuppressWarnings("unchecked")` and raw types in the package come from `G[]`. This also
-   fixes the iterators and the missing `@SafeVarargs`.
+   `List<G>`. Most of the `@SuppressWarnings("unchecked")` and raw types in the package come from `G[]`.
 6. **Smaller items.**
    - `Objects.checkIndex` for index checks.
    - `java.util.HexFormat` instead of the hand-written hex code in `ByteBuffer`.

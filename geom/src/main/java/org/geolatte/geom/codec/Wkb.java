@@ -70,17 +70,10 @@ public class Wkb {
 
     private static final Dialect DEFAULT_DIALECT = Dialect.POSTGIS_EWKB_2;
 
-    private static final Map<Dialect, Class<? extends WkbDecoder>> DECODERS = new HashMap<>();
     private static final Map<Dialect, Class<? extends WkbEncoder>> ENCODERS = new HashMap<>();
 
 
     static {
-        DECODERS.put(Dialect.SFA_1_1_0, Sfa110WkbDecoder.class);
-        DECODERS.put(Dialect.SFA_1_2_1, Sfa121WkbDecoder.class);
-        DECODERS.put(Dialect.POSTGIS_EWKB_1, PostgisWkbDecoder.class);
-        DECODERS.put(Dialect.POSTGIS_EWKB_2, PostgisWkbDecoder.class);
-        DECODERS.put(Dialect.MYSQL_WKB, MySqlWkbDecoder.class);
-        DECODERS.put(Dialect.HANA_EWKB, HANAWkbDecoder.class);
         ENCODERS.put(Dialect.SFA_1_1_0, Sfa110WkbEncoder.class);
         ENCODERS.put(Dialect.SFA_1_2_1, Sfa121WkbEncoder.class);
         ENCODERS.put(Dialect.POSTGIS_EWKB_1, PostgisWkbEncoder.class);
@@ -93,7 +86,7 @@ public class Wkb {
     /**
      * Encodes a <code>Geometry</code> into a WKB representation using the NDR (little-endian)  byte-order.
      *
-     * <p>This methods uses the default WKB dialect (Postgis v1.5 EWKB ).</p>
+     * <p>This methods uses the default WKB dialect (PostGIS EWKB version 2).</p>
      *
      * @param geometry The <code>Geometry</code> to be encoded as WKB.
      * @return A buffer of bytes that contains the WKB-encoded <code>Geometry</code>.
@@ -104,7 +97,7 @@ public class Wkb {
 
     /**
      * Encodes a <code>Geometry</code> into a WKB representation using the specified byte-order.
-     * <p>This methods uses the default WKB dialect (Postgis v1.5 EWKB ).</p>
+     * <p>This methods uses the default WKB dialect (PostGIS EWKB version 2).</p>
      *
      * @param geometry  The <code>Geometry</code> to be encoded as WKB.
      * @param byteOrder The WKB byte order, either {@link ByteOrder#XDR XDR} or {@link ByteOrder#NDR NDR}
@@ -119,7 +112,7 @@ public class Wkb {
     /**
      * Encodes a <code>Geometry</code> into a WKB representation using the NDR (little-endian)  byte-order.
      *
-     * <p>This methods uses the default WKB dialect (Postgis v1.5 EWKB ).</p>
+     * <p>This methods uses the default WKB dialect (PostGIS EWKB version 2).</p>
      *
      * @param geometry The <code>Geometry</code> to be encoded as WKB.
      * @param dialect the WKB dialect to use
@@ -131,7 +124,7 @@ public class Wkb {
 
     /**
      * Encodes a <code>Geometry</code> into a WKB representation using the specified byte-order.
-     * <p>This methods uses the default WKB dialect (Postgis v1.5 EWKB ).</p>
+     * <p>This methods uses the default WKB dialect (PostGIS EWKB version 2).</p>
      *
      * @param geometry  The <code>Geometry</code> to be encoded as WKB.
      * @param byteOrder The WKB byte order, either {@link ByteOrder#XDR XDR} or {@link ByteOrder#NDR NDR}
@@ -144,7 +137,7 @@ public class Wkb {
 
     /**
      * Decodes a WKB representation in a <code>ByteBuffer</code> to a <code>Geometry</code>.
-     * <p>This methods uses the default WKB dialect (Postgis v1.5 EWKB ).</p>
+     * <p>This methods uses the default WKB dialect (PostGIS EWKB version 2).</p>
      *
      * @param byteBuffer A buffer of bytes that contains a WKB-encoded <code>Geometry</code>.
      * @return The <code>Geometry</code> that is encoded in the WKB.
@@ -156,7 +149,7 @@ public class Wkb {
 
     /**
      * Decodes a WKB representation in a <code>ByteBuffer</code> to a <code>Geometry</code>.
-     * <p>This methods uses the default WKB dialect (Postgis v1.5 EWKB ).</p>
+     * <p>This methods uses the default WKB dialect (PostGIS EWKB version 2).</p>
      *
      * @param byteBuffer A buffer of bytes that contains a WKB-encoded <code>Geometry</code>.
      * @param dialect the WKB dialect to use
@@ -174,9 +167,15 @@ public class Wkb {
      * @return an <code>WkbDecoder</code> that supports the specified dialect
      */
     public static WkbDecoder newDecoder(Dialect dialect) {
-        Class<? extends WkbDecoder> decoderClass = DECODERS.get(dialect);
-        assert (decoderClass != null) : "A variant declared, but no encoder/decoder registered.";
-        return createInstance(decoderClass);
+        if (dialect == null) throw new IllegalArgumentException("Null WKB dialect");
+        return switch (dialect) {
+            case SFA_1_1_0 -> new Sfa110WkbDecoder();
+            case SFA_1_2_1 -> new Sfa121WkbDecoder();
+            case POSTGIS_EWKB_1 -> new PostgisWkbDecoder(PostgisWkbV1Dialect.INSTANCE);
+            case POSTGIS_EWKB_2 -> new PostgisWkbDecoder();
+            case MYSQL_WKB -> new MySqlWkbDecoder();
+            case HANA_EWKB -> new HANAWkbDecoder();
+        };
     }
 
     /**
@@ -185,9 +184,7 @@ public class Wkb {
      * @return an <code>WkbDecoder</code> that supports the specified dialect
      */
     public static WkbDecoder newDecoder() {
-        Class<? extends WkbDecoder> decoderClass = DECODERS.get(DEFAULT_DIALECT);
-        assert (decoderClass != null) : "A variant declared, but no encoder/decoder registered.";
-        return createInstance(decoderClass);
+        return newDecoder(DEFAULT_DIALECT);
     }
 
 

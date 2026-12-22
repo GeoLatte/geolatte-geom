@@ -47,7 +47,7 @@ class Linearizer {
 
     <P extends Position> PositionSequence<P> linearize(PositionSequence<P> positions, boolean entireCircle) {
         List<P> linearized = linearizeToList(positions, entireCircle);
-        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(linearized.size(), positions.getPositionClass());
+        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(linearized.size(), positions.getPositionFactory());
         builder.addAll(linearized);
         return builder.toPositionSequence();
     }

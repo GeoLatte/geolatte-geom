@@ -130,7 +130,7 @@ public final class ConvexHull {
     private static <P extends Position> PositionSequence<P> sequence(List<P> vertices, boolean close,
                                                                      CoordinateReferenceSystem<P> crs) {
         PositionSequenceBuilder<P> builder =
-                PositionSequenceBuilders.fixedSized(vertices.size() + (close ? 1 : 0), crs.getPositionClass());
+                PositionSequenceBuilders.fixedSized(vertices.size() + (close ? 1 : 0), crs);
         for (P p : vertices) {
             builder.add(p);
         }

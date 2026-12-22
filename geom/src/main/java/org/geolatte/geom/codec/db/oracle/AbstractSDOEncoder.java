@@ -4,10 +4,6 @@ import org.geolatte.geom.*;
 import org.geolatte.geom.cga.NumericalMethods;
 import org.geolatte.geom.codec.db.Encoder;
 
-import java.util.Stack;
-
-import static org.geolatte.geom.PositionSequenceBuilders.fixedSized;
-
 /**
  * Created by Karel Maesen, Geovise BVBA on 01/04/15.
  */
@@ -97,15 +93,7 @@ abstract public class AbstractSDOEncoder implements Encoder<SDOGeometry> {
     }
 
     protected <P extends Position> PositionSequence<P> reverse(PositionSequence<P> positions) {
-        PositionSequenceBuilder<P> builder = fixedSized(positions.size(), positions.getPositionClass());
-        Stack<P> stack = new Stack<P>();
-        for (P pos : positions) {
-            stack.push(pos);
-        }
-        while (!stack.empty()) {
-            builder.add(stack.pop());
-        }
-        return builder.toPositionSequence();
+        return positions.reverse();
     }
 
     protected Double[] addOrdinates(Double[] oldOrdinates, Double[] newOrdinates) {

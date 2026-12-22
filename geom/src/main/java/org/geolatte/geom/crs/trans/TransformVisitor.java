@@ -98,7 +98,7 @@ public class TransformVisitor<P extends Position, Q extends Position> implements
         final private double[] coordinates;
 
         ConvertingVisitor(int size ) {
-            builder = PositionSequenceBuilders.fixedSized(size, operation.getTarget().getPositionClass());
+            builder = PositionSequenceBuilders.fixedSized(size, operation.getTarget());
             int coordinateDimension =  operation.getTarget().getCoordinateDimension();
             coordinates = new double[coordinateDimension];
         }

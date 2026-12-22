@@ -653,7 +653,6 @@ public final class Constructions {
 
     // A position with the given X and Y coordinates (which lie on, or close to, segment (a, b)), and other
     // coordinates linearly interpolated along (a, b)
-    @SuppressWarnings("unchecked")
     private static <P extends Position> P positionOn(P a, P b, double x, double y) {
         int dim = a.getCoordinateDimension();
         double[] coordinates = new double[dim];
@@ -667,7 +666,7 @@ public final class Constructions {
                 coordinates[i] = v0 == v1 ? v0 : v0 + t * (v1 - v0);
             }
         }
-        return Positions.mkPosition((Class<P>) a.getClass(), coordinates);
+        return Positions.getFactoryFor(a).mkPosition(coordinates);
     }
 
     // the parameter (in [0, 1]) of the point (x, y) along (a, b), measured along the dominant axis

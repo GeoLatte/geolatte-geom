@@ -79,7 +79,7 @@ public class SDOElemInfoTest {
                 10., 5., 1., 2.,
                 20., 6., 2., 3.,
                 1., 1., 49., 1.,
-                99., 99., 1., 99.};
+                99., 79., 1., 99.};
         ElemInfo info = new ElemInfo(bd(1, 2, 1));
         List<Element> iinfo = info.interpret(gtype, ordinates);
         assertEquals(1, iinfo.size());
@@ -107,7 +107,7 @@ public class SDOElemInfoTest {
                 10., 5., 1., 2.,
                 20., 6., 2., 3.,
                 1., 1., 49., 1.,
-                99., 99., 1., 99.};
+                99., 79., 1., 99.};
         ElemInfo info = new ElemInfo(bd(1, 2, 1));
         List<Element> iinfo = info.interpret(gtype, ordinates);
         assertEquals(1, iinfo.size());
@@ -133,7 +133,7 @@ public class SDOElemInfoTest {
     public void testGeomCollection() {
         SDOGType gtype = SDOGType.parse(2004);
         Double[] ordinates = new Double[]{10., 5., 10., 10., 20., 10., 21., 11.,
-                0., 0., 50., 0., 100., 100., 0., 100., 0., 0., 1., 1., 49., 1., 99., 99., 1., 99., 1., 1.};
+                0., 0., 50., 0., 100., 80., 0., 80., 0., 0., 1., 1., 49., 1., 99., 79., 1., 79., 1., 1.};
         ElemInfo info = new ElemInfo(bd(1, 1, 1, 3, 1, 3, 9, 1003, 1, 19, 2003, 1));
         List<Element> iinfo = info.interpret(gtype, ordinates);
         assertEquals(4, iinfo.size());

@@ -118,10 +118,7 @@ public final class GeodesicDensifier {
                 }
                 if ( geometry instanceof LineString ) {
                     PositionSequence<P> positions = geometry.getPositions();
-                    PositionSequence<P> densified = densify(
-                            positions, geometry.getCoordinateReferenceSystem()
-                                    .getPositionClass()
-                    );
+                    PositionSequence<P> densified = densify(positions);
                     if ( densified == positions ) {
                         return geometry;
                     }
@@ -151,7 +148,7 @@ public final class GeodesicDensifier {
                 return changed ? (G) Geometries.mkGeometry( geometry.getClass(), elements ) : geometry;
             }
 
-            <P extends Position> PositionSequence<P> densify(PositionSequence<P> positions, Class<P> positionClass) {
+            <P extends Position> PositionSequence<P> densify(PositionSequence<P> positions) {
                 int n = positions.size();
                 int dim = positions.getCoordinateDimension();
                 double[] c0 = new double[Math.max( 2, dim )], c1 = new double[c0.length], c = new double[c0.length];
@@ -168,7 +165,7 @@ public final class GeodesicDensifier {
                     double length = line.Distance();
                     int pieces = length > maxLength ? (int) Math.ceil( length / maxLength ) : 1;
                     if ( pieces > 1 && builder == null ) {
-                        builder = PositionSequenceBuilders.variableSized( positionClass );
+                        builder = PositionSequenceBuilders.variableSized(positions.getPositionFactory());
                         for ( int j = 0; j < i; j++ ) {
                             builder.add( positions.getPositionN( j ) );
                         }

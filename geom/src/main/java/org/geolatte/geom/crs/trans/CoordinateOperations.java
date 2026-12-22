@@ -101,9 +101,10 @@ public class CoordinateOperations {
             throw new IllegalArgumentException("No null parameters accepted");
         }
 
-        // Nothing to (un)project between identical projected systems, whatever their projection
-        if (source instanceof ProjectedCoordinateReferenceSystem && source.equals(target)) {
-            return identity(2);
+        // Identical horizontal systems need neither a projection nor a datum transformation.
+        if ((source instanceof ProjectedCoordinateReferenceSystem || source instanceof GeographicCoordinateReferenceSystem)
+                && source.equals(target)) {
+            return identity(source.getCoordinateDimension());
         }
         ConcatenatedOperation.Builder builder = new ConcatenatedOperation.Builder();
         GeographicCoordinateReferenceSystem sourceGeodetic;
@@ -114,6 +115,7 @@ public class CoordinateOperations {
             sourceGeodetic = projectedSource.getGeographicCoordinateSystem();
         } else if (source instanceof GeographicCoordinateReferenceSystem) {
             sourceGeodetic = ((GeographicCoordinateReferenceSystem)source);
+            builder.forward(new GeographicUnits(sourceGeodetic));
         } else {
             throw new UnsupportedTransformException(source.getCrsId(), target.getCrsId());
         }
@@ -121,14 +123,15 @@ public class CoordinateOperations {
         GeographicCoordinateReferenceSystem targetGeodetic;
         if (target instanceof GeographicCoordinateReferenceSystem) {
             targetGeodetic = ((GeographicCoordinateReferenceSystem) target);
-            if (!sourceGeodetic.equals(targetGeodetic)) {
+            if (!sameGeodeticFrame(sourceGeodetic, targetGeodetic)) {
                 builder.forward(positionVectorTransformation2D(sourceGeodetic, targetGeodetic));
             }
+            builder.reverse(new GeographicUnits(targetGeodetic));
         } else if (target instanceof ProjectedCoordinateReferenceSystem) {
             ProjectedCoordinateReferenceSystem projectedTarget = (ProjectedCoordinateReferenceSystem)target;
             targetGeodetic = projectedTarget.getGeographicCoordinateSystem();
             CoordinateOperation forwardOp = Projections.buildFrom(projectedTarget);// "project" from datum
-            if (!sourceGeodetic.equals(targetGeodetic)) {
+            if (!sameGeodeticFrame(sourceGeodetic, targetGeodetic)) {
                 builder.forward(positionVectorTransformation2D(sourceGeodetic, targetGeodetic));
             }
             builder.forward(forwardOp);
@@ -139,6 +142,45 @@ public class CoordinateOperations {
     }
 
 
+
+    private static boolean sameGeodeticFrame(GeographicCoordinateReferenceSystem<?> source,
+                                             GeographicCoordinateReferenceSystem<?> target) {
+        return source.equals(target) || (source.getDatum() != null && source.getDatum().equals(target.getDatum())
+                && java.util.Objects.equals(source.getPrimeMeridian(), target.getPrimeMeridian()));
+    }
+
+    /** The projection and datum operations in the concatenation take geographic inputs in degrees. */
+    private static final class GeographicUnits implements CoordinateOperation {
+        private final double lonScale;
+        private final double latScale;
+
+        GeographicUnits(GeographicCoordinateReferenceSystem<?> crs) {
+            int lonAxis = crs.getAxis(0).getNormalOrder() == 0 ? 0 : 1;
+            lonScale = 180 / ((AngularUnit) crs.getAxis(lonAxis).getUnit()).getHalfTurn();
+            latScale = 180 / ((AngularUnit) crs.getAxis(1 - lonAxis).getUnit()).getHalfTurn();
+        }
+
+        @Override
+        public boolean isReversible() { return true; }
+
+        @Override
+        public int inCoordinateDimension() { return 2; }
+
+        @Override
+        public int outCoordinateDimension() { return 2; }
+
+        @Override
+        public void forward(double[] in, double[] out) {
+            out[0] = in[0] * lonScale;
+            out[1] = in[1] * latScale;
+        }
+
+        @Override
+        public void reverse(double[] in, double[] out) {
+            out[0] = in[0] / lonScale;
+            out[1] = in[1] / latScale;
+        }
+    }
 
     static public CoordinateOperation identity(int dim){
         return new IdentityOp(dim);

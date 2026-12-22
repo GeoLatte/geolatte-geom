@@ -95,8 +95,8 @@ public class GeographicValidityTest {
         assertEquals(Problem.ANTIPODAL_EDGE, problem(linestring(WGS84, g(10, 90), g(10, -90))));
         assertEquals(Problem.TOO_FEW_POINTS, problem(linestring(WGS84, g(0, 90), g(45, 90))));
         assertEquals(Problem.TOO_FEW_POINTS, problem(polygon(WGS84, ring(g(0, 0), g(10, 0), g(0, 0), g(0, 0)))));
-        assertEquals(Problem.INVALID_COORDINATE, problem(point(WGS84, g(0, 95))));
-        assertEquals(Problem.INVALID_COORDINATE, problem(linestring(WGS84, g(0, 0), g(Double.NaN, 0))));
+        assertThrows(IllegalArgumentException.class, () -> g(0, 95));
+        assertThrows(IllegalArgumentException.class, () -> g(Double.NaN, 0));
         // across the antimeridian, with -180 and 180 as the same position
         assertEquals(Problem.NONE, problem(polygon(WGS84,
                 ring(g(180, 0), g(-170, 0), g(-170, 10), g(170, 10), g(170, 0), g(-180, 0), g(180, 0)))));

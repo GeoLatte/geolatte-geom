@@ -13,8 +13,13 @@ public class G2DM extends G2D implements Measured {
         super();
     }
 
+    /** Constructs a position with longitude and latitude in degrees, as specified by {@link G2D}. */
     public G2DM(double lon, double lat, double m) {
         super(lon, lat, m);
+    }
+
+    G2DM(HorizontalCoordinateDomain units, double... coordinates) {
+        super(units, coordinates);
     }
 
     @Override

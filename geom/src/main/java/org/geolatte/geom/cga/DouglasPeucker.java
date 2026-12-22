@@ -152,7 +152,7 @@ public final class DouglasPeucker {
             if (k) count++;
         }
         if (count == positions.size()) return positions;
-        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(count, positions.getPositionClass());
+        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(count, positions.getPositionFactory());
         for (int i = 0; i < keep.length; i++) {
             if (keep[i]) builder.add(positions.getPositionN(i));
         }

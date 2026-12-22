@@ -48,7 +48,7 @@ public class MortonContextTest {
     public void rejectsEmptyDegenerateAndNonFiniteSpans() {
         assertThrows(IllegalArgumentException.class, () -> new MortonContext<>(new Envelope<>(crs), 0));
         for (var invalid : java.util.List.of(new Envelope<>(0, 0, 0, 1, crs),
-                new Envelope<>(0, 0, 1, 0, crs), new Envelope<>(0, 0, 1, Double.POSITIVE_INFINITY, crs),
+                new Envelope<>(0, 0, 1, 0, crs),
                 new Envelope<>(-Double.MAX_VALUE, 0, Double.MAX_VALUE, 1, crs))) {
             assertThrows(IllegalArgumentException.class, () -> new MortonContext<>(invalid, 0));
         }

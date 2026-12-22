@@ -21,7 +21,7 @@
 
 package org.geolatte.geom;
 
-import java.util.Collection;
+import java.util.Arrays;
 
 /**
  * @author Karel Maesen, Geovise BVBA
@@ -31,11 +31,13 @@ abstract class AbstractPositionSequenceBuilder<P extends Position> implements Po
 
     protected final PositionFactory<P> factory;
     protected final double[] coords;
+    private final HorizontalCoordinateDomain horizontal;
     private int numAdded = 0;
 
     public AbstractPositionSequenceBuilder(PositionFactory<P> factory) {
         if (factory == null) throw new IllegalArgumentException("Require a non-null Coordinate reference system.");
         this.factory = factory;
+        this.horizontal = HorizontalCoordinateDomain.of(factory);
         this.coords = new double[factory.getCoordinateDimension()];
     }
 
@@ -43,7 +45,10 @@ abstract class AbstractPositionSequenceBuilder<P extends Position> implements Po
     public PositionSequenceBuilder<P> add(double... coordinates) {
         if (coordinates.length < this.factory.getCoordinateDimension())
             throw new IllegalArgumentException(String.format("Parameter must be array of length %d", factory.getCoordinateDimension()));
-        for (int i = 0; i < factory.getCoordinateDimension(); i++) {
+        int dimension = factory.getCoordinateDimension();
+        double first = dimension >= 2 ? horizontal.normalizeX(coordinates[0], coordinates[1]) : coordinates[0];
+        addCoordinate(first);
+        for (int i = 1; i < dimension; i++) {
             addCoordinate(coordinates[i]);
         }
         numAdded++;
@@ -55,12 +60,9 @@ abstract class AbstractPositionSequenceBuilder<P extends Position> implements Po
         if (pos.isEmpty()) {
             throw new IllegalArgumentException("Cannot add an empty position to a position sequence");
         }
-        pos.toArray(coords);
-        for (double coord : coords) {
-            addCoordinate(coord);
-        }
-        numAdded++;
-        return this;
+        horizontal.requireSameUnits(pos.horizontal);
+        if (pos.getCoordinateDimension() < coords.length) Arrays.fill(coords, 0);
+        return add(pos.toArray(coords));
     }
 
     @Override

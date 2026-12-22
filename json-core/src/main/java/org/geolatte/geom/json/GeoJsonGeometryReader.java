@@ -140,7 +140,7 @@ public final class GeoJsonGeometryReader {
         <P extends Position> Geometry<P> parse(CoordinateReferenceSystem<P> crs) {
             try {
                 return coordinates.toGeometry(crs, type);
-            } catch (DecodeException e) {
+            } catch (DecodeException | IllegalArgumentException e) {
                 throw new GeoJsonException(e);
             }
         }
@@ -177,8 +177,10 @@ public final class GeoJsonGeometryReader {
 
             double[] co = new double[coDim];
 
-            for (int i = 0; i < coordinates.size() && i < coDim; i++) {
-                co[i] = coordinates.get(i).asDouble();
+            for (int i = 0; i < coDim; i++) {
+                JsonTreeNode ordinate = coordinates.get(i);
+                if (i < 2 && !ordinate.isNumber()) throw new GeoJsonException("X and Y must be numbers");
+                co[i] = ordinate.isNull() ? Double.NaN : ordinate.asDouble();
             }
             return new PointHolder(co);
         }

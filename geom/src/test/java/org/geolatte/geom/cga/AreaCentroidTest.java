@@ -103,9 +103,8 @@ public class AreaCentroidTest {
 
     @Test
     public void rejectsNonFiniteCoordinates() {
-        Polygon<C2D> polygon = polygon(new double[]{0, 1, Double.NaN, 0}, new double[]{0, 0, 1, 0});
-        assertThrows(IllegalArgumentException.class, () -> Area.of(polygon));
-        assertThrows(IllegalArgumentException.class, () -> Centroid.of(polygon));
+        assertThrows(IllegalArgumentException.class,
+                () -> polygon(new double[]{0, 1, Double.NaN, 0}, new double[]{0, 0, 1, 0}));
     }
 
     @Test

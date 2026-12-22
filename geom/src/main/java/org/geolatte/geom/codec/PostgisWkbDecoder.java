@@ -40,9 +40,20 @@ import org.geolatte.geom.crs.CrsRegistry;
  */
 public class PostgisWkbDecoder implements WkbDecoder {
 
+    private final WkbDialect dialect;
+
+    /** Reads current PostGIS EWKB, including all-NaN empty points. */
+    public PostgisWkbDecoder() {
+        this(PostgisWkbV2Dialect.INSTANCE);
+    }
+
+    PostgisWkbDecoder(WkbDialect dialect) {
+        this.dialect = dialect;
+    }
+
     @Override
     public <P extends Position> Geometry<P> decode(ByteBuffer byteBuffer, CoordinateReferenceSystem<P> crs) {
-        BaseWkbParser<P> parser = new PostgisWkbParser<>(PostgisWkbV1Dialect.INSTANCE, byteBuffer, crs);
+        BaseWkbParser<P> parser = new PostgisWkbParser<>(dialect, byteBuffer, crs);
         try {
             return parser.parse();
         } catch (WkbDecodeException e) {

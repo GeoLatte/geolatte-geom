@@ -119,8 +119,8 @@ public class DSL {
     /**
      * Creates a geographic 2D position token
      *
-     * @param lon longitude
-     * @param lat latitude
+     * @param lon longitude in degrees, in [-180, 360], normalized as in {@link G2D}
+     * @param lat latitude in degrees, in [-90, 90]
      * @return a geographic 2D PosToken
      */
     public static G2D g(double lon, double lat) {
@@ -130,8 +130,8 @@ public class DSL {
     /**
      * Creates a geographic 3D position token
      *
-     * @param lon longitude
-     * @param lat latitude
+     * @param lon longitude in degrees, in [-180, 360], normalized as in {@link G2D}
+     * @param lat latitude in degrees, in [-90, 90]
      * @param height height
      * @return a geographic 3D PosToken
      */
@@ -142,8 +142,8 @@ public class DSL {
     /**
      * Creates a geographic 2DM position token
      *
-     * @param lon longitude
-     * @param lat latitude
+     * @param lon longitude in degrees, in [-180, 360], normalized as in {@link G2D}
+     * @param lat latitude in degrees, in [-90, 90]
      * @param m   measure value
      * @return a geographic 2DM PosToken
      */
@@ -154,8 +154,8 @@ public class DSL {
     /**
      * Creates a geographic 3DM position token
      *
-     * @param lon longitude
-     * @param lat latitude
+     * @param lon longitude in degrees, in [-180, 360], normalized as in {@link G2D}
+     * @param lat latitude in degrees, in [-90, 90]
      * @param height height
      * @param m  measure value
      * @return a geographic 3DM PosToken
@@ -365,7 +365,7 @@ public class DSL {
     @SafeVarargs
     @SuppressWarnings("varargs")
     public static <P extends Position> MultiPoint<P> multipoint(CoordinateReferenceSystem<P> crs, P... positions) {
-        PositionSequence<P> ps = Positions.collect(crs.getPositionClass(), positions);
+        PositionSequence<P> ps = toSeq(crs, positions);
         return Geometries.mkMultiPoint(ps, crs);
     }
 
@@ -428,11 +428,9 @@ public class DSL {
 
 
     static <P extends Position> PositionSequence<P> toSeq(CoordinateReferenceSystem<P> crs, P[] positions) {
-        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(positions.length, crs.getPositionClass());
-        double[] coords = new double[crs.getCoordinateDimension()];
+        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(positions.length, crs);
         for (P t : positions) {
-            P pos = Positions.mkPosition(crs, t.toArray(coords));
-            builder.add(pos);
+            builder.add(t);
         }
         return builder.toPositionSequence();
     }

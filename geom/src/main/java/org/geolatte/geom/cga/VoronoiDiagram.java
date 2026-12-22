@@ -368,7 +368,7 @@ public final class VoronoiDiagram<P extends Position> {
             CoordinateReferenceSystem<P> crs = t.getCoordinateReferenceSystem();
             if (ring.size < 3) return new Polygon<>(crs);
             int dim = crs.getCoordinateDimension();
-            PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(ring.size + 1, crs.getPositionClass());
+            PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(ring.size + 1, crs);
             for (int i = 0; i <= ring.size; i++) {
                 double[] c = new double[dim];
                 java.util.Arrays.fill(c, Double.NaN);

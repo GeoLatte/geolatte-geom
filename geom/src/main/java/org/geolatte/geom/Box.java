@@ -47,6 +47,9 @@ public class Box<P extends Position> {
             throw new IllegalArgumentException("Both box corners must be empty or both populated");
         }
         if (!lowerLeft.isEmpty()) {
+            var units = HorizontalCoordinateDomain.of(crs);
+            units.requireSameUnits(lowerLeft.horizontal);
+            units.requireSameUnits(upperRight.horizontal);
             for (int i = 0; i < crs.getCoordinateDimension(); i++) {
                 double lower = lowerLeft.getCoordinate(i);
                 double upper = upperRight.getCoordinate(i);

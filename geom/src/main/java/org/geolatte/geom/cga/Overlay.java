@@ -377,7 +377,7 @@ public final class Overlay {
         PositionSequence<P> sequence(List<OverlayGraph.Node> nodes, boolean close) {
             int n = nodes.size();
             PositionSequenceBuilder<P> builder =
-                    PositionSequenceBuilders.fixedSized(n + (close ? 1 : 0), crs.getPositionClass());
+                    PositionSequenceBuilders.fixedSized(n + (close ? 1 : 0), crs);
             for (OverlayGraph.Node node : nodes) builder.add(coordinates(node.x, node.y, node.z, node.m));
             if (close) {
                 OverlayGraph.Node node = nodes.get(0);

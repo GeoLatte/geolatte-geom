@@ -21,6 +21,8 @@
 
 package org.geolatte.geom;
 
+import org.geolatte.geom.crs.CoordinateReferenceSystem;
+
 /**
  * A factory for <code>PositionSequenceBuilder</code>s.
  *
@@ -30,7 +32,7 @@ package org.geolatte.geom;
 public class PositionSequenceBuilders {
 
     /**
-     * Creates a <code>PositionSequenceBuilder</code> of fixed size.
+     * Creates a <code>PositionSequenceBuilder</code> of fixed size. Geographic ordinates are in degrees (see {@link G2D}).
      * 
      * <p>The returned <code>PositionSequenceBuilder</code> expects that exactly <code>num</code> will be
      * added to it.</p>
@@ -44,7 +46,7 @@ public class PositionSequenceBuilders {
     }
 
     /**
-     * Creates a <code>PositionSequenceBuilder</code> of variable size.
+     * Creates a <code>PositionSequenceBuilder</code> of variable size. Geographic ordinates are in degrees (see {@link G2D}).
      *
      * @param posType the class of {@code Position}
      * @return a <code>PositionSequenceBuilder</code> that builds a <code>PositionSequence</code> for an arbitrary number of <code>Position</code>s.
@@ -54,4 +56,23 @@ public class PositionSequenceBuilders {
 
     }
 
+    /** Creates a fixed-size builder using the horizontal axis units of the CRS. See {@link G2D}. */
+    public static <P extends Position> PositionSequenceBuilder<P> fixedSized(int num, CoordinateReferenceSystem<P> crs) {
+        return new FixedSizePositionSequenceBuilder<>(num, Positions.getFactoryFor(crs));
+    }
+
+    /** Creates a variable-size builder using the horizontal axis units of the CRS. See {@link G2D}. */
+    public static <P extends Position> PositionSequenceBuilder<P> variableSized(CoordinateReferenceSystem<P> crs) {
+        return new VariableSizePositionSequenceBuilder<>(Positions.getFactoryFor(crs));
+    }
+
+    /** Builds a sequence of the specified size using the supplied position factory and its axis units. */
+    public static <P extends Position> PositionSequenceBuilder<P> fixedSized(int num, PositionFactory<P> factory) {
+        return new FixedSizePositionSequenceBuilder<>(num, factory);
+    }
+
+    /** Builds a variable-size sequence using the supplied position factory and its axis units. */
+    public static <P extends Position> PositionSequenceBuilder<P> variableSized(PositionFactory<P> factory) {
+        return new VariableSizePositionSequenceBuilder<>(factory);
+    }
 }

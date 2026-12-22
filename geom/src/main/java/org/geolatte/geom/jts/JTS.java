@@ -21,10 +21,8 @@
 
 package org.geolatte.geom.jts;
 
-import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateSequence;
-import org.locationtech.jts.geom.CoordinateXYM;
-import org.locationtech.jts.geom.CoordinateXYZM;
+import org.locationtech.jts.geom.GeometryComponentFilter;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -161,17 +159,32 @@ public class JTS {
         if (jtsGeometry == null){
             return null; //just let one level up handle the null param
         }
-        Coordinate testCo = jtsGeometry.getCoordinate();
-        boolean hasZ = !(testCo == null || Double.isNaN(testCo.z));
+        var axes = new ExtraAxes();
+        jtsGeometry.apply(axes);
         CoordinateReferenceSystem<?> crs = CrsRegistry.ifAbsentReturnProjected2D(jtsGeometry.getSRID());
-        boolean hasM = isMeasuredCoordinate(testCo);
-
-        return CoordinateReferenceSystems.adjustTo(crs, hasZ, hasM);
+        return CoordinateReferenceSystems.adjustTo(crs, axes.hasZ, axes.hasM);
     }
 
-    private static boolean isMeasuredCoordinate(Coordinate testCo) {
-        return (testCo instanceof CoordinateXYZM || testCo instanceof CoordinateXYM) &&
-                !Double.isNaN(testCo.getM());
+    private static final class ExtraAxes implements GeometryComponentFilter {
+        private boolean hasZ;
+        private boolean hasM;
+
+        @Override
+        public void filter(Geometry geometry) {
+            CoordinateSequence sequence;
+            if (geometry instanceof Point point) sequence = point.getCoordinateSequence();
+            else if (geometry instanceof LineString line) sequence = line.getCoordinateSequence();
+            else return;
+            hasM |= sequence.hasM();
+            if (hasZ || !sequence.hasZ()) return;
+            // Our views carry the declared axes, even for an empty sequence or missing Z.
+            // Plain JTS XY coordinates often occupy a three-ordinate sequence with NaN Z.
+            if (sequence instanceof PositionSequenceCoordinateSequence || sequence.hasM()) {
+                hasZ = true;
+            } else {
+                for (int i = 0; i < sequence.size() && !hasZ; i++) hasZ = !Double.isNaN(sequence.getZ(i));
+            }
+        }
     }
 
     /**
@@ -288,11 +301,7 @@ public class JTS {
      * @throws IllegalArgumentException when a null object is passed
      */
     public static org.geolatte.geom.Envelope<C2D> from(org.locationtech.jts.geom.Envelope jtsEnvelope) {
-        if (jtsEnvelope == null) {
-            throw new IllegalArgumentException("Null object passed.");
-        }
-        return new org.geolatte.geom.Envelope<>(jtsEnvelope.getMinX(), jtsEnvelope.getMinY(), jtsEnvelope.getMaxX
-                (), jtsEnvelope.getMaxY(), CoordinateReferenceSystems.PROJECTED_2D_METER);
+        return from(jtsEnvelope, CoordinateReferenceSystems.PROJECTED_2D_METER);
     }
 
     /**
@@ -310,6 +319,7 @@ public class JTS {
         if (jtsEnvelope == null) {
             throw new IllegalArgumentException("Null object passed.");
         }
+        if (jtsEnvelope.isNull()) return new org.geolatte.geom.Envelope<>(crs);
         return new org.geolatte.geom.Envelope<>(jtsEnvelope.getMinX(), jtsEnvelope.getMinY(), jtsEnvelope.getMaxX(),
                 jtsEnvelope.getMaxY(), crs);
     }
@@ -325,6 +335,7 @@ public class JTS {
         if (env == null) {
             throw new IllegalArgumentException("Null object passed.");
         }
+        if (env.isEmpty()) return new org.locationtech.jts.geom.Envelope();
         return new org.locationtech.jts.geom.Envelope(env.lowerLeft().getCoordinate(0), env.upperRight()
                 .getCoordinate(0), env.lowerLeft().getCoordinate(1), env.upperRight().getCoordinate(1));
     }
@@ -397,7 +408,7 @@ public class JTS {
                                                                              CoordinateReferenceSystem<P> crs) {
         if (jtsLineString instanceof LinearRing ring) return from(ring, crs);
         CoordinateSequence cs = jtsLineString.getCoordinateSequence();
-        return new org.geolatte.geom.LineString<>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs),
+        return new org.geolatte.geom.LineString<>(pscsFactory.toPositionSequence(cs, crs),
                 crs);
 
     }
@@ -408,7 +419,7 @@ public class JTS {
     public static <P extends Position> org.geolatte.geom.LinearRing<P> from(LinearRing jtsLinearRing,
                                                                              CoordinateReferenceSystem<P> crs) {
         CoordinateSequence cs = jtsLinearRing.getCoordinateSequence();
-        return new org.geolatte.geom.LinearRing<>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs),
+        return new org.geolatte.geom.LinearRing<>(pscsFactory.toPositionSequence(cs, crs),
                 crs);
     }
 
@@ -432,7 +443,7 @@ public class JTS {
     public static <P extends Position> org.geolatte.geom.Point<P> from(org.locationtech.jts.geom.Point jtsPoint,
                                                                         CoordinateReferenceSystem<P> crs) {
         CoordinateSequence cs = jtsPoint.getCoordinateSequence();
-        return new org.geolatte.geom.Point<>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs), crs);
+        return new org.geolatte.geom.Point<>(pscsFactory.toPositionSequence(cs, crs), crs);
     }
 
     ///

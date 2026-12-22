@@ -35,22 +35,22 @@ public class CountingPositionSequenceBuilder<P extends Position> implements Posi
 
     final private PositionSequenceBuilder<P> delegate;
     final private int dim;
-    int num = 0;
 
     public CountingPositionSequenceBuilder(CoordinateReferenceSystem<P> crs) {
-        delegate = PositionSequenceBuilders.variableSized(crs.getPositionClass());
+        delegate = PositionSequenceBuilders.variableSized(crs);
         dim = crs.getCoordinateDimension();
     }
 
     @Override
     public PositionSequenceBuilder<P> add(double... coordinates) {
-        num++;
-        return delegate.add(coordinates);
+        delegate.add(coordinates);
+        return this;
     }
 
+    @Override
     public PositionSequenceBuilder<P> add(P position) {
-        num++;
-        return delegate.add(position);
+        delegate.add(position);
+        return this;
     }
 
     @Override
@@ -61,7 +61,7 @@ public class CountingPositionSequenceBuilder<P extends Position> implements Posi
 
     @Override
     public int getNumAdded() {
-        return num;
+        return delegate.getNumAdded();
     }
 
     public int getCoordinateDimension() {

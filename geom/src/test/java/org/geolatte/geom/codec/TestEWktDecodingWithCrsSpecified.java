@@ -49,7 +49,7 @@ public class TestEWktDecodingWithCrsSpecified {
 
     @Test
     public void testWktTestWithUntypedCRS(){
-        String wkt = "POINT(688789 169038 24 10)";
+        String wkt = "POINT(4 51 24 10)";
 
         Geometry<?> geom = decode(wkt, crsUnknown);
         assertEquals(4,geom.getCoordinateDimension());

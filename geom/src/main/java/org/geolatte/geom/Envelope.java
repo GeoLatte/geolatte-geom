@@ -7,10 +7,10 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import static java.lang.String.format;
 
 /**
- * An 2D envelope or bounding box implementation.
+ * A 2D envelope or bounding box implementation.
  *
  * <p>An <code>Envelope</code> determines a 2D area characterized by a lower-left and an upper-right coordinate.</p>
- * <p>An <code>Envelope</code> is empty if the set of enclosed points are empty, and has Double.NaN for its lowerleft/upperright coordinates.</p>
+ * <p>An <code>Envelope</code> is empty if the set of enclosed points are empty, and has empty corner positions. Reading their coordinates yields NaN.</p>
  *
  * @author Karel Maesen, Geovise BVBA, 2011
  */
@@ -40,6 +40,11 @@ public class Envelope<P extends Position> {
      */
     public Envelope(P lowerLeft, P upperRight, CoordinateReferenceSystem<P> crs) {
         this(lowerLeft.getCoordinate(0), lowerLeft.getCoordinate(1), upperRight.getCoordinate(0), upperRight.getCoordinate(1), crs);
+        if (!isEmpty()) {
+            var units = HorizontalCoordinateDomain.of(crs);
+            units.requireSameUnits(lowerLeft.horizontal);
+            units.requireSameUnits(upperRight.horizontal);
+        }
     }
 
 
@@ -61,6 +66,14 @@ public class Envelope<P extends Position> {
         }
 
         this.crs = crs;
+        if (Double.isNaN(minC1) || Double.isNaN(minC2) || Double.isNaN(maxC1) || Double.isNaN(maxC2)) {
+            this.lowerLeft = Positions.mkPosition(crs);
+            this.upperRight = this.lowerLeft;
+            return;
+        }
+        var horizontal = HorizontalCoordinateDomain.of(crs);
+        minC1 = horizontal.normalizeX(minC1, minC2);
+        maxC1 = horizontal.normalizeX(maxC1, maxC2);
         this.lowerLeft = corner(Math.min(minC1, maxC1), Math.min(minC2, maxC2));
         this.upperRight = corner(Math.max(minC1, maxC1), Math.max(minC2, maxC2));
     }
@@ -99,7 +112,7 @@ public class Envelope<P extends Position> {
      * @return the upper-left point
      */
     public P upperLeft() {
-        return corner(lowerLeft.getCoordinate(0), upperRight.getCoordinate(1));
+        return isEmpty() ? lowerLeft : corner(lowerLeft.getCoordinate(0), upperRight.getCoordinate(1));
     }
 
     /**
@@ -108,7 +121,7 @@ public class Envelope<P extends Position> {
      * @return the lower-right point
      */
     public P lowerRight() {
-        return corner(upperRight.getCoordinate(0), lowerLeft.getCoordinate(1));
+        return isEmpty() ? upperRight : corner(upperRight.getCoordinate(0), lowerLeft.getCoordinate(1));
     }
 
     private P corner(double x, double y) {
@@ -190,7 +203,7 @@ public class Envelope<P extends Position> {
     }
 
     private Envelope<P> mkEmpty() {
-        return new Envelope<>(Double.NaN, Double.NaN, Double.NaN, Double.NaN, getCoordinateReferenceSystem());
+        return new Envelope<>(crs);
     }
 
     /**
@@ -199,8 +212,7 @@ public class Envelope<P extends Position> {
      * @return true iff this instance  is empty (the empty set).
      */
     public boolean isEmpty() {
-        return Double.isNaN(getMinC0()) || Double.isNaN(getMinC1()) ||
-                Double.isNaN(getMaxC0()) || Double.isNaN(getMaxC1());
+        return lowerLeft.isEmpty();
     }
 
     /**

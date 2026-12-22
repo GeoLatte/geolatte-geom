@@ -6,8 +6,6 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.DoubleStream;
 
 /**
  * Created by Karel Maesen, Geovise BVBA on 09/09/17.
@@ -21,9 +19,8 @@ public class PointHolder extends Holder {
     }
 
     public PointHolder(double[] co) {
-        coordinates = DoubleStream.of(co)
-                .boxed()
-                .collect(Collectors.toList());
+        coordinates = new ArrayList<>(co.length);
+        for (double ordinate : co) coordinates.add(ordinate);
     }
 
     public void push(double co) {
@@ -45,20 +42,16 @@ public class PointHolder extends Holder {
     }
 
     public <P extends Position> P toPosition(CoordinateReferenceSystem<P> crs) {
-        double[] co = (this.getCoordinateDimension() != crs.getCoordinateDimension()) ?
-                toDimension(this.getCoordinates(), crs.getCoordinateDimension()) :
-                this.getCoordinates();
-        return Positions.mkPosition(crs.getPositionClass(), co);
-
+        if (isEmpty()) return Positions.mkPosition(crs);
+        if (coordinates.size() < 2) throw new DecodeException("A position requires both X and Y");
+        double[] tuple = getCoordinates();
+        if (tuple.length != crs.getCoordinateDimension()) tuple = Arrays.copyOf(tuple, crs.getCoordinateDimension());
+        return Positions.mkPosition(crs, tuple);
     }
 
     public <P extends Position> Point<P> toGeometry(CoordinateReferenceSystem<P> crs, GeometryType geomType) {
-        if (isEmpty() || Double.isNaN(coordinates.get(0))) return Geometries.mkEmptyPoint(crs);
+        if (isEmpty()) return Geometries.mkEmptyPoint(crs);
         return Geometries.mkPoint(toPosition(crs), crs);
-    }
-
-    private double[] toDimension(double[] orig, int targetDim) {
-        return Arrays.copyOf(orig, targetDim);
     }
 
 }

@@ -65,6 +65,31 @@ keeps working without changes, but some results differ, and two interfaces have 
 18. Every member of a geometry collection must share its CRS, including empty members of multi-geometries.
     When adding an empty member, construct it with the collection's CRS.
 
+19. Non-empty positions and sequences require finite X and Y. Geographic positions also validate latitude
+    and normalize longitude in the angular units of the construction API.
+
+## Constructing geographic positions and sequences
+
+Standalone geographic constructors, the DSL, and builders taking a position class use degrees.
+Latitude accepts −90° through 90° and longitude accepts −180° through 360°, inclusive. A longitude
+above 180° wraps by one full turn. Both signs of 180° retain their sign.
+
+When supplying coordinates in another angular unit, pass the CRS to the factory or builder.
+For example, EPSG:4807 uses grads. Its latitude range is −100 to 100 and its longitude input range
+is −200 to 400. Raw ordinates and materialized positions use the same units.
+
+```java
+var crs = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4807);
+var p = Positions.mkPosition(crs, 300, 99);  // longitude −100 grads
+var line = PositionSequenceBuilders.fixedSized(2, crs).add(p).add(200, 100).toPositionSequence();
+```
+
+Use an empty position, an empty point in the desired CRS, or `new Envelope<>(crs)` for a missing
+location or extent. NaN remains available for missing Z and M ordinates. WKB dialects that encode
+an empty point with NaNs require every ordinate of that point to be NaN. A line vertex with
+a missing X or Y is invalid. Position subclasses can read ordinates through `getCoordinate`
+or obtain a copy with `toArray`.
+
 ## `ProjectedGeometryOperations` has new methods
 
 The interface has six new abstract methods:

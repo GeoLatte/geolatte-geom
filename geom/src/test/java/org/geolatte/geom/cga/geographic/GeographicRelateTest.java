@@ -116,7 +116,7 @@ public class GeographicRelateTest {
     public void positionsAtThePolesAndTheAntimeridianAreTheSame() {
         assertTrue(equalsTopologically(pt(0, 90), pt(45, 90)));
         assertTrue(equalsTopologically(pt(180, 0), pt(-180, 0)));
-        assertTrue(equalsTopologically(pt(10, 20), pt(370, 20)));
+        assertTrue(equalsTopologically(pt(-10, 20), pt(350, 20)));
         assertFalse(equalsTopologically(pt(0, 90), pt(0, -90)));
         LineString<G2D> meridians = linestring(WGS84, g(0, 80), g(0, 90), g(90, 80));
         assertTrue(touches(pt(123, 90), linestring(WGS84, g(0, 80), g(77, 90))));
@@ -220,6 +220,10 @@ public class GeographicRelateTest {
     // ------------------------------------------------------------------------------------------------------------
     // properties on random input
 
+    private static G2D offsetPosition(double longitude, double latitude) {
+        return new G2D(Math.IEEEremainder(longitude, 360), latitude);
+    }
+
     // a random polygon that is convex on the ellipsoid (checked exactly), counterclockwise
     private static Polygon<G2D> randomConvex(Random random, double maxRadius) {
         while (true) {
@@ -232,7 +236,7 @@ public class GeographicRelateTest {
             for (int k = 0; k < n; k++) {
                 double a = start + 2 * Math.PI * k / n + 0.5 * random.nextDouble() / n;
                 double plat = Math.max(-89.9, Math.min(89.9, lat + r * Math.sin(a)));
-                ps[k] = new G2D(lon + r * Math.cos(a) / Math.cos(Math.toRadians(lat)), plat);
+                ps[k] = offsetPosition(lon + r * Math.cos(a) / Math.cos(Math.toRadians(lat)), plat);
                 vs[k] = NVector.of(ps[k].getLon(), ps[k].getLat());
             }
             ps[n] = ps[0];
@@ -284,7 +288,7 @@ public class GeographicRelateTest {
                 } else {
                     G2D a = ring.getPositionN(random.nextInt(vs.length));
                     double d = Math.pow(10, -12 + 13 * random.nextDouble());
-                    q = new G2D(a.getLon() + d * (2 * random.nextDouble() - 1),
+                    q = offsetPosition(a.getLon() + d * (2 * random.nextDouble() - 1),
                             Math.max(-90, Math.min(90, a.getLat() + d * (2 * random.nextDouble() - 1))));
                 }
                 String expected = convexLocation(vs, NVector.of(q.getLon(), q.getLat()));
@@ -340,7 +344,7 @@ public class GeographicRelateTest {
                     LinearRing<G2D> ring = a.getExteriorRing();
                     int n = ring.getNumPositions() - 1;
                     G2D v0 = ring.getPositionN(0), v1 = ring.getPositionN(1 + random.nextInt(n - 1));
-                    G2D far = new G2D(v0.getLon() + 30 * (random.nextDouble() - 0.5), v0.getLat() * 0.5);
+                    G2D far = offsetPosition(v0.getLon() + 30 * (random.nextDouble() - 0.5), v0.getLat() * 0.5);
                     b = polygon(WGS84, ring(v0, far, v1, v0));
                     if (!GeographicValidity.isValid(b)) b = Reverse.of((Polygon<G2D>) b);
                     break;
@@ -349,8 +353,8 @@ public class GeographicRelateTest {
                     // a line through vertices of a, and beyond
                     LinearRing<G2D> ring = a.getExteriorRing();
                     int n = ring.getNumPositions() - 1;
-                    b = linestring(WGS84, new G2D(ring.getPositionN(0).getLon() - 25, 0), ring.getPositionN(0),
-                            ring.getPositionN(random.nextInt(n)), new G2D(ring.getPositionN(0).getLon() + 25, 10));
+                    b = linestring(WGS84, offsetPosition(ring.getPositionN(0).getLon() - 25, 0), ring.getPositionN(0),
+                            ring.getPositionN(random.nextInt(n)), offsetPosition(ring.getPositionN(0).getLon() + 25, 10));
                     break;
                 }
                 default:

@@ -36,14 +36,22 @@ public class Point<P extends Position> extends Geometry<P> implements Simple {
 
     public Point(PositionSequence<P> sequence, CoordinateReferenceSystem<P> crs) {
         super(sequence, crs);
-        if (sequence.size() > 1) {
+        if (getNumPositions() > 1) {
             throw new IllegalArgumentException("Points can only contain a single position");
         }
     }
 
     public Point(P position, CoordinateReferenceSystem<P> crs) {
-        this(new PackedPositionSequence<P>(
-                Positions.getFactoryFor(crs.getPositionClass()), position.coords), crs);
+        this(asSequence(position, crs), crs);
+    }
+
+    private static <P extends Position> PositionSequence<P> asSequence(P position, CoordinateReferenceSystem<P> crs) {
+        if (!position.isEmpty() && position.getCoordinateDimension() != crs.getCoordinateDimension()) {
+            throw new IllegalArgumentException("Point dimension differs from CRS dimension");
+        }
+        var builder = PositionSequenceBuilders.fixedSized(position.isEmpty() ? 0 : 1, crs);
+        if (!position.isEmpty()) builder.add(position);
+        return builder.toPositionSequence();
     }
 
     public Point(Point<P> point) {

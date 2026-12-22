@@ -273,8 +273,7 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
         private <T extends C2D & Measured> LineString<T> measure(LineString<T> geometry) {
             CoordinateReferenceSystem<T> crs = geometry.getCoordinateReferenceSystem();
             PositionSequence originalPoints = geometry.getPositions();
-            PositionSequenceBuilder<T> builder = PositionSequenceBuilders.fixedSized(originalPoints.size(),
-                    geometry.getPositionClass());
+            PositionSequenceBuilder<T> builder = PositionSequenceBuilders.fixedSized(originalPoints.size(), crs);
             int mIdx = hasVerticalAxis(crs) ? 3 :2;
             double[] coordinates = new double[geometry.getCoordinateDimension()];
             double[] prevCoordinates = new double[geometry.getCoordinateDimension()];

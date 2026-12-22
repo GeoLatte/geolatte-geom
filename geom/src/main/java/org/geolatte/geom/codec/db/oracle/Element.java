@@ -74,14 +74,14 @@ class SimpleElement extends Element {
             P upperRight = positions.last();
             Envelope<P> env = new Envelope<>(lowerLeft, upperRight, crs);
             if (isExteriorRing()) {
-                return fixedSized(5, crs.getPositionClass())
+                return fixedSized(5, crs)
                         .add(env.lowerLeft())
                         .add(env.lowerRight())
                         .add(env.upperRight())
                         .add(env.upperLeft())
                         .add(env.lowerLeft()).toPositionSequence();
             } else {
-                return fixedSized(5, crs.getPositionClass())
+                return fixedSized(5, crs)
                         .add(env.lowerLeft())
                         .add(env.upperLeft())
                         .add(env.upperRight())
@@ -92,37 +92,29 @@ class SimpleElement extends Element {
         return positions;
     }
 
-    protected <P extends Position> PositionSequence<P> toPositions(Double[] oordinates, SDOGType gtype, CoordinateReferenceSystem<P> crs) {
+    protected <P extends Position> PositionSequence<P> toPositions(Double[] ordinates, SDOGType gtype, CoordinateReferenceSystem<P> crs) {
         final int dim = gtype.getDimension();
-        int numPos = oordinates.length / dim;
+        int numPos = ordinates.length / dim;
 
-        PositionSequenceBuilder<P> sequenceBuilder = fixedSized(numPos, crs.getPositionClass());
+        PositionSequenceBuilder<P> sequenceBuilder = fixedSized(numPos, crs);
 
         final int zDim = gtype.getZDimension() - 1;
         final int lrsDim = gtype.getLRSDimension() - 1;
 
         double[] buffer = new double[dim];
         for (int posIdx = 0; posIdx < numPos; posIdx++) {
-            int componentIdx = 0; //tracks component in Position
-            buffer[componentIdx] = oordinates[posIdx * dim + componentIdx]; //x
-            componentIdx++;
-            buffer[componentIdx] = oordinates[posIdx * dim + componentIdx]; //y
-            if (zDim > 0) {
-                componentIdx++;
-                /*
-                 * Z ordinate can be null! This is valid in ORACLE, but leads to an NPE because of autoboxing.
-                 */
-                Double zOrdinate = oordinates[posIdx * dim + zDim];
-                buffer[componentIdx] = zOrdinate == null ? Double.NaN : zOrdinate;
-            }
-            if (lrsDim > 0) {
-                componentIdx++;
-                buffer[componentIdx] = oordinates[posIdx * dim + lrsDim];
-            }
-
+            int offset = posIdx * dim;
+            buffer[0] = ordinate(ordinates[offset]);
+            buffer[1] = ordinate(ordinates[offset + 1]);
+            if (zDim > 0) buffer[2] = ordinate(ordinates[offset + zDim]);
+            if (lrsDim > 0) buffer[dim - 1] = ordinate(ordinates[offset + lrsDim]);
             sequenceBuilder.add(buffer);
         }
         return sequenceBuilder.toPositionSequence();
+    }
+
+    private static double ordinate(Double value) {
+        return value == null ? Double.NaN : value;
     }
 
 }
@@ -146,7 +138,7 @@ class CompoundElement extends Element {
 
     @Override
     <P extends Position> PositionSequence<P> linearizedPositions(SDOGType gtype, CoordinateReferenceSystem<P> crs) {
-        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.variableSized(crs.getPositionClass());
+        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.variableSized(crs);
         LLAPositionVisitor visitor = LLAPositionVisitors.mkCombiningVisitor(builder);
         for (Element el : getSubelements()) {
             el.linearizedPositions(gtype, crs).accept(visitor);

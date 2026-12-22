@@ -150,7 +150,7 @@ public final class DelaunayTriangulation<P extends Position> {
     public GeometryCollection<P> getTriangles() {
         List<Geometry<P>> polygons = new ArrayList<>();
         for (int t = 0; t < getNumTriangles(); t++) {
-            PositionSequenceBuilder<P> ring = PositionSequenceBuilders.fixedSized(4, crs.getPositionClass());
+            PositionSequenceBuilder<P> ring = PositionSequenceBuilders.fixedSized(4, crs);
             ring.add(vertices.get(triangles[3 * t]));
             ring.add(vertices.get(triangles[3 * t + 1]));
             ring.add(vertices.get(triangles[3 * t + 2]));
@@ -169,7 +169,7 @@ public final class DelaunayTriangulation<P extends Position> {
     public MultiLineString<P> getEdges() {
         List<LineString<P>> lines = new ArrayList<>();
         for (int e = 0; e < edges.length / 2; e++) {
-            PositionSequenceBuilder<P> line = PositionSequenceBuilders.fixedSized(2, crs.getPositionClass());
+            PositionSequenceBuilder<P> line = PositionSequenceBuilders.fixedSized(2, crs);
             line.add(vertices.get(edges[2 * e]));
             line.add(vertices.get(edges[2 * e + 1]));
             lines.add(new LineString<>(line.toPositionSequence(), crs));

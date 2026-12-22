@@ -18,7 +18,7 @@ public class C2D extends Position {
     /**
      * Constructs an instance with the specified x (EASTING or WESTING) or y (NORTHING or SOUTHING) coordinates
      *
-     * {@link org.geolatte.geom.crs.CoordinateReferenceSystem}, the </p>
+     * @throws IllegalArgumentException if either ordinate is non-finite
      * @param x coordinate for axis in EAST or WEST direction
      * @param y coordinate for axis in NORTH or SOUTH direction
      */

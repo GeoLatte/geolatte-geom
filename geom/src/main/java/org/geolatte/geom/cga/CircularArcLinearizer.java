@@ -1,6 +1,8 @@
 package org.geolatte.geom.cga;
 
 import org.geolatte.geom.Position;
+import org.geolatte.geom.Positions;
+import org.geolatte.geom.PositionFactory;
 import org.geolatte.geom.PositionSequence;
 import org.geolatte.geom.PositionSequenceBuilder;
 
@@ -28,7 +30,7 @@ public class CircularArcLinearizer<P extends Position> {
     final private P p2;
     final private Circle c;
     final private NumericalMethods.Orientation orientation;
-    final private PositionSequenceBuilder<P> builder;
+    private final PositionFactory<P> factory;
 
     //TODO threshold must become parameter of linearize/linearizeCircle!!
     // to that tolerance can be calculated as proportional to radius.
@@ -42,7 +44,7 @@ public class CircularArcLinearizer<P extends Position> {
         this.p2 = p2;
         this.c = new Circle(p0, p1, p2, false);
         this.orientation = NumericalMethods.orientation(p0, p1, p2);
-        this.builder = variableSized((Class<P>) p0.getClass());
+        this.factory = Positions.getFactoryFor(p0);
     }
 
     public Circle getCircle() {
@@ -56,7 +58,7 @@ public class CircularArcLinearizer<P extends Position> {
     public PositionSequence<P> linearizeCircle() {
         // argument is clamped, otherwise acos returns NaN if threshold > 2 * radius
         double angleIncr = acos(max(-1.0, (c.radius - threshold) / c.radius));
-        PositionSequenceBuilder<P> builder = variableSized((Class<P>) p0.getClass());
+        PositionSequenceBuilder<P> builder = variableSized(factory);
         double theta0 = angleInDirection(p0);
         double theta1 = angleInDirection(p1);
         builder.add(p0);
@@ -78,7 +80,7 @@ public class CircularArcLinearizer<P extends Position> {
      */
     public PositionSequence<P> linearize() {
         if (isNegligiblyCurved()) {
-            PositionSequenceBuilder<P> builder = variableSized((Class<P>) p0.getClass());
+            PositionSequenceBuilder<P> builder = variableSized(factory);
             builder.add(p0);
             builder.add(p1);
             builder.add(p2);
@@ -102,7 +104,7 @@ public class CircularArcLinearizer<P extends Position> {
         // linearize
 
         //now we "walk" from theta, over theta1 to theta2 (or inversely)
-        PositionSequenceBuilder<P> builder = variableSized((Class<P>) p0.getClass());
+        PositionSequenceBuilder<P> builder = variableSized(factory);
         switch (orientation) {
             case Counterclockwise:
                 builder.add(p0);

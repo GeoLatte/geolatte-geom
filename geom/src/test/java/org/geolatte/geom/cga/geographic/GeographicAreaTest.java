@@ -184,7 +184,7 @@ public class GeographicAreaTest {
         double[][] v = new double[n][];
         for (int i = 0; i < n; i++) {
             double angle = 2 * Math.PI * i / n, r = radius * (0.5 + random.nextDouble());
-            v[i] = new double[]{lon + r * Math.cos(angle) / Math.cos(Math.toRadians(lat)),
+            v[i] = new double[]{Math.IEEEremainder(lon + r * Math.cos(angle) / Math.cos(Math.toRadians(lat)), 360),
                     Math.max(-89.9, Math.min(89.9, lat + r * Math.sin(angle)))};
         }
         return poly(v);

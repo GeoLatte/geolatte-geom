@@ -17,6 +17,10 @@ public interface JsonTreeNode {
 
     boolean isNull();
 
+    default boolean isNumber() {
+        return toJavaObject() instanceof Number;
+    }
+
     int size();
 
     /**
