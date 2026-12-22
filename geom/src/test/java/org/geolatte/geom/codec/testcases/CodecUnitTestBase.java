@@ -37,11 +37,11 @@ import static org.junit.Assert.assertEquals;
  * @author Karel Maesen, Geovise BVBA
  *         creation-date: 11/1/12
  */
-abstract public class CodecUnitTestBase {
+public abstract class CodecUnitTestBase {
 
-    protected CoordinateReferenceSystem<C2D> mercator = CoordinateReferenceSystems.WEB_MERCATOR;
-    protected CoordinateReferenceSystem<C3D> mercatorZ = addVerticalSystem(mercator, C3D.class, LinearUnit.METER);
-    protected CoordinateReferenceSystem<G2D> wgs84 = CoordinateReferenceSystems.WGS84;
+    protected final CoordinateReferenceSystem<C2D> mercator = CoordinateReferenceSystems.WEB_MERCATOR;
+    protected final CoordinateReferenceSystem<C3D> mercatorZ = addVerticalSystem(mercator, C3D.class, LinearUnit.METER);
+    protected final CoordinateReferenceSystem<G2D> wgs84 = CoordinateReferenceSystems.WGS84;
 
     @Test
     public void test_decode_wkb() {
@@ -75,14 +75,10 @@ abstract public class CodecUnitTestBase {
 
     @Test
     public void test_encode_wkt() {
-        for (Integer idx : getTestCases().getCases()) {
-            if (!getTestCases().getTestEncoding(idx)) {
-                break;
-            }
-            String wkt = getTestCases().getWKT(idx);
-            Geometry<?> geom = getTestCases().getExpected(idx);
-            String encoded = getWktEncoder().encode(geom);
-            assertEquals(format("WKT encoder gives incorrect result for case: %s (%d))", wkt, idx), wkt, encoded);
+        var fixtures = getTestCases();
+        for (Integer id : fixtures.getWktEncodingCases()) {
+            String encoded = getWktEncoder().encode(fixtures.getExpected(id));
+            assertEquals("WKT encoding for case " + id, fixtures.getWKT(id), encoded);
         }
     }
 
@@ -98,13 +94,13 @@ abstract public class CodecUnitTestBase {
     public void test_specified_crs_is_invalid(){
         Geometry<C3D> pgeom = point(mercatorZ, c(1, 2, 3));
         ByteBuffer wkb = getWkbEncoder().encode(pgeom);
-        Geometry<G2D> wgeom = getWkbDecoder().decode(wkb, wgs84);
+        getWkbDecoder().decode(wkb, wgs84);
     }
 
-    abstract protected WktWkbCodecTestBase getTestCases();
-    abstract protected WktDecoder getWktDecoder();
-    abstract protected WktEncoder getWktEncoder();
-    abstract protected WkbDecoder getWkbDecoder();
-    abstract protected WkbEncoder getWkbEncoder();
+    protected abstract WktWkbCodecTestBase getTestCases();
+    protected abstract WktDecoder getWktDecoder();
+    protected abstract WktEncoder getWktEncoder();
+    protected abstract WkbDecoder getWkbDecoder();
+    protected abstract WkbEncoder getWkbEncoder();
 
 }

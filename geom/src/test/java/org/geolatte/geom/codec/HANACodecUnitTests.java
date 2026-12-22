@@ -28,8 +28,6 @@ import org.geolatte.geom.codec.testcases.HANAJDBCWithSRIDTestInputs;
 import org.geolatte.geom.codec.testcases.WktWkbCodecTestBase;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
 import org.junit.Test;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import static org.geolatte.geom.CrsMock.WGS84_ZM;
 import static org.geolatte.geom.builder.DSL.*;
@@ -42,22 +40,20 @@ import static org.junit.Assert.assertEquals;
  */
 public class HANACodecUnitTests extends CodecUnitTestBase {
 
-	static final private Logger LOGGER = LoggerFactory.getLogger(HANACodecUnitTests.class);
-
-	HANAJDBCWithSRIDTestInputs testCases = new HANAJDBCWithSRIDTestInputs();
-	WktDecoder wktDecoder = Wkt.newDecoder(Wkt.Dialect.HANA_EWKT);
-	WktEncoder wktEncoder = Wkt.newEncoder(Wkt.Dialect.HANA_EWKT);
-	WkbDecoder wkbDecoder = Wkb.newDecoder(HANA_EWKB);
-	WkbEncoder wkbEncoder = Wkb.newEncoder(HANA_EWKB);
+    private final HANAJDBCWithSRIDTestInputs fixturesWithSrid = new HANAJDBCWithSRIDTestInputs();
+    private final WktDecoder wktDecoder = Wkt.newDecoder(Wkt.Dialect.HANA_EWKT);
+    private final WktEncoder wktEncoder = Wkt.newEncoder(Wkt.Dialect.HANA_EWKT);
+    private final WkbDecoder wkbDecoder = Wkb.newDecoder(HANA_EWKB);
+    private final WkbEncoder wkbEncoder = Wkb.newEncoder(HANA_EWKB);
 	
     @Test
     public void test_wkt_codec_without_srid() {
     	HANAJDBCUnitTestInputs testCases = new HANAJDBCUnitTestInputs();
         for (Integer testCase : testCases.getCases()) {
             String wkt = addSRID(testCases.getWKT(testCase));
-            Geometry geom = getWktDecoder().decode(wkt);
+            Geometry<?> geom = getWktDecoder().decode(wkt);
             assertEquals(String.format("Wkt decoder gives incorrect result for case: %d : ", testCase) + wkt, testCases.getExpected(testCase), geom);
-            if (testCases.getTestEncoding(testCase)) {
+            if (testCases.isWktEncodingCase(testCase)) {
                 assertEquals("Wkt encoder gives incorrect result for case:" + wkt, wkt, getWktEncoder().encode(geom));
             }
         }
@@ -68,7 +64,7 @@ public class HANACodecUnitTests extends CodecUnitTestBase {
     	HANAJDBCUnitTestInputs testCases = new HANAJDBCUnitTestInputs();
         for (Integer testCase : testCases.getCases()) {
             ByteBuffer wkb = addSRID(testCases.getWKB(testCase));
-            Geometry geom = getWkbDecoder().decode(wkb);
+            Geometry<?> geom = getWkbDecoder().decode(wkb);
             wkb.rewind();
             assertEquals("WKB decoder gives incorrect result for case: " + testCase, testCases.getExpected(testCase), geom);
             assertEquals("WKB encoder gives incorrect result for case: " + testCase, wkb, getWkbEncoder().encode(geom, ByteOrder.NDR));
@@ -79,16 +75,14 @@ public class HANACodecUnitTests extends CodecUnitTestBase {
     @Test
 	public void test_regression_no_srid(){
 		ByteBuffer buf = ByteBuffer.from("01B90B002000000000000000000000F03F000000000000F03F000000000000F03F000000000000F03F");
-		WkbDecoder decoder = Wkb.newDecoder(HANA_EWKB);
-		Geometry<?> geom = decoder.decode(buf);
+		Geometry<?> geom = wkbDecoder.decode(buf);
 		assertEquals(point(PROJECTED_3DM_METER, c(1, 1, 1, 1)), geom);
 	}
 
 	@Test
 	public void test_regression_wgs84(){
 		ByteBuffer buf = ByteBuffer.from("01B90B0020E6100000000000000000F03F000000000000F03F000000000000F03F000000000000F03F");
-		WkbDecoder decoder = Wkb.newDecoder(HANA_EWKB);
-		Geometry<?> geom = decoder.decode(buf);
+		Geometry<?> geom = wkbDecoder.decode(buf);
 		assertEquals(point(WGS84_ZM, g(1, 1, 1, 1)), geom);
 	}
 
@@ -98,7 +92,7 @@ public class HANACodecUnitTests extends CodecUnitTestBase {
         String wkt = "SRID=4326;POINT EMPTY";
         assertEquals(empty, wktDecoder.decode(wkt));
         assertEquals(wkt, wktEncoder.encode(empty));
-        assertEquals(testCases.getWKB(46), wkbEncoder.encode(empty, ByteOrder.NDR));
+        assertEquals(fixturesWithSrid.getWKB(46), wkbEncoder.encode(empty, ByteOrder.NDR));
     }
 
     @Test
@@ -108,43 +102,19 @@ public class HANACodecUnitTests extends CodecUnitTestBase {
         String wkt = "SRID=4326;GEOMETRYCOLLECTION(POINT(4 0),POINT EMPTY,LINESTRING(4 2,5 3))";
         assertEquals(collection, wktDecoder.decode(wkt));
         assertEquals(wkt, wktEncoder.encode(collection));
-        assertEquals(testCases.getWKB(47), wkbEncoder.encode(collection, ByteOrder.NDR));
+        assertEquals(fixturesWithSrid.getWKB(47), wkbEncoder.encode(collection, ByteOrder.NDR));
     }
     
     private ByteBuffer addSRID(ByteBuffer wkb) {
-    	byte[] bytes = wkb.toByteArray();
-    	byte[] eBytes = new byte[bytes.length + 4];
-    	
-    	eBytes[0] = bytes[0]; // byte order
-    	if (eBytes[0] == 1) {
-    		// little endian
-    		eBytes[1] = bytes[1];
-    		eBytes[2] = bytes[2];
-    		eBytes[3] = bytes[3];
-    		eBytes[4] = (byte)(bytes[4] | 0x20);
-    	}
-    	else {
-    		// big endian
-    		eBytes[1] = (byte)(bytes[1] | 0x20);
-    		eBytes[2] = bytes[2];
-    		eBytes[3] = bytes[3];
-    		eBytes[4] = bytes[4];
-    	}
-    	
-    	// add SRID 0
-		eBytes[5] = 0;
-		eBytes[6] = 0;
-		eBytes[7] = 0;
-		eBytes[8] = 0;
-    	
-		// add remaining data
-    	for (int i = 5 ; i < bytes.length ; i++) {
-    		eBytes[i+4] = bytes[i];
-    	}
-
-    	ByteBuffer result = ByteBuffer.from( eBytes );
-    	result.rewind();
-    	return result;
+        byte[] bytes = wkb.toByteArray();
+        byte[] withSrid = new byte[bytes.length + Integer.BYTES];
+        int headerSize = 1 + Integer.BYTES;
+        System.arraycopy(bytes, 0, withSrid, 0, headerSize);
+        int flagIndex = bytes[0] == 1 ? 4 : 1;
+        withSrid[flagIndex] |= 0x20;
+        // The four zero bytes after the geometry type encode SRID 0.
+        System.arraycopy(bytes, headerSize, withSrid, headerSize + Integer.BYTES, bytes.length - headerSize);
+        return ByteBuffer.from(withSrid);
     }
     
     private String addSRID(String wkt) {
@@ -153,7 +123,7 @@ public class HANACodecUnitTests extends CodecUnitTestBase {
 
 	@Override
 	protected WktWkbCodecTestBase getTestCases() {
-		return this.testCases;
+		return fixturesWithSrid;
 	}
 
 	@Override
