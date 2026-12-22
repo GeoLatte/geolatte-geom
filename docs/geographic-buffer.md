@@ -82,7 +82,7 @@ within d of the geometry.
 This section proves the containment statement of §1 for round joins and caps. The same argument gives the
 "over eroded" half of the statements for d < 0: a point of a polygon farther than |d| from its boundary lies in no
 piece. The proof has four steps:
-1. a lemma on corresponding points of two great elliptic arcs (§2.2);
+1. two lemmas on corresponding points of two great elliptic arcs (§2.2);
 2. bounds on every edge of every piece (§2.3);
 3. a homotopy that sweeps the region of each piece from its edges, and the winding number relative to a position
    outside that region (§2.4);
@@ -175,6 +175,51 @@ with min(D₀, D₁) gives
 D₁ exceeds max(h(0), h(1)) by about the bulge itself, so this costs almost nothing compared with the circular
 version, which used d. On the cases of §6 the subdivision is the same.
 
+**Lemma (linear correspondence).** The term k(|C|² + |E|²) above does not shrink with the distance between the
+arcs. A second lemma avoids the curvature of the great ellipses altogether. It uses that a great elliptic arc is a
+linear object: the section of the ellipsoid by a cone.
+
+Let:
+- M = diag(a⁻², a⁻², b⁻²), ‖v‖_M = √(vᵀMv), and N(v) = v/‖v‖_M, the central projection onto the ellipsoid. The
+  shorter great elliptic arc between two positions u and w is {N(αu + βw) : α, β ≥ 0, α + β = 1}.
+- E′ be the arc from a₀ to b₀, and C the chord from P to Q, with |P − a₀| ≤ h and |Q − b₀| ≤ h. The geodesic
+  distances bound these Euclidean ones.
+- 2ω, 2φ₀ and 2φ₁ be the angles between the images on the unit sphere, by (x/a, y/a, z/b), of a₀ and b₀, of a₀ and
+  P, and of b₀ and Q. Let φ = max(φ₀, φ₁) and θ = ω + φ₀ + φ₁ < π/2.
+
+Then for α + β = 1, α, β ≥ 0, the points y = N(αa₀ + βb₀) of E′ and x = N(αP + βQ) of C are at most
+
+  h · (a² + b²)/(2ab) / (cos φ · cos θ)
+
+apart.
+
+*Proof.*
+1. **A path.** Let v = αa₀ + βb₀ and Δ = α(P − a₀) + β(Q − b₀). The path z(s) = N(v + sΔ), s ∈ [0, 1], runs on the
+   ellipsoid from y to x. With u = v + sΔ, its speed is |Π_u Δ|/‖u‖_M, where Π_u = I − u(Mu)ᵀ/(uᵀMu) is the
+   projection onto the tangent plane (Mu)^⊥ along u.
+2. **The projection.** ‖Π_u‖ = 1/cos∠(u, Mu). The smallest cosine of the angle between u and Mu, over all u, is
+   2ab/(a² + b²) (Kantorovich), so ‖Π_u‖ ≤ (a² + b²)/(2ab). Also |Δ| ≤ α|P − a₀| + β|Q − b₀| ≤ h.
+3. **The denominator.** u = αp + βq, with p on the segment from a₀ to P and q on the segment from b₀ to Q.
+   - The images of a₀ and P are unit vectors at the angle 2φ₀. The segment between them has norm at least cos φ₀,
+     so ‖p‖_M ≥ cos φ₀. Likewise ‖q‖_M ≥ cos φ₁.
+   - The image of p lies in the cone of the images of a₀ and P, and that of q in the cone of those of b₀ and Q. So
+     their angle γ is at most 2θ < π.
+   - With A = α‖p‖_M and B = β‖q‖_M: ‖u‖²_M = A² + B² + 2AB cos γ ≥ A² + B² + 2AB cos 2θ = (A + B)² cos²θ +
+     (A − B)² sin²θ. So ‖u‖_M ≥ (A + B) cos θ ≥ cos φ cos θ.
+4. The length of z, and so dist(x, y), is at most h (a² + b²)/(2ab) / (cos φ cos θ). □
+
+**Remarks.**
+- No curvature of the great ellipses enters. (a² + b²)/(2ab) = 1 + 5.64·10⁻⁶ on WGS 84, and 1 for the sphere model,
+  whose arcs are great circles.
+- The bound exceeds h by about h (5.64·10⁻⁶ + φ²/2 + θ²/2). That is proportional to h. For small distances φ is
+  tiny and θ ≈ ω, so the bound is within the allowance 10⁻³ d up to ω ≈ 0.0446: arcs of about 570 km, whatever d
+  is.
+- It needs no bound D, and no tangent directions at the ends: the corresponding points are defined by their
+  coefficients. That correspondence is continuous and monotone along both arcs, and matches their ends, like the
+  one of the first lemma, so the sweep of §2.4 can use either.
+- For large distances φ is not small, and the first lemma is the sharper one. A chord is accepted if either bound
+  fits.
+
 ### 2.3 The edges of the pieces
 
 Every point of an edge of a piece lies within r + δ + max(10⁻³ d, k(a/b)⁶d²/8) of a point of the path. The bounds
@@ -186,8 +231,10 @@ below give this edge by edge. |C| and |E| are bounded by ρ times the normal ang
   - The arc is subdivided at the points mᵢ of E with fractions tᵢ of the normal angle (`GeographicOffsets.at`,
     rounded to longitude and latitude), with offset points P_tᵢ from them.
   - A chord from P_tᵢ to P_tᵢ₊₁ is accepted (`GeographicOffsets.chordFits`) if, with E′ the great elliptic arc from
-    mᵢ to mᵢ₊₁, D₀ ≤ π/(2√K) and Λ(min(D₀, D₁))/8 ≤ 10⁻³ d.
-  - By §2.2, every point of the chord is then within r + δ + 10⁻³ d of its corresponding point on E′.
+    mᵢ to mᵢ₊₁, one of the lemmas of §2.2 bounds the distance between corresponding points by r + δ + 10⁻³ d:
+    - the lemma on linear correspondence, with h = r + δ (`linearChordFits`);
+    - or the first lemma: D₀ ≤ π/(2√K) and Λ(min(D₀, D₁))/8 ≤ 10⁻³ d.
+  - Every point of the chord is then within r + δ + 10⁻³ d of its corresponding point on E′.
   - The bound tends to 0 with the sub-arc, so the subdivision ends. At depth 40 it throws, which no test reaches.
 - **Chords of round joins and caps** connect two points at distance r + δ from the vertex v. Take E = v, so
   Λ = k|C|² and D₀ = r + δ + |C|/2. `GeographicOffsets.arc` divides the arc further until both conditions hold.
@@ -224,7 +271,8 @@ Every point of Z_P lies within max h(τ) of a point of the base.
 
 - **The quadrilateral of an arc E from a to b.**
   - The base stays at a while γ runs along the spoke to P₀. It then runs along E′, the great elliptic arcs between
-    the mᵢ, while γ runs along the chords. Then it stays at b while γ runs along the spoke from P₁.
+    the mᵢ, while γ runs along the chords, with the correspondence of the lemma that accepted each chord. Then it
+    stays at b while γ runs along the spoke from P₁.
   - The mᵢ are rounded, so the base is E′, not the closing edge E of the piece. The two differ by a loop between E
     and E′ that lies within 2·10⁻¹⁵ rad (13 nm) of E. That loop is contracted within that distance.
   - So the points of Z_P are within r + δ + max(10⁻³ d, k(a/b)⁶d²/8) of E′, by §2.3.
@@ -304,10 +352,11 @@ moves the output edges by at most 7 nm. Both are within the 10⁻⁷ m of the ma
 **What the proof assumes.** The accuracy of GeographicLib's `Direct` (15 nm, measured by GeographicLib, not proven).
 Everything else is derived above, or is exact.
 
-**Remark (cost).** The k(|C|² + |E|²) term ignores that the geodesic curvatures of two nearly parallel great ellipses
-almost cancel. It forces sub-arcs of a few kilometres for distances of a few metres (for example about 9 km for
-d = 10 m). A sharper bound on the difference of the curvatures would remove that subdivision. Correctness does not
-depend on it.
+**Remark (cost).** The k(|C|² + |E|²) term of the first lemma ignores that the geodesic curvatures of two nearly
+parallel great ellipses almost cancel. On its own it forced sub-arcs of a few kilometres for distances of a few
+metres: about 9 km for d = 10 m, 2.7 km for 1 m, and 270 m for 1 cm. The lemma on linear correspondence (§2.2) has no
+such term. With it, chords of up to about 570 km fit at small distances, and a 10° square buffered by 1 mm has 41
+positions instead of 65,569 (§6).
 
 ## 3. The offset curve
 
@@ -451,7 +500,7 @@ With round joins the input is first simplified with the tolerance h = simplify f
 
 ## 6. Verification
 
-**`GeographicBufferTest`** (25 tests)
+**`GeographicBufferTest`** (26 tests)
 - Point buffers from 1 m to 5,000 km lie inside the geodesic circle, against a 4,096-vertex GeographicLib polygon,
   within 1 % of its area.
 - The pole and the antimeridian; flat and square caps of points.
@@ -468,6 +517,10 @@ With round joins the input is first simplified with the tolerance h = simplify f
   - every point of an offset chord lies within r + 10⁻³ d of its arc, and every point of a spoke within
     r + k(a/b)⁶d²/8 of its vertex. This covers 150 random arcs from 1 µm to 19,000 km with d from 1 µm to
     4,000 km, on both models. Making the fit test ten times too lax fails it.
+  - Long chords at small distances: 60 arcs of 10 km to 10,000 km, with d from 1 mm to 1 km, on both models. Every
+    point of a chord lies within r + 10⁻³ d of its arc and no closer than r, and there is at most one chord per
+    250 km. Making the lemma on linear correspondence ten times too lax, or leaving out its factor cos θ, fails both
+    chord tests.
   - Spokes are at most (a/b)³ times the distance long (2,000 random spokes).
   - The vertices of the result, and the midpoints of its edges, lie within d of the input, also with
     simplification, for d up to 5,000 km.
@@ -494,6 +547,31 @@ within 2 % of d). The second run also checked up to 40 vertices of each result a
   part. No shortcut was refused by the conditions of §2.4: 0 of 26,000 candidates in a third run of 10,000 cases. No
   straight join went through its vertex. Straight joins on
   arcs of one ulp, on a meridian and on the equator, did not either.
+
+**Scratch stress for the lemma on linear correspondence.**
+- **Runs:**
+  - two runs of 3,000 random cases with d from 1 mm to 100 m, on geometries 0.5° to 15.5° across, so with chords of
+    up to 570 km;
+  - one run of 3,000 cases of the mix above.
+- **Checks per case:**
+  - 60 samples, a third of them around points of the input edges, where long chords bulge most;
+  - up to 40 vertices of the result, and 20 points on its edges.
+- **Results:** no violation and no exception in 8,932 cases, with 535,920 samples.
+
+**Long edges at small distances**, best of 5 runs, with the first lemma alone and with both:
+
+| Input | d | Positions, first lemma | Positions, both | Time, first lemma | Time, both |
+|---|---|---|---|---|---|
+| line of 950 km | 10 m | 289 | 37 | 0.52 ms | 0.31 ms |
+| | 1 m | 1,057 | 37 | 5.3 ms | 0.27 ms |
+| | 1 cm | 8,225 | 37 | 38 ms | 0.28 ms |
+| | 1 mm | 32,801 | 37 | 162 ms | 0.24 ms |
+| square of 10°, edges of 1,100 km | 10 m | 929 | 41 | 1.8 ms | 0.30 ms |
+| | 1 m | 2,081 | 41 | 5.9 ms | 0.28 ms |
+| | 1 cm | 16,417 | 41 | 47 ms | 0.27 ms |
+| | 1 mm | 65,569 | 41 | 190 ms | 0.26 ms |
+
+The planar `Buffer` of a square with edges of 1,100 km gives 37 positions in 0.16 to 0.34 ms.
 
 **Performance**, after warm up, against the planar `Buffer` on the same shapes in metres:
 

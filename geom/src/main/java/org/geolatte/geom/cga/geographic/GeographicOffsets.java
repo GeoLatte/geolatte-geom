@@ -47,8 +47,11 @@ import java.util.List;
  * <p>where |E| and |C| are the lengths of the arc and the chord, K the largest Gaussian curvature, k the largest
  * geodesic curvature of a great ellipse, and D &le; &pi;/(2&radic;K) any bound of the distance between corresponding
  * points. The triangle inequality gives D&#8320; = h + (|C| + |E|)/2; the lemma then gives the sharper
- * D&#8321; = h + &Lambda;(D&#8320;)/8. The arcs are subdivided until &Lambda;(D&#8321;)/8 &le; 10<sup>&minus;3</sup> d,
- * the allowance. The margin &epsilon; also covers the spokes from a vertex to its offset points (great elliptic arcs
+ * D&#8321; = h + &Lambda;(D&#8320;)/8. A second lemma, on linear correspondence, bounds the distance between the
+ * points N(&alpha;p + &beta;q) of the chord and N(&alpha;a + &beta;b) of the arc (N the central projection onto the
+ * ellipsoid) by h (a&sup2; + b&sup2;)/(2ab) / (cos &phi; cos(&omega; + &phi;&#8320; + &phi;&#8321;)), without a
+ * curvature term (see {@link #linearChordFits}). The arcs are subdivided until one of the two bounds is within
+ * h + 10<sup>&minus;3</sup> d, the allowance. The margin &epsilon; also covers the spokes from a vertex to its offset points (great elliptic arcs
  * of length at most (a/b)&sup3; times the distance, so within k(a/b)<sup>6</sup> d&sup2;/8 of the vertex), the
  * accuracy of {@code Direct} (15 nm), the rounding of the constructed positions and the snap rounding (7 nm).</p>
  *
@@ -87,6 +90,13 @@ final class GeographicOffsets {
     private final boolean sphere;
     /** the squared semi-axes of the surface (1 for the sphere) */
     private final double a2, b2;
+    /** the semi-axes of the surface (1 for the sphere), which map the normals to the unit sphere of positions */
+    private final double sa, sb;
+    /**
+     * (a&sup2; + b&sup2;)/(2ab): the largest norm of the projection onto a tangent plane along the direction of its
+     * position (1 for the sphere)
+     */
+    private final double oblique;
     /** the square root of the largest Gaussian curvature, the largest geodesic curvature of a great ellipse */
     private final double sqrtK, k;
     /** an upper bound of the length per radian of normal angle */
@@ -105,6 +115,8 @@ final class GeographicOffsets {
             double r = frame.sphereRadius;
             this.geodesic = new Geodesic(r, 0);
             this.a2 = this.b2 = 1;
+            this.sa = this.sb = 1;
+            this.oblique = 1;
             this.sqrtK = 1 / r;
             this.k = 0;
             this.rho = r;
@@ -114,6 +126,9 @@ final class GeographicOffsets {
             this.geodesic = frame.geodesic;
             this.a2 = a * a;
             this.b2 = b * b;
+            this.sa = a;
+            this.sb = b;
+            this.oblique = (a / b + b / a) / 2 * ROUNDING;
             this.sqrtK = 1 / b;
             this.k = e2 / (2 * Math.sqrt(1 - e2)) / (a * (1 - e2));
             this.rho = a * a / b;
@@ -211,8 +226,51 @@ final class GeographicOffsets {
     }
 
     /**
+     * Whether the chord from p to q, whose ends lie at most the given distance (plus {@link #DIRECT}) from the ends m0
+     * and m1 of an arc, stays within the allowance of the corresponding points of that arc: by the lemma on linear
+     * correspondence, or else by the lemma on corresponding points.
+     */
+    boolean chordFits(NVector m0, NVector m1, NVector p, NVector q, double distance) {
+        return linearChordFits(m0, m1, p, q, distance) || chordFits(length(m0, m1), p, q, distance);
+    }
+
+    /**
+     * The lemma on linear correspondence ({@code docs/geographic-buffer.md} &sect;2.2): the points N(&alpha;p +
+     * &beta;q) of the chord and N(&alpha;m0 + &beta;m1) of the arc, with N the central projection onto the ellipsoid,
+     * are at most h (a&sup2; + b&sup2;)/(2ab) / (cos &phi; cos(&omega; + &phi;&#8320; + &phi;&#8321;)) apart. Here
+     * h bounds the distances between the ends, 2&omega;, 2&phi;&#8320; and 2&phi;&#8321; are the angles between the
+     * images on the unit sphere of m0 and m1, m0 and p, and m1 and q, and &phi; = max(&phi;&#8320;, &phi;&#8321;).
+     * The bound does not depend on the curvature of the great ellipses, so it holds long chords at small distances.
+     */
+    boolean linearChordFits(NVector m0, NVector m1, NVector p, NVector q, double distance) {
+        double[] u0 = sphereImage(m0), u1 = sphereImage(m1), up = sphereImage(p), uq = sphereImage(q);
+        double omega = halfAngle(u0, u1), phi0 = halfAngle(u0, up), phi1 = halfAngle(u1, uq);
+        double sum = omega + phi0 + phi1;
+        if (!(sum <= 1)) return false;
+        double h = distance + DIRECT;
+        double bound = h * oblique / (Math.cos(Math.max(phi0, phi1)) * Math.cos(sum)) * ROUNDING;
+        return bound <= h + allowance;
+    }
+
+    // the image on the unit sphere, by (x/a, y/a, z/b), of the position with the given normal
+    private double[] sphereImage(NVector v) {
+        double[] n = BoxTree.unit(v);
+        double x = sa * n[0], y = sa * n[1], z = sb * n[2];
+        double r = Math.sqrt(x * x + y * y + z * z);
+        return new double[]{x / r, y / r, z / r};
+    }
+
+    // an upper bound of half the angle between two unit vectors (computed ones, within 10^-15 of unit length)
+    private static double halfAngle(double[] u, double[] v) {
+        double dx = u[0] - v[0], dy = u[1] - v[1], dz = u[2] - v[2];
+        double chord = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return Math.asin(Math.min(1, chord / 2 * ROUNDING + 1e-15)) * ROUNDING + 1e-15;
+    }
+
+    /**
      * Whether the chord from p to q, whose ends lie at most the given distance (plus {@link #DIRECT}) from the ends of
-     * an arc of length at most e, stays within the allowance of the corresponding points of that arc.
+     * an arc of length at most e, stays within the allowance of the corresponding points of that arc, by the lemma on
+     * corresponding points.
      */
     boolean chordFits(double e, NVector p, NVector q, double distance) {
         double c = length(p, q);
@@ -246,8 +304,7 @@ final class GeographicOffsets {
     NVector[] offset(NVector a, NVector b, double distance) {
         NVector start = direct(a, azimuth(a, b, false) + 90, distance);
         NVector end = direct(b, azimuth(a, b, true) + 90, distance);
-        double e = length(a, b);
-        if (chordFits(e, start, end, distance)) return new NVector[]{start, end};
+        if (chordFits(a, b, start, end, distance)) return new NVector[]{start, end};
         List<NVector> result = new ArrayList<>();
         result.add(start);
         subdivide(a, b, 0, 1, start, end, distance, result, 0);
@@ -259,7 +316,7 @@ final class GeographicOffsets {
     private void subdivide(NVector a, NVector b, double t0, double t1, NVector p0, NVector p1, double distance,
                            List<NVector> out, int depth) {
         NVector m0 = t0 == 0 ? a : at(a, b, t0), m1 = t1 == 1 ? b : at(a, b, t1);
-        if (chordFits(length(m0, m1), p0, p1, distance)) return;
+        if (chordFits(m0, m1, p0, p1, distance)) return;
         if (depth == MAX_DEPTH) throw new IllegalStateException("An arc of the buffer does not subdivide");
         double t = 0.5 * (t0 + t1);
         NVector m = at(a, b, t);

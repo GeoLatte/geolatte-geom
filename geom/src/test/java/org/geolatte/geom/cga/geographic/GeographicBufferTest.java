@@ -308,15 +308,7 @@ public class GeographicBufferTest {
             NVector q = NVector.of(end.lon2, end.lat2);
             if (EllipsoidPredicates.samePosition(p, q) || EllipsoidPredicates.antipodal(p, q)) continue;
             NVector[] o = offsets.offset(p, q, r);
-            LineString<G2D> arc = linestring(WGS84, g(p.getLon(), p.getLat()), g(q.getLon(), q.getLat()));
-            for (int j = 0; j + 1 < o.length; j++) {
-                chords++;
-                for (int s = 0; s <= 8; s++) {
-                    NVector x = GeographicOffsets.at(o[j], o[j + 1], s / 8.0);
-                    double distance = GeographicDistance.of(point(WGS84, g(x.getLon(), x.getLat())), arc, model);
-                    assertTrue(d + ": chord at " + distance, distance <= r + offsets.allowance + 1e-7 + tolerance(r));
-                }
-            }
+            chords += checkChords(offsets, p, q, o, model, false);
             double spoke = model == EarthModel.SPHERE ? 0 : k * Math.pow(a / b, 6) * d * d / 8;
             for (NVector[] ends : new NVector[][]{{p, o[0]}, {q, o[o.length - 1]}}) {
                 Point<G2D> v = point(WGS84, g(ends[0].getLon(), ends[0].getLat()));
@@ -328,6 +320,54 @@ public class GeographicBufferTest {
             }
         }
         assertTrue(chords > 300);
+    }
+
+    @Test
+    public void longChordsAtSmallDistances() {
+        // arcs of 10 km to 10,000 km at distances of 1 mm to 1 km: the lemma on linear correspondence accepts chords
+        // of up to about 570 km, whatever the distance; they stay within the allowance, and do not sag inside the
+        // reduced distance
+        Random random = new Random(37);
+        Frame frame = Frame.of(WGS84);
+        int chords = 0, arcs = 0;
+        for (int run = 0; run < 60; run++) {
+            EarthModel model = run % 4 == 0 ? EarthModel.SPHERE : EarthModel.SPHEROID;
+            double d = Math.pow(10, -3 + 6 * random.nextDouble());
+            GeographicOffsets offsets = new GeographicOffsets(frame, model, d);
+            double lon = 360 * random.nextDouble() - 180, lat = 178 * random.nextDouble() - 89;
+            NVector p = NVector.of(lon, lat);
+            double length = Math.pow(10, 4 + 3 * random.nextDouble());
+            GeodesicData end = Geodesic.WGS84.Direct(lat, lon, 360 * random.nextDouble(), length);
+            NVector q = NVector.of(end.lon2, end.lat2);
+            NVector[] o = offsets.offset(p, q, offsets.reduced);
+            // the bound accepts chords of about 570 km, and the subdivision halves the arcs: at most one chord per
+            // 250 km (the previous bound needed one per 3 km at d = 1 m)
+            assertTrue(d + ", " + length + ": " + (o.length - 1), o.length - 1 <= 1 + length / 2.5e5);
+            chords += checkChords(offsets, p, q, o, model, true);
+            arcs++;
+        }
+        assertTrue(chords > 2 * arcs);
+    }
+
+    /**
+     * Checks that every point of the offset chords o of the arc p-q lies within the reduced distance plus the
+     * allowance of the arc, and if {@code inside}, also at least the reduced distance from it, up to the tolerance
+     * of the certified distance.
+     */
+    private static int checkChords(GeographicOffsets offsets, NVector p, NVector q, NVector[] o, EarthModel model,
+                                   boolean inside) {
+        double r = offsets.reduced;
+        LineString<G2D> arc = linestring(WGS84, g(p.getLon(), p.getLat()), g(q.getLon(), q.getLat()));
+        for (int j = 0; j + 1 < o.length; j++) {
+            for (int s = 0; s <= 8; s++) {
+                NVector x = GeographicOffsets.at(o[j], o[j + 1], s / 8.0);
+                double distance = GeographicDistance.of(point(WGS84, g(x.getLon(), x.getLat())), arc, model);
+                assertTrue(offsets.d + ": chord at " + distance,
+                        distance <= r + offsets.allowance + 1e-7 + tolerance(r));
+                if (inside) assertTrue(offsets.d + ": chord inside at " + distance, distance >= r - tolerance(r));
+            }
+        }
+        return o.length - 1;
     }
 
     // the tolerance of the certified distance at a distance
