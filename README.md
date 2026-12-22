@@ -32,6 +32,11 @@ JTS is an optional dependency: add `org.locationtech.jts:jts-core` to your proje
 
 Currently we require Java 17 or later.
 
+Building and running the full test suite requires JDK 25. Production code is compiled
+with `--release 17`, and test code defaults to `--release 25`. CI also builds and
+runs the Java 17-compatible tests on JDK 17 and 21 using
+`-Dmaven.compiler.testRelease=17`.
+
 The library is published on Maven Central. For Maven, you can include the following dependency.
 
 ```xml
@@ -92,7 +97,7 @@ See [docs/release-process.md](docs/release-process.md) for the details of both r
 manual deploys.
 
 The GitHub Actions workflow will:
-1. Build the project with Java 17
+1. Build the project with Java 25, targeting Java 17 for the published libraries
 2. Run all tests
 3. Generate source and JavaDoc JARs
 4. Sign all artifacts with GPG

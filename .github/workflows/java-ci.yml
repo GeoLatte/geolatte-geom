@@ -3,15 +3,24 @@ name: Java CI
 on: [push]
 
 jobs:
-  build_on_jdk17:
+  build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - java: 17
+            test-release: 17
+          - java: 21
+            test-release: 17
+          - java: 25
+            test-release: 25
 
     steps:
       - uses: actions/checkout@v4
-      - name: Set up JDK 17
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
-          java-version: 17
+          java-version: ${{ matrix.java }}
           distribution: 'temurin'
       - name: Cache Maven packages
         uses: actions/cache@v4
@@ -20,5 +29,5 @@ jobs:
           key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build with Maven
-        run: mvn --batch-mode --update-snapshots verify
+        run: mvn --batch-mode --update-snapshots -Dmaven.compiler.testRelease=${{ matrix.test-release }} verify
 
