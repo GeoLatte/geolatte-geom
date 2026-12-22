@@ -45,6 +45,10 @@ keeps working without changes, but some results differ, and two interfaces have 
 14. Empty geometries compare equal only when their geometry type and CRS match. Exact coordinate
     equality follows `Double.compare`, so positive and negative zero are distinct and NaN equals
     NaN. This lets two geometries with the same missing measure compare equal.
+15. Box operations check the CRS even for empty operands. An empty box is within every box in its
+    CRS, including itself. Box corners must both be empty or specify finite, ordered bounds on every axis.
+    NaN and infinite bounds raise `IllegalArgumentException`. This also applies to `Geometry.getBoundingBox()`
+    when a position has a non-finite ordinate, including a missing Z or M. Use `getEnvelope()` for an extent in X and Y alone.
 
 ## `ProjectedGeometryOperations` has new methods
 

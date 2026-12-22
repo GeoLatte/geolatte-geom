@@ -1,14 +1,18 @@
 package org.geolatte.geom;
 
+import java.util.Objects;
+
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 import static java.lang.String.format;
 
 /**
- * An multi-dimensional axis-aligned bounding box. 
+ * A closed, axis-aligned box in all dimensions of its coordinate reference system (CRS),
+ * including Z and M when present. Each interval includes both endpoints and may have zero width.
+ * A non-empty box has finite, ordered bounds on every axis.
+ * An empty box has two empty corner positions and contains no points.
  *
- * <p>A <code>Box</code> determines a sub characterised by a lower-left and an upper-right coordinate.</p>
- * <p>An <code>Box</code> is empty if the set of enclosed points are emptym, and has Double.NaN for its lowerleft/upperright coordinates.</p>
+ * <p>Binary box operations require equal CRSs, including for empty operands.</p>
  *
  * @author Karel Maesen, Geovise BVBA, 2011
  */
@@ -19,41 +23,47 @@ public class Box<P extends Position> {
     private final P upperRight;
 
 
-    /**
-     * Creates an empty Box
-     */
+    /** Creates the empty box in the given CRS. */
     public Box(CoordinateReferenceSystem<P> crs) {
         this.crs = crs;
         lowerLeft = Positions.mkPosition(crs);
         upperRight = lowerLeft;
     }
+
     /**
-     * Creates an instance from specified lower-left and upper-right <code>Point</code>s.
-     *
-     *
-     * @param lowerLeft  the <code>Point</code> designating the lower-left coordinates
-     * @param upperRight the <code>Point</code> designating the upper-right coordinates
-     *                   of the envelope.
+     * Creates a closed box from the bounds on each axis, or an empty box from two empty positions.
+     * @throws IllegalArgumentException if the CRS is null, exactly one corner is empty, the corner dimensions differ
+     * from the CRS, or any populated axis has a non-finite bound or a lower bound above its upper bound
      */
     public Box(P lowerLeft, P upperRight, CoordinateReferenceSystem<P> crs) {
         if (crs == null) {
             throw new IllegalArgumentException("Null CRS argument not allowed");
         }
-        for (int i = 0; i < lowerLeft.getCoordinateDimension(); i++) {
-            if (lowerLeft.getCoordinate(i) > upperRight.getCoordinate(i)) {
-                throw new IllegalArgumentException("Lowerleft needs to be smaller than upperRight");
+        if (lowerLeft.getCoordinateDimension() != crs.getCoordinateDimension()
+                || upperRight.getCoordinateDimension() != crs.getCoordinateDimension()) {
+            throw new IllegalArgumentException("Box corners must match the CRS dimension");
+        }
+        if (lowerLeft.isEmpty() != upperRight.isEmpty()) {
+            throw new IllegalArgumentException("Both box corners must be empty or both populated");
+        }
+        if (!lowerLeft.isEmpty()) {
+            for (int i = 0; i < crs.getCoordinateDimension(); i++) {
+                double lower = lowerLeft.getCoordinate(i);
+                double upper = upperRight.getCoordinate(i);
+                if (!Double.isFinite(lower) || !Double.isFinite(upper) || lower > upper) {
+                    throw new IllegalArgumentException("Box bounds must be finite and ordered on axis " + i);
+                }
             }
         }
-        this.crs =  crs;
+        this.crs = crs;
         this.lowerLeft = lowerLeft;
         this.upperRight = upperRight;
     }
 
-    
     /**
      * Returns the <code>CoordinateReferenceSystem</code> for this <code>Box</code>
      *
-     * @return
+     * @return the coordinate reference system
      */
     public CoordinateReferenceSystem<P> getCoordinateReferenceSystem() {
         return this.crs;
@@ -79,69 +89,67 @@ public class Box<P extends Position> {
     }
 
     public String toString() {
-        StringBuilder builder = new StringBuilder(getCoordinateReferenceSystem().getCrsId().toString());
-        builder.append("Box LL: ")
-                .append(this.lowerLeft.toString())
-                .append(" - UR: ")
-                .append(this.upperRight.toString());
-        return builder.toString();
+		return getCoordinateReferenceSystem().getCrsId().toString() + "Box LL: " +
+				this.lowerLeft.toString() +
+				" - UR: " +
+				this.upperRight.toString();
     }
 
     
     /**
-     * Creates an <code>Box</code> that is the set-theoretic union of this {@code Box} with the specified {@code Box}
-     *
-     * @param other other Box
-     * @return an <code>Box</code> that encompasses both operands.
-     * @throws IllegalArgumentException when the operand <code>Box</code>s don't have the same coordinate reference system.
+     * Returns the smallest box enclosing both operands. An empty operand contributes no bounds.
+     * A null argument returns this box.
+     * @throws IllegalArgumentException if the boxes have different CRSs
      */
     public Box<P> union(Box<P> other) {
-        if (other == null || other.isEmpty()) return this;
-        if (!this.getCoordinateReferenceSystem().equals(other.getCoordinateReferenceSystem()))
-            throw new IllegalArgumentException("Boxs have different CRS.");
+        if (other == null) return this;
+        checkSameCrs(other);
+        if (other.isEmpty()) return this;
+        if (isEmpty()) return other;
         double[] lowerLeft = new double[getCoordinateDimension()];
         double[] upperRight = new double[getCoordinateDimension()];
         for (int i = 0; i < getCoordinateDimension(); i++){
             lowerLeft[i] = Math.min(this.lowerLeft.getCoordinate(i), other.lowerLeft.getCoordinate(i));
             upperRight[i] = Math.max(this.upperRight.getCoordinate(i), other.upperRight.getCoordinate(i));
         }
-        return new Box<P>(Positions.mkPosition(crs, lowerLeft), Positions.mkPosition(crs, upperRight) , crs);
+        return new Box<>(Positions.mkPosition(crs, lowerLeft), Positions.mkPosition(crs, upperRight) , crs);
     }
 
     /**
-     * Intersects the specified <code>Box</code> with this <code>Box</code> and returns the result.
-     *
-     * @param other the Box to intersect with this instance
-     * @return the set-theoretic intersection of this Box and the specified Box.
-     * @throws IllegalArgumentException when the specified <code>Box</code> doesn't have the same coordinate reference system as this instance.
+     * Returns the common closed bounds. The result is empty if either box is empty or their
+     * intervals are disjoint on any axis. Touching boxes intersect along their shared boundary.
+     * A null argument returns this box.
+     * @throws IllegalArgumentException if the boxes have different CRSs
      */
     public Box<P> intersect(Box<P> other) {
-        if (other == null || other.isEmpty()) return this;
-        if (!this.getCoordinateReferenceSystem().equals(other.getCoordinateReferenceSystem()))
-            throw new IllegalArgumentException("Boxs have different CRS.");
+        if (other == null) return this;
+        checkSameCrs(other);
+        if (isEmpty()) return this;
+        if (other.isEmpty()) return other;
         double[] lowerLeft = new double[getCoordinateDimension()];
         double[] upperRight = new double[getCoordinateDimension()];
         for (int i = 0; i < getCoordinateDimension(); i++){
-            if (this.lowerLeft.getCoordinate(i) > other.upperRight.getCoordinate(i) || this.upperRight.getCoordinate(i) <
-                other.lowerLeft.getCoordinate(i)) {
-                return mkEmpty();
-            }
+            if (isSeparatedOnAxis(other, i)) return mkEmpty(crs);
 
             lowerLeft[i] = Math.max(this.lowerLeft.getCoordinate(i), other.lowerLeft.getCoordinate(i));
             upperRight[i] = Math.min(this.upperRight.getCoordinate(i), other.upperRight.getCoordinate(i));
         }
-        return new Box<P>(Positions.mkPosition(crs, lowerLeft), Positions.mkPosition(crs, upperRight) , crs);
+        return new Box<>(Positions.mkPosition(crs, lowerLeft), Positions.mkPosition(crs, upperRight) , crs);
 
     }
 
-    private Box<P> mkEmpty() {
-        P pos = Positions.mkPosition(crs);
-        return new Box<P>(pos, pos, crs);
+    private void checkSameCrs(Box<P> other) {
+        if (!crs.equals(other.crs)) throw new IllegalArgumentException("Boxes have different CRSs");
     }
 
-    static public <P extends Position> Box<P> mkEmpty(CoordinateReferenceSystem<P> crs) {
-        P pos = Positions.mkPosition(crs);
-        return new Box<P>(pos, pos, crs);
+    private boolean isSeparatedOnAxis(Box<P> other, int axis) {
+        return lowerLeft.getCoordinate(axis) > other.upperRight.getCoordinate(axis)
+                || upperRight.getCoordinate(axis) < other.lowerLeft.getCoordinate(axis);
+    }
+
+    /** Returns the empty box in the given CRS. */
+    public static <P extends Position> Box<P> mkEmpty(CoordinateReferenceSystem<P> crs) {
+        return new Box<>(crs);
     }
 
     public int getCoordinateDimension(){
@@ -154,20 +162,20 @@ public class Box<P extends Position> {
      * @return true iff this instance  is empty (the empty set).
      */
     public boolean isEmpty() {
-        return this.lowerLeft.isEmpty() && this.upperRight.isEmpty() ;
+        return lowerLeft.isEmpty();
     }
 
     /**
-     * Checks whether this <code>Box</code> is contained within the specified <code>Box</code>
-     *
-     * @param other the other <code>Box</code>
-     * @return true iff this instance is contained within the specified <code>Box</code>
-     * @throws IllegalArgumentException when the specified <code>Box</code> doesn't have the same coordinate reference system as this instance.
+     * Returns true if every axis interval of this box is contained in the corresponding interval
+     * of the other box, including its endpoints. An empty box is within every box in its CRS,
+     * including another empty box. A null argument returns false.
+     * @throws IllegalArgumentException if the boxes have different CRSs
      */
     public boolean within(Box<P> other) {
-        if (other == null || other.isEmpty()) return false;
-        if (!this.getCoordinateReferenceSystem().equals(other.getCoordinateReferenceSystem()))
-            throw new IllegalArgumentException("Boxs have different CRS.");
+        if (other == null) return false;
+        checkSameCrs(other);
+        if (isEmpty()) return true;
+        if (other.isEmpty()) return false;
 
         for (int i = 0; i < getCoordinateDimension(); i++){
             if (this.lowerLeft.getCoordinate(i) < other.lowerLeft.getCoordinate(i)  || this.upperRight.getCoordinate(i) >
@@ -179,29 +187,26 @@ public class Box<P extends Position> {
     }
 
     /**
-     * Checks whether this <code>Box</code> contains the specifies <code>Box</code>.
-     *
-     * @param other the other <code>Box</code>
-     * @return true iff this instance contains the specified <code>Box</code>
-     * @throws IllegalArgumentException when the specified <code>Box</code> doesn't have the same coordinate reference system as this instance.
+     * Returns the result of {@code other.within(this)}, including for empty boxes.
+     * @throws IllegalArgumentException if the boxes have different CRSs
+     * @throws NullPointerException if the argument is null
      */
-    public boolean contains(Box other) {
+    public boolean contains(Box<P> other) {
         return other.within(this);
     }
 
     /**
-     * Checks whether this <code>Box</code> contains the specifies <code>Position</code>.
-     *
-     * @param p the <code>Position</code>
-     * @return true iff this instance contains the specified <code>Position</code>
-     * @throws IllegalArgumentException when the specified <code>Point</code> doesn't have the same coordinate reference system as this instance.
+     * Returns true if the position lies in the closed interval on every axis of this box.
+     * An empty box, an empty position, or a non-finite ordinate gives false.
+     * @throws IllegalArgumentException if the position class differs from that of the CRS
      */
     public boolean contains(P p) {
         if (!p.getClass().equals(this.getCoordinateReferenceSystem().getPositionClass()))
-            throw new IllegalArgumentException("Position and envelope of different types");
+            throw new IllegalArgumentException("Position and box have different position types");
         if (isEmpty()) return false;
         for(int i = 0; i < getCoordinateDimension(); i++) {
-            if (p.getCoordinate(i) < lowerLeft.getCoordinate(i) || p.getCoordinate(i) > upperRight.getCoordinate(i)) {
+            double coordinate = p.getCoordinate(i);
+            if (!(lowerLeft.getCoordinate(i) <= coordinate && coordinate <= upperRight.getCoordinate(i))) {
                 return false;
             }
         }
@@ -209,22 +214,16 @@ public class Box<P extends Position> {
     }
 
     /**
-     * Checks whether this <code>Box</code> intersects the specifies <code>Box</code>.
-     *
-     * <p>Two instances intersect when their set-theoretic intersection is non-empty.</p>
-     *
-     * @param other the other <code>Box</code>
-     * @return true iff this instance intersects with the other <code>Box</code>
-     * @throws IllegalArgumentException when the specified <code>Box</code> doesn't have the same coordinate reference system as this instance.
+     * Returns true if both boxes are non-empty and their closed intervals overlap on every axis.
+     * Contact at a single point counts as intersection.
+     * @throws IllegalArgumentException if the boxes have different CRSs
+     * @throws NullPointerException if the argument is null
      */
     public boolean intersects(Box<P> other) {
+        checkSameCrs(other);
         if (isEmpty() || other.isEmpty()) return false;
-
-        for(int i = 0; i < getCoordinateDimension(); i++){
-            if (this.lowerLeft.getCoordinate(i) > other.upperRight.getCoordinate(i) || this.upperRight.getCoordinate(i) <
-                    other.lowerLeft.getCoordinate(i)) {
-                return false;
-            }
+        for (int i = 0; i < getCoordinateDimension(); i++) {
+            if (isSeparatedOnAxis(other, i)) return false;
         }
         return true;
     }
@@ -247,13 +246,11 @@ public class Box<P extends Position> {
 
         Box<?> envelope = (Box<?>) o;
 
-        if (crs != null ? !crs.equals(envelope.crs) : envelope.crs != null) return false;
+        if ( !Objects.equals( crs, envelope.crs ) ) return false;
         if (this.isEmpty() && envelope.isEmpty()) return true;
-        if (lowerLeft != null ? !lowerLeft.equals(envelope.lowerLeft) : envelope.lowerLeft != null) return false;
-        if (upperRight != null ? !upperRight.equals(envelope.upperRight) : envelope.upperRight != null) return false;
-
-        return true;
-    }
+        if ( !Objects.equals( lowerLeft, envelope.lowerLeft ) ) return false;
+		return Objects.equals( upperRight, envelope.upperRight );
+	}
 
     @Override
     public int hashCode() {

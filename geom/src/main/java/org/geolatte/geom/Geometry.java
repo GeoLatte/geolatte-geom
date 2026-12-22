@@ -263,8 +263,9 @@ public abstract class Geometry<P extends Position> implements Serializable {
     }
 
     /**
-     * Returns the bounding {@code Box} of this instance
-     * @return Returns a {@code Box} that encloses this geometry
+     * Returns the smallest closed box enclosing all positions on every CRS axis, including Z and M.
+     * An empty geometry yields an empty box in its CRS.
+     * @throws IllegalArgumentException if any position has a non-finite ordinate on any axis
      */
     public Box<P> getBoundingBox(){
         if (isEmpty()) return Box.mkEmpty(crs);
@@ -417,9 +418,9 @@ public abstract class Geometry<P extends Position> implements Serializable {
         BoxVisitor(CoordinateReferenceSystem<P> crs) {
             this.crs = crs;
             lowerLeft = new double[crs.getCoordinateDimension()];
-            Arrays.fill(lowerLeft, Double.MAX_VALUE);
+            Arrays.fill(lowerLeft, Double.POSITIVE_INFINITY);
             upperRight = new double[crs.getCoordinateDimension()];
-            Arrays.fill(upperRight, -Double.MAX_VALUE);
+            Arrays.fill(upperRight, Double.NEGATIVE_INFINITY);
         }
 
         @Override
