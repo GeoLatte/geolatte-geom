@@ -18,12 +18,31 @@ public class TestEnvelope {
     Point<C3D> point3D = point(crsZ, c(1, 2, -3));
     Point<C2DM> point2DM = point(crsM, cM(1, 2, 3));
     Point<C3DM> point3DM = point(crsZM, c(1, 2, 3, 4));
-    Point<C2D> emptyPoint = new Point<C2D>(crs);
 
 
     @Test
+    public void emptyIntersectionHasSameHashAsConstructedEmptyEnvelope() {
+        var empty = new Envelope<>(crs);
+        var first = new Envelope<>(0, 0, 1, 1, crs);
+        var disjoint = new Envelope<>(5, 5, 6, 6, crs);
+        var intersection = first.intersect(disjoint);
+
+        assertEquals(empty, intersection);
+        assertEquals(empty.hashCode(), intersection.hashCode());
+    }
+
+    @Test
+    public void emptyEnvelopeHashIgnoresRemainingFiniteCoordinates() {
+        var empty = new Envelope<>(crs);
+        var partialNaN = new Envelope<>(Double.NaN, 1, 2, 3, crs);
+
+        assertEquals(empty, partialNaN);
+        assertEquals(empty.hashCode(), partialNaN.hashCode());
+    }
+
+    @Test
     public void testEnvelopeConstruction(){
-        Envelope env = new Envelope(0,1,2,3,crsZM);
+        Envelope<C3DM> env = new Envelope<>(0,1,2,3,crsZM);
         C3DM ll = c(0, 1, 0, 0);
         C3DM ur = c(2, 3, 0, 0);
         assertEquals(ll, env.lowerLeft());
@@ -32,20 +51,20 @@ public class TestEnvelope {
 
     @Test
     public void testEquivalenceConstructionByPosition() {
-        Envelope env = new Envelope(0,1,2,3,crsZM);
+        Envelope<C3DM> env = new Envelope<>(0,1,2,3,crsZM);
         C3DM ll = c(0, 1, 3, 9);
         C3DM ur = c(2, 3, 1, Double.NaN);
-        Envelope env2 = new Envelope(ur, ll, crsZM);
+        Envelope<C3DM> env2 = new Envelope<>(ur, ll, crsZM);
         assertEquals(env, env2);
     }
 
 
     @Test
     public void testEnvelope() {
-        assertEquals(new Envelope<C2D>(1, 2, 1, 2, crs), point2D.getEnvelope());
-        assertEquals(new Envelope<C3D>(1, 2, 1, 2, crsZ), point3D.getEnvelope());
-        assertEquals(new Envelope<C2DM>(1, 2, 1, 2, crsM), point2DM.getEnvelope());
-        assertEquals(new Envelope<C3DM>(1, 2, 1, 2, crsZM), point3DM.getEnvelope());
+        assertEquals(new Envelope<>(1, 2, 1, 2, crs), point2D.getEnvelope());
+        assertEquals(new Envelope<>(1, 2, 1, 2, crsZ), point3D.getEnvelope());
+        assertEquals(new Envelope<>(1, 2, 1, 2, crsM), point2DM.getEnvelope());
+        assertEquals(new Envelope<>(1, 2, 1, 2, crsZM), point3DM.getEnvelope());
 
     }
 

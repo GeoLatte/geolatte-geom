@@ -1,5 +1,7 @@
 package org.geolatte.geom;
 
+import java.util.Objects;
+
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 import static java.lang.String.format;
@@ -7,7 +9,7 @@ import static java.lang.String.format;
 /**
  * An 2D envelope or bounding box implementation.
  *
- * <p>An <code>Envelope</code> determines a 2D area characterised by a lower-left and an upper-right coordinate.</p>
+ * <p>An <code>Envelope</code> determines a 2D area characterized by a lower-left and an upper-right coordinate.</p>
  * <p>An <code>Envelope</code> is empty if the set of enclosed points are empty, and has Double.NaN for its lowerleft/upperright coordinates.</p>
  *
  * @author Karel Maesen, Geovise BVBA, 2011
@@ -29,7 +31,6 @@ public class Envelope<P extends Position> {
     }
     /**
      * Creates an instance from specified lower-left and upper-right <code>Point</code>s.
-     *
      * If the positions have coordinate dimension higher than 2, the Z/M coordinate values will be
      * set to 0 in the constructed Envelope
      *
@@ -44,7 +45,6 @@ public class Envelope<P extends Position> {
 
     /**
      * Create an instance using the specified coordinates and <code>CoordinateReferenceSystem</code>.
-     *
      * If the {@code CoordinateReferenceSystem} has coordinate dimension higher than 2, the Z/M coordinate values will be set to 0
      * in the envelope
      *
@@ -78,7 +78,7 @@ public class Envelope<P extends Position> {
     /**
      * Returns the <code>CoordinateReferenceSystem</code> for this <code>Envelope</code>
      *
-     * @return
+     * @return the coordinate referenced system
      */
     public CoordinateReferenceSystem<P> getCoordinateReferenceSystem() {
         return this.crs;
@@ -122,7 +122,7 @@ public class Envelope<P extends Position> {
     }
 
     /**
-     * Returns the lowerleft and upperright coordinates in 2D for this envelope.
+     * Returns the lower left and upper right coordinates in 2D for this envelope.
      *
      * @return [ll.x, ll.y, ur.x, ur.y] for Cartesian envelopes; [ll.lon, ll.lat, ur.lon, ur.lat] for Geographic envelopes
      */
@@ -131,12 +131,10 @@ public class Envelope<P extends Position> {
     }
 
     public String toString() {
-        StringBuilder builder = new StringBuilder(getCoordinateReferenceSystem().getCrsId().toString());
-        builder.append("LL: ")
-                .append(this.lowerLeft.toString())
-                .append(" - UR: ")
-                .append(this.upperRight.toString());
-        return builder.toString();
+		return getCoordinateReferenceSystem().getCrsId().toString() + "LL: " +
+				this.lowerLeft.toString() +
+				" - UR: " +
+				this.upperRight.toString();
     }
 
     protected double getMinC0() {
@@ -170,7 +168,7 @@ public class Envelope<P extends Position> {
         double minC1 = Math.min(getMinC1(), other.getMinC1());
         double maxC0 = Math.max(getMaxC0(), other.getMaxC0());
         double maxC1 = Math.max(getMaxC1(), other.getMaxC1());
-        return new Envelope<P>(minC0, minC1, maxC0, maxC1, this.getCoordinateReferenceSystem());
+        return new Envelope<>(minC0, minC1, maxC0, maxC1, this.getCoordinateReferenceSystem());
     }
 
     /**
@@ -190,12 +188,12 @@ public class Envelope<P extends Position> {
         double maxC1 = Math.min(getMaxC1(), other.getMaxC1());
         if (minC0 > maxC0 || minC1 > maxC1)
             return mkEmpty();
-        return new Envelope<P>(minC0, minC1, maxC0, maxC1, this.getCoordinateReferenceSystem());
+        return new Envelope<>(minC0, minC1, maxC0, maxC1, this.getCoordinateReferenceSystem());
 
     }
 
     private Envelope<P> mkEmpty() {
-        return new Envelope<P>(Double.NaN, Double.NaN, Double.NaN, Double.NaN, getCoordinateReferenceSystem());
+        return new Envelope<>(Double.NaN, Double.NaN, Double.NaN, Double.NaN, getCoordinateReferenceSystem());
     }
 
     /**
@@ -240,7 +238,7 @@ public class Envelope<P extends Position> {
      * @return true iff this instance contains the specified <code>Envelope</code>
      * @throws IllegalArgumentException when the specified <code>Envelope</code> doesn't have the same coordinate reference system as this instance.
      */
-    public boolean contains(Envelope other) {
+    public boolean contains(Envelope<P> other) {
         return other.within(this);
     }
 
@@ -294,19 +292,17 @@ public class Envelope<P extends Position> {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
 
-        Envelope envelope = (Envelope) o;
+        Envelope<?> envelope = (Envelope<?>) o;
 
-        if (crs != null ? !crs.equals(envelope.crs) : envelope.crs != null) return false;
+        if (!Objects.equals(crs, envelope.crs)) return false;
         if (this.isEmpty() && envelope.isEmpty()) return true;
-        if (lowerLeft != null ? !lowerLeft.equals(envelope.lowerLeft) : envelope.lowerLeft != null) return false;
-        if (upperRight != null ? !upperRight.equals(envelope.upperRight) : envelope.upperRight != null) return false;
-
-        return true;
+        return Objects.equals(lowerLeft, envelope.lowerLeft) && Objects.equals(upperRight, envelope.upperRight);
     }
 
     @Override
     public int hashCode() {
         int result = crs != null ? crs.hashCode() : 0;
+        if (isEmpty()) return result;
         result = 31 * result + (lowerLeft != null ? lowerLeft.hashCode() : 0);
         result = 31 * result + (upperRight != null ? upperRight.hashCode() : 0);
         return result;
