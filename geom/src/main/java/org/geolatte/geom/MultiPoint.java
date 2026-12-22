@@ -57,6 +57,7 @@ public class MultiPoint<P extends Position> extends AbstractGeometryCollection<P
 
 
     @Override
+    @SuppressWarnings("rawtypes") // Point.class carries no position type at runtime.
     public Class<? extends Geometry> getComponentType() {
         return Point.class;
     }

@@ -72,6 +72,7 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
     }
 
     @Override
+    @SuppressWarnings("rawtypes") // Geometry.class carries no position type at runtime.
     public Class<? extends Geometry> getComponentType() {
         return Geometry.class;
     }
@@ -105,7 +106,7 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
     @Override
     public int getDimension() {
         int maxDim = -1; // dimension of the empty set
-        for (Geometry part : this) {
+        for (Geometry<?> part : this) {
             maxDim = Math.max(maxDim, part.getDimension());
         }
         return maxDim;
@@ -122,7 +123,7 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
      * @return an <code>Iterator</code> over the elements of this <code>GeometryCollection</code>.
      */
     public Iterator<G> iterator() {
-        return new Iterator<G>() {
+        return new Iterator<>() {
             private int index = 0;
 
             @Override
@@ -145,9 +146,9 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
 
     /**
      * Accepts the <code>GeometryVisitor</code>, and
-     * will pass it to it's constituent <code>Geometries</code>.
+     * will pass it to its constituent <code>Geometries</code>.
      *
-     * @param visitor
+     * @param visitor the visitor
      */
     @Override
     public void accept(GeometryVisitor<P> visitor) {
@@ -167,13 +168,13 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
      * <li>All non-empty elements have the same coordinate reference system/li>
      * </il>
      *
-     * @param geometries
+     * @param geometries geometries to be checked
      * @throws IllegalStateException When geometries contains a null value or when the given geometries do not share the
      *                               same {@link CrsId}
      */
     private void check(G[] geometries) {
         if (geometries == null || geometries.length == 0) return;
-        String msg = "NULL element not allowd in Geometry array";
+        String msg = "NULL element not allowed in Geometry array";
         if (geometries[0] == null) throw new IllegalStateException(msg);
         CoordinateReferenceSystem<P> crs = geometries[0].getCoordinateReferenceSystem();
         for (int i = 1; i < geometries.length; i++) {

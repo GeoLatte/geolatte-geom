@@ -218,9 +218,9 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
             //assume measure value is last component (must be guaranteed by calling method).
             double m = position.getM();
             if (findMinimum) {
-                extremum = m < extremum ? m : extremum;
+                extremum = Math.min( m, extremum );
             } else {
-                extremum = m > extremum ? m : extremum;
+                extremum = Math.max( m, extremum );
             }
         }
 

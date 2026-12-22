@@ -46,6 +46,7 @@ public class MultiPolygon<P extends Position> extends AbstractGeometryCollection
         }
 
     @Override
+    @SuppressWarnings("rawtypes") // Polygon.class carries no position type at runtime.
     public Class<? extends Geometry> getComponentType() {
         return Polygon.class;
     }

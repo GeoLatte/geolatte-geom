@@ -27,7 +27,6 @@ import org.junit.Test;
 
 import static org.geolatte.geom.builder.DSL.linestring;
 import static org.geolatte.geom.builder.DSL.point;
-import static org.geolatte.geom.crs.CoordinateReferenceSystems.hasVerticalAxis;
 import static org.junit.Assert.*;
 import static org.geolatte.geom.CrsMock.*;
 
@@ -40,7 +39,6 @@ public class TestDefaultMeasureGeometryOperations {
 
 
     DefaultMeasureGeometryOperations measureOps = new DefaultMeasureGeometryOperations();
-    DefaultMeasureGeometryOperations measureOps3D = new DefaultMeasureGeometryOperations();
 
     MeasuredTestCases tc = new MeasuredTestCases();
 
@@ -56,7 +54,7 @@ public class TestDefaultMeasureGeometryOperations {
 
     @Test
     public void testCreateMeasureOnLengthOpReturnsParameterOnEmptyGeometry() {
-        Geometry geometry = measureOps.measureOnLength(tc.emptyLineString, C2DM.class, false);
+        Geometry<C2DM> geometry = measureOps.measureOnLength( tc.emptyLineString, C2DM.class, false);
         assertEquals("MeasureOnLengthOp returns non-empty geometry on empty geometry.", tc.emptyMeasuredLineString, geometry);
     }
 
@@ -90,17 +88,17 @@ public class TestDefaultMeasureGeometryOperations {
 
     @Test
     public void testCreateMeasureOnLengthOpPreserversCrsId() {
-        assertEquals("MeasureOnLenthOp does not preserve CrsId: ", -1, tc.measuredLineString2D.getSRID());
+        assertEquals("MeasureOnLengthOp does not preserve CrsId: ", -1, tc.measuredLineString2D.getSRID());
     }
 
     @Test
     public void testCreateMeasureOnLengthOpPreserves3D() {
-        assertEquals("MeasureOnLenthOp does not preserve 3D status: ",
-                hasVerticalAxis(tc.lineString2d.getCoordinateReferenceSystem()),
-                hasVerticalAxis(tc.measuredLineString2D.getCoordinateReferenceSystem()));
-        assertEquals("MeasureOnLenthOp does not preserve 3D status: ",
-                hasVerticalAxis(tc.lineString3DM.getCoordinateReferenceSystem()),
-                hasVerticalAxis(tc.measuredLineString3DM.getCoordinateReferenceSystem()));
+        assertEquals("MeasureOnLengthOp does not preserve 3D status: ",
+                tc.lineString2d.getCoordinateReferenceSystem().hasZ(),
+                tc.measuredLineString2D.getCoordinateReferenceSystem().hasZ());
+        assertEquals("MeasureOnLengthOp does not preserve 3D status: ",
+                tc.lineString3DM.getCoordinateReferenceSystem().hasZ(),
+                tc.measuredLineString3DM.getCoordinateReferenceSystem().hasZ());
     }
 
     @Test
@@ -111,16 +109,16 @@ public class TestDefaultMeasureGeometryOperations {
 
     @Test(expected = IllegalArgumentException.class)
     public void testCreateMeasureOnLengthFailsForNonEmptyNonLinealGeometries() {
-        Point point = point(crs, DSL.c(3, 4));
+        Point<C2D> point = point( crs, DSL.c( 3, 4));
         measureOps.measureOnLength(point, C2DM.class, false);
     }
 
     private void checkXYZcoordinateEquality(Geometry<? extends C2D> expected, Geometry<? extends C2D> received) {
         for (int i = 0; i < expected.getNumPositions(); i++) {
-            assertEquals("MeasureOnLenthOp does not preserve X-coordinate:", expected.getPositionN(i).getX(), received.getPositionN(i).getX(), Math.ulp(10));
-            assertEquals("MeasureOnLenthOp does not preserve Y-coordinate:", expected.getPositionN(i).getY(), received.getPositionN(i).getY(), Math.ulp(10));
-            if (hasVerticalAxis(expected.getCoordinateReferenceSystem())) {
-                assertEquals("MeasureOnLenthOp does not preserve Z-coordinate:",
+            assertEquals("MeasureOnLengthOp does not preserve X-coordinate:", expected.getPositionN(i).getX(), received.getPositionN(i).getX(), Math.ulp(10));
+            assertEquals("MeasureOnLengthOp does not preserve Y-coordinate:", expected.getPositionN(i).getY(), received.getPositionN(i).getY(), Math.ulp(10));
+            if (expected.getCoordinateReferenceSystem().hasZ()) {
+                assertEquals("MeasureOnLengthOp does not preserve Z-coordinate:",
                         (expected.getPositionN(i)).getCoordinate(2),
                         (received.getPositionN(i)).getCoordinate(2), Math.ulp(10));
             }
@@ -139,12 +137,14 @@ public class TestDefaultMeasureGeometryOperations {
 
     }
 
+
     @Test
     public void testLocateBetweenSplitsLineWhenMeasureLeavesRange() {
         var line = linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(10, 0, 10), DSL.cM(20, 0, 0));
         var expected = new MultiLineString<>(
-                linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(2, 0, 2)),
-                linestring(crsM, DSL.cM(18, 0, 2), DSL.cM(20, 0, 0)));
+				linestring( crsM, DSL.cM( 0, 0, 0 ), DSL.cM( 2, 0, 2 ) ),
+				linestring( crsM, DSL.cM( 18, 0, 2 ), DSL.cM( 20, 0, 0 ) )
+		);
 
         assertEquals(expected, measureOps.locateBetween(line, 0, 2));
     }
@@ -187,13 +187,13 @@ public class TestDefaultMeasureGeometryOperations {
 
     @Test
     public void testGetMeasureOpReturnsNaNOnEmptyGeometry() {
-        double m = measureOps.measureAt(new LineString<C2DM>(crsM), new C2DM(1, 2, 0), 0.1);
+        double m = measureOps.measureAt(new LineString<>(crsM), new C2DM(1, 2, 0), 0.1);
         assertTrue(Double.isNaN(m));
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void testGetMeasureThrowsExceptionWhenPointNotOnMeasuredGeometry() {
-        double m = measureOps.measureAt(tc.measuredLineString2D, new C2DM(5, 5, 0), 0.001);
+        measureOps.measureAt(tc.measuredLineString2D, new C2DM(5, 5, 0), 0.001);
     }
 
     @Test
@@ -208,9 +208,9 @@ public class TestDefaultMeasureGeometryOperations {
         assertEquals(4.5, m, Math.ulp(10));
 
         try {
-            m = measureOps.measureAt(tc.measuredMultiLineString2D, new C2DM(2.5, 1, 0), 0.001);
+            measureOps.measureAt(tc.measuredMultiLineString2D, new C2DM(2.5, 1, 0), 0.001);
             fail();
-        } catch(IllegalArgumentException e) {}
+        } catch(IllegalArgumentException _) {}
     }
 
     @Test
@@ -263,6 +263,6 @@ public class TestDefaultMeasureGeometryOperations {
 
     @Test(expected = IllegalArgumentException.class)
     public void testGetMinimumMeasureOpOnNull() {
-        double m = measureOps.minimumMeasure((LineString<C2DM>)null);
+        measureOps.minimumMeasure((LineString<C2DM>)null);
     }
 }

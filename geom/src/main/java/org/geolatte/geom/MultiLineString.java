@@ -29,7 +29,7 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
  * @author Karel Maesen, Geovise BVBA
  *         creation-date: 4/8/11
  */
-public class MultiLineString<P extends Position> extends AbstractGeometryCollection<P, LineString<P>> implements Linear {
+public class MultiLineString<P extends Position> extends AbstractGeometryCollection<P, LineString<P>> implements Linear<P> {
 
 
     /**
@@ -76,12 +76,12 @@ public class MultiLineString<P extends Position> extends AbstractGeometryCollect
 
     @Override
     public Point<P> getStartPoint() {
-        return new Point<P>(getStartPosition(), getCoordinateReferenceSystem());
+        return new Point<>(getStartPosition(), getCoordinateReferenceSystem());
     }
 
     @Override
     public Point<P> getEndPoint() {
-        return new Point<P>(getEndPosition(), getCoordinateReferenceSystem());
+        return new Point<>(getEndPosition(), getCoordinateReferenceSystem());
     }
 
     /**
@@ -128,6 +128,7 @@ public class MultiLineString<P extends Position> extends AbstractGeometryCollect
     }
 
     @Override
+    @SuppressWarnings("rawtypes") // LineString.class carries no position type at runtime.
     public Class<? extends Geometry> getComponentType() {
         return LineString.class;
     }
