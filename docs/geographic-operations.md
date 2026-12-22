@@ -3,7 +3,7 @@
 *Plan for operations on geometries in a geographic CRS (`G2D` and subtypes). Written 18 November 2026; the status
 columns track the implementation. All phases are done (3 December 2026), and research items R4, fixed grids, R7
 and R8, the measures for edges close to a half-turn and on the sphere, are done (22 December 2026), as are G17,
-`complement`, and R11, the proofs of the snap rounding; R5 and R9 (§7) remain open. For users, the [manual](manual.md#operations-on-geographic-geometries)
+`complement`, R11, the proofs of the snap rounding, and R9, the proof of the buffer; R5 (§7) remains open. For users, the [manual](manual.md#operations-on-geographic-geometries)
 describes the operations.*
 
 *Revised 21 December 2026, after a validation of the design notes against the implementation. It found
@@ -82,7 +82,7 @@ WGS84, so they are upper bounds.
 | Area of a polygon with great elliptic edges | — | ≤ 1.2·10⁻⁸ m × perimeter + 10⁻¹⁵ × area (measured: 1.1·10⁻⁹ m × perimeter), also for edges close to a half-turn (R7) | derived and tested (G7, `geographic-area-distance.md`) |
 | Distance between geometries (`SPHEROID`) | — | ≤ max(1 µm, 10⁻⁹ × distance) + 15 nm above the minimum, also for edges close to a half-turn (R7) | certified search (G7) |
 | Distance between geometries (`SPHERE`) | — | a few nm (measured: ≤ 2.9 nm, R8) | closed form (G7) |
-| Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) and the inner margin | — | inside the true buffer (round styles); covers (1 − 10⁻³) d cos(3π/8q) − 2h − 10⁻⁷ m: 98.8 % of d with q = 8 without simplification, 96.8 % with the default h = 0.01 d | derived, with open proof steps (G8, `geographic-buffer.md` §2; R9) |
+| Buffer: chord approximation of arcs (as in JTS, 8 segments per quadrant) and the inner margin | — | inside the true buffer (round styles); covers (1 − 10⁻³) d cos(3π/8q) − 2h − 10⁻⁷ m: 98.8 % of d with q = 8 without simplification, 96.8 % with the default h = 0.01 d | derived, assuming GeographicLib's 15 nm (G8, `geographic-buffer.md` §2; R9) |
 
 For comparison:
 - a coordinate rounded to 7 decimal digits of a degree is uncertain by about 1 cm, 10⁶ times more than the
@@ -275,8 +275,23 @@ depend on G3 and G6 respectively.
   pole). The point–point angle of two adjacent doubles is accurate in absolute terms only, a few nm. That is the
   accuracy of the vectors of the positions themselves, so no other formula can do better without computing them in
   higher precision (`geographic-area-distance.md` §3.2).
-- **R9: the buffer lemma.** The proof that the pieces lie inside the buffer has open steps: the assumption
-  h ≤ d, the absence of interior maxima, and the length of the spokes (`geographic-buffer.md` §2).
+- **R9: the buffer lemma.** The proof that the pieces lie inside the buffer had open steps: the assumption
+  h ≤ d, the absence of interior maxima, and the length of the spokes. **Done** (22 December 2026,
+  `geographic-buffer.md` §2):
+  - The lemma takes its bound on the distance from the triangle inequality, and then from itself once. That
+    replaces the circular assumption, and changes no subdivision in the tests.
+  - The spokes are at most (a/b)³ times the distance long. Their bulge is covered by the margin.
+  - The interior step is a homotopy that sweeps the region of each piece from its edges. Each piece is now counted
+    relative to a position outside that region, and the reference position avoids the chords between parts too.
+  - The proof needed four changes to the construction:
+    - a chord that cut off vertices is offset by r − h on both sides, not only the far side;
+    - a shortcut needs both quadrilaterals convex and near the vertex;
+    - a straight join whose chord does not fit goes through the vertex;
+    - the distance is at most 0.8 b²/a, which only matters for bodies smaller than the earth, and prolate
+      ellipsoids are rejected.
+
+    Only the first of these changes a result in the tests: up to h smaller where vertices were dropped on the
+    side of the buffer.
 - **R10: the result of an overlay relative to the exact Boolean result** (§3.4): done in G14–G16, `complement`
   in G17, and the last step of the claim that geometry outside the result has no influence, the anchor
   construction as a function of the great ellipse, with R11 (`geographic-snap-rounding.md` §14.3).

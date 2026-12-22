@@ -38,17 +38,22 @@ import java.util.List;
  * R&#8321; with the geodetic latitude as spherical latitude ({@link EarthModel#SPHERE}). Both are computed with
  * GeographicLib's {@code Direct}, which is exact for a sphere (f = 0).</p>
  *
- * <p><b>Margins.</b> The pieces of the buffer are built at the distance d&prime; = d &minus; &epsilon;. A chord
- * (great elliptic arc) whose ends lie at distance at most d&prime; from corresponding points of the input arc E stays
- * within d&prime; + &Lambda;/8 of E, with (see {@code docs/geographic-buffer.md})</p>
+ * <p><b>Margins</b> (see {@code docs/geographic-buffer.md}, &sect;2). The pieces of the buffer are built at the
+ * distance d&prime; = d &minus; &epsilon;. A chord C (great elliptic arc) whose ends lie at distance at most h from
+ * the ends of an arc E stays within h + &Lambda;(D)/8 of the corresponding points of E, with</p>
  * <pre>
- *   &Lambda; = 2 |E| |C| &radic;K tan(&radic;K d / 2) + k(|E|&sup2; + |C|&sup2;)
+ *   &Lambda;(D) = 2 |E| |C| &radic;K tan(&radic;K D / 2) + k(|E|&sup2; + |C|&sup2;)
  * </pre>
- * <p>where |E| and |C| are the lengths of the arc and the chord, K the largest Gaussian curvature and k the largest
- * geodesic curvature of a great ellipse. The arcs are subdivided until &Lambda;/8 &le; &epsilon;&#8320; =
- * 10<sup>&minus;3</sup> d. The margin &epsilon; also covers the chords of round joins and the spokes
- * (k d&sup2;/8), the accuracy of {@code Direct} (15 nm), the rounding of the constructed positions and the snap
- * rounding (7 nm).</p>
+ * <p>where |E| and |C| are the lengths of the arc and the chord, K the largest Gaussian curvature, k the largest
+ * geodesic curvature of a great ellipse, and D &le; &pi;/(2&radic;K) any bound of the distance between corresponding
+ * points. The triangle inequality gives D&#8320; = h + (|C| + |E|)/2; the lemma then gives the sharper
+ * D&#8321; = h + &Lambda;(D&#8320;)/8. The arcs are subdivided until &Lambda;(D&#8321;)/8 &le; 10<sup>&minus;3</sup> d,
+ * the allowance. The margin &epsilon; also covers the spokes from a vertex to its offset points (great elliptic arcs
+ * of length at most (a/b)&sup3; times the distance, so within k(a/b)<sup>6</sup> d&sup2;/8 of the vertex), the
+ * accuracy of {@code Direct} (15 nm), the rounding of the constructed positions and the snap rounding (7 nm).</p>
+ *
+ * <p>The distance must be at most {@link #maxDistance}: then every bound that the proof needs holds, on any oblate
+ * ellipsoid or sphere.</p>
  */
 final class GeographicOffsets {
 
@@ -65,6 +70,18 @@ final class GeographicOffsets {
     static final double BULGE = 1e-3;
     /** The absolute margin for the geodesic computations, rounding and snap rounding, in metres. */
     private static final double MARGIN = 1e-7;
+    /**
+     * A bound in metres of the distance from a constructed offset point to its base position beyond the requested
+     * distance: the accuracy of {@code Direct} (15 nm), plus the vectors of both positions, which lie within
+     * 4.92&middot;10<sup>&minus;16</sup> rad of their longitudes and latitudes.
+     */
+    static final double DIRECT = 3e-8;
+    /** The largest buffer distance relative to b&sup2;/a, the smallest radius of curvature (or to the sphere radius). */
+    private static final double MAX_RELATIVE = 0.8;
+    /** The deepest subdivision of an arc, and the most segments of a circle arc; never reached. */
+    private static final int MAX_DEPTH = 40, MAX_SEGMENTS = 1 << 12;
+    /** A relative margin for the rounding of bounds. */
+    private static final double ROUNDING = 1 + 1e-12;
 
     private final Geodesic geodesic;
     private final boolean sphere;
@@ -74,12 +91,16 @@ final class GeographicOffsets {
     private final double sqrtK, k;
     /** an upper bound of the length per radian of normal angle */
     private final double rho;
+    /** the largest distance for which the lemma on chords holds: &pi;/(2&radic;K) */
+    private final double reach;
     /** the distance, its reduced value at which the pieces are built, and the allowance for chords */
     final double d, reduced, allowance;
 
     GeographicOffsets(Frame frame, EarthModel model, double distance) {
         this.d = distance;
         this.sphere = model == EarthModel.SPHERE;
+        // the largest normal curvature
+        double kappa;
         if (sphere) {
             double r = frame.sphereRadius;
             this.geodesic = new Geodesic(r, 0);
@@ -87,18 +108,36 @@ final class GeographicOffsets {
             this.sqrtK = 1 / r;
             this.k = 0;
             this.rho = r;
+            kappa = 1 / r;
         } else {
             double a = frame.a, b = frame.a * (1 - frame.f), e2 = frame.f * (2 - frame.f);
             this.geodesic = frame.geodesic;
             this.a2 = a * a;
             this.b2 = b * b;
-            this.sqrtK = 1 / Math.min(a, b);
+            this.sqrtK = 1 / b;
             this.k = e2 / (2 * Math.sqrt(1 - e2)) / (a * (1 - e2));
             this.rho = a * a / b;
+            kappa = a / (b * b);
         }
+        this.reach = Math.PI / 2 / sqrtK / ROUNDING;
         this.allowance = BULGE * distance;
-        double epsilon = Math.max(allowance, k * distance * distance / 8) + MARGIN + 1e-15 * distance;
+        // the spokes: great elliptic arcs of length at most rho * kappa times the distance
+        double spoke = rho * kappa * distance;
+        double epsilon = Math.max(allowance, k * spoke * spoke / 8) * ROUNDING + MARGIN + 1e-15 * distance;
         this.reduced = distance - epsilon;
+    }
+
+    /**
+     * The largest buffer distance in metres: {@link #MAX_DISTANCE}, and at most 0.8 b&sup2;/a on the ellipsoid, or
+     * 0.8 times the radius of the sphere.
+     *
+     * @throws IllegalArgumentException if the ellipsoid is prolate
+     */
+    static double maxDistance(Frame frame, EarthModel model) {
+        if (model == EarthModel.SPHERE) return Math.min(MAX_DISTANCE, MAX_RELATIVE * frame.sphereRadius);
+        if (frame.f < 0) throw new IllegalArgumentException("The buffer does not support prolate ellipsoids");
+        double b = frame.a * (1 - frame.f);
+        return Math.min(MAX_DISTANCE, MAX_RELATIVE * b * b / frame.a);
     }
 
     /**
@@ -172,22 +211,31 @@ final class GeographicOffsets {
     }
 
     /**
-     * Whether the chord from p to q, whose ends lie at most the reduced distance from the ends of the arc of length
-     * at most e, stays within the allowance of it.
+     * Whether the chord from p to q, whose ends lie at most the given distance (plus {@link #DIRECT}) from the ends of
+     * an arc of length at most e, stays within the allowance of the corresponding points of that arc.
      */
-    boolean chordFits(double e, NVector p, NVector q) {
+    boolean chordFits(double e, NVector p, NVector q, double distance) {
         double c = length(p, q);
-        double t = sqrtK * d / 2;
-        double lambda = 2 * e * c * sqrtK * Math.tan(t) + k * (e * e + c * c);
-        return lambda / 8 <= allowance;
+        double h = distance + DIRECT;
+        // corresponding points are at most d0 apart by the triangle inequality, and at most d1 by the lemma with d0
+        double d0 = (h + (c + e) / 2) * ROUNDING;
+        if (!(d0 <= reach)) return false;
+        double d1 = Math.min(d0, (h + bulge(e, c, d0) / 8) * ROUNDING);
+        return bulge(e, c, d1) / 8 <= allowance;
+    }
+
+    // the bound Λ of the second derivative of the distance between corresponding points that are at most D apart
+    private double bulge(double e, double c, double D) {
+        return 2 * e * c * sqrtK * Math.tan(sqrtK * D / 2) + k * (e * e + c * c);
     }
 
     /**
-     * Whether a chord of length at most c between two points of a circle around a position stays within the
-     * allowance: with the arc E reduced to a point, &Lambda; = k c&sup2;.
+     * Whether a chord of length at most c between two points at the given distance (plus {@link #DIRECT}) from a
+     * position stays within the allowance: with the arc E reduced to that position, &Lambda; = k c&sup2;.
      */
-    boolean circleChordFits(double c) {
-        return k * c * c / 8 <= allowance;
+    boolean circleChordFits(double c, double distance) {
+        double d0 = (distance + DIRECT + c / 2) * ROUNDING;
+        return d0 <= reach && k * c * c / 8 <= allowance;
     }
 
     /**
@@ -199,7 +247,7 @@ final class GeographicOffsets {
         NVector start = direct(a, azimuth(a, b, false) + 90, distance);
         NVector end = direct(b, azimuth(a, b, true) + 90, distance);
         double e = length(a, b);
-        if (chordFits(e, start, end)) return new NVector[]{start, end};
+        if (chordFits(e, start, end, distance)) return new NVector[]{start, end};
         List<NVector> result = new ArrayList<>();
         result.add(start);
         subdivide(a, b, 0, 1, start, end, distance, result, 0);
@@ -211,7 +259,8 @@ final class GeographicOffsets {
     private void subdivide(NVector a, NVector b, double t0, double t1, NVector p0, NVector p1, double distance,
                            List<NVector> out, int depth) {
         NVector m0 = t0 == 0 ? a : at(a, b, t0), m1 = t1 == 1 ? b : at(a, b, t1);
-        if (depth > 40 || chordFits(length(m0, m1), p0, p1)) return;
+        if (chordFits(length(m0, m1), p0, p1, distance)) return;
+        if (depth == MAX_DEPTH) throw new IllegalStateException("An arc of the buffer does not subdivide");
         double t = 0.5 * (t0 + t1);
         NVector m = at(a, b, t);
         NVector pm = direct(m, azimuth(a, m, true) + 90, distance);
@@ -248,11 +297,12 @@ final class GeographicOffsets {
             boolean fits = true;
             for (int s = 1; s <= segments; s++) {
                 NVector q = s == segments ? last : direct(p, from - s * increment, r);
-                fits &= circleChordFits(length(previous, q));
+                fits &= circleChordFits(length(previous, q), r);
                 if (s < segments) out.add(q);
                 previous = q;
             }
-            if (fits || segments >= 1 << 12) return out;
+            if (fits) return out;
+            if (segments >= MAX_SEGMENTS) throw new IllegalStateException("A circle arc of the buffer does not fit");
             segments *= 2;
         }
     }

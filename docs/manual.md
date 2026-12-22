@@ -642,7 +642,8 @@ that lie on it, which do not move, and the points where its parts cross or end o
 valid. Two effects of the rounding remain: parts of the result that are within 6.4 nm of each other without
 touching can be joined (the union of two such lines), and parts thinner than that can vanish.
 
-`buffer` returns the points within a distance in metres of the geometry (|d| between 1 µm and 5,000 km, or 0), with the styles of
+`buffer` returns the points within a distance in metres of the geometry (|d| between 1 µm and 5,000 km, or 0; on a
+body smaller than the earth also at most 0.8 b²/a), with the styles of
 `BufferParameters`. A negative distance erodes the polygons. Round joins and caps are chords of true geodesic
 circles, built slightly inside: the result lies within the distance of the geometry, and contains the points
 within (1 − 10⁻³) d cos(3π/8q) − 2h − 10⁻⁷ m of it, with q the segments per quadrant and h the simplification

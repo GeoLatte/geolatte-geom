@@ -41,7 +41,9 @@ import static org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates.orienta
  * <p>The curve is the path plus the boundaries of its <em>pieces</em>, as chains: per arc of the path the
  * quadrilateral (start, its offset points, end), and per vertex the chain from the vertex through the points of the
  * curve at that vertex (the join) and back. The pieces are recorded, so that the winding number of the curves at a
- * reference position can be computed exactly ({@link GeographicBuffer}).</p>
+ * reference position can be computed exactly ({@link GeographicBuffer}). Each piece comes with a position that
+ * provably lies outside the region its chain sweeps: its winding number is counted relative to that position
+ * ({@code docs/geographic-buffer.md}, &sect;2.4).</p>
  */
 final class GeographicOffsetCurve {
 
@@ -64,24 +66,47 @@ final class GeographicOffsetCurve {
     private double[] azS, azE;
     private NVector[][] off;
     private double[] depth;
-    private NVector[][] quads;
+    private Piece[] quads;
     private byte[] kind;
     private int shortcuts, spikes;
     private BoxTree arcTree;
 
     // the curve being built, and where its pieces go
     private List<NVector> out;
-    private List<NVector[]> sink;
-    private final List<NVector[]> pieces = new ArrayList<>();
+    private List<Piece> sink;
+    private final List<Piece> pieces = new ArrayList<>();
+
+    /**
+     * A piece: a closed chain, and a position outside the region that the chain sweeps, at which its winding number
+     * is taken to be 0: the antipode of its vertex, or of a point near the middle of its arc. The region lies within
+     * a normal angle of 0.8 rad of that vertex or arc, and the position is farther away
+     * ({@code docs/geographic-buffer.md}, &sect;2.4).
+     */
+    static final class Piece {
+        final NVector[] chain;
+        final NVector outside;
+
+        Piece(NVector[] chain, NVector outside) {
+            this.chain = chain;
+            this.outside = outside;
+        }
+
+        /** The chains of the pieces. */
+        static List<NVector[]> chains(List<Piece> pieces) {
+            List<NVector[]> result = new ArrayList<>(pieces.size());
+            for (Piece p : pieces) result.add(p.chain);
+            return result;
+        }
+    }
 
     /**
      * The curve of a chunk of a path with long spikes, with its pieces.
      */
     static final class Chunk {
         final NVector[] curve;
-        final List<NVector[]> pieces;
+        final List<Piece> pieces;
 
-        Chunk(NVector[] curve, List<NVector[]> pieces) {
+        Chunk(NVector[] curve, List<Piece> pieces) {
             this.curve = curve;
             this.pieces = pieces;
         }
@@ -97,7 +122,7 @@ final class GeographicOffsetCurve {
     /**
      * The pieces of the curves computed so far, as closed chains; without those of the chunks of {@link #local}.
      */
-    List<NVector[]> pieces() {
+    List<Piece> pieces() {
         return pieces;
     }
 
@@ -254,7 +279,7 @@ final class GeographicOffsetCurve {
     // the chunk from vertex s to vertex e > s, with unwrapped indices
     private Chunk chunk(int s, int e) {
         out = new ArrayList<>(2 * (e - s) + 16);
-        List<NVector[]> own = new ArrayList<>();
+        List<Piece> own = new ArrayList<>();
         sink = own;
         out.add(p[mod(s)]);
         startPart(s);
@@ -315,7 +340,7 @@ final class GeographicOffsetCurve {
             }
         }
         NVector[] result = finish(ring);
-        if (result != null) pieces.add(result);
+        if (result != null) pieces.add(new Piece(result, antipode(c)));
         return result;
     }
 
@@ -342,7 +367,7 @@ final class GeographicOffsetCurve {
         azS = new double[k];
         azE = new double[k];
         off = new NVector[k][];
-        quads = new NVector[k][];
+        quads = new Piece[k];
         for (int j = 0; j < k; j++) {
             NVector a = p[j], b = p[next(j)];
             azS[j] = offsets.azimuth(a, b, false);
@@ -353,7 +378,8 @@ final class GeographicOffsetCurve {
             quad.add(a);
             for (NVector o : off[j]) quad.add(o);
             quad.add(b);
-            quads[j] = finish(quad);
+            NVector[] chain = finish(quad);
+            quads[j] = chain == null ? null : new Piece(chain, beyond(a, b));
         }
     }
 
@@ -419,7 +445,8 @@ final class GeographicOffsetCurve {
     /**
      * Whether the curve can take a shortcut at the inside turn at vertex i, after arc a: through the crossing point
      * of the offset arcs, if both are single chords that cross, and each offset end lies in the quadrilateral of the
-     * other arc (see the planar {@code OffsetCurve}).
+     * other arc (see the planar {@code OffsetCurve}). Both quadrilaterals must lie near the vertex and be convex,
+     * so that the piece of the shortcut lies in their union ({@code docs/geographic-buffer.md}, &sect;2.4).
      */
     private boolean canShortcut(int a, int i) {
         if (off[a].length != 2 || off[i].length != 2) return false;
@@ -429,7 +456,28 @@ final class GeographicOffsetCurve {
             return false;
         }
         return EllipsoidPredicates.edgeIntersection(sa, ea, si, ei) == SegmentIntersection.CROSSING
-                && inQuadrilateral(i, ea) && inQuadrilateral(a, si);
+                && inQuadrilateral(i, ea) && inQuadrilateral(a, si) && near(a, i) && convex(a) && convex(i);
+    }
+
+    /**
+     * Whether the vertices of the quadrilaterals of arcs a and i lie within a normal angle of acos(0.1) of their
+     * common vertex: then both lie in a convex cap around it, and the outside positions of the pieces are far from
+     * them. The bound leaves room for the rounding of the unit vectors.
+     */
+    private boolean near(int a, int i) {
+        double[] c = BoxTree.unit(p[i]);
+        for (NVector q : new NVector[]{p[a], off[a][0], off[a][1], off[i][0], off[i][1], p[next(i)]}) {
+            double[] u = BoxTree.unit(q);
+            if (!(c[0] * u[0] + c[1] * u[1] + c[2] * u[2] >= 0.1)) return false;
+        }
+        return true;
+    }
+
+    // whether the quadrilateral of arc j (start, offset start, offset end, end) turns left at every vertex
+    private boolean convex(int j) {
+        NVector a = p[j], b = p[next(j)], s = off[j][0], e = off[j][1];
+        return orientation(a, s, e) > 0 && orientation(s, e, b) > 0 && orientation(e, b, a) > 0
+                && orientation(b, a, s) > 0;
     }
 
     // whether x lies in the quadrilateral of arc j: (start, offset start, offset end, end), counterclockwise
@@ -470,6 +518,12 @@ final class GeographicOffsetCurve {
                 break;
             case STRAIGHT:
                 points.add(ea);
+                if (!offsets.circleChordFits(offsets.length(ea, si), r)) {
+                    // the offsets of the two arcs differ by more than the rounding of their azimuths (on arcs of
+                    // nanometres): through the vertex, as at an inside turn
+                    points.add(v);
+                    through = true;
+                }
                 points.add(si);
                 break;
             case CAP:
@@ -488,7 +542,26 @@ final class GeographicOffsetCurve {
         chain.addAll(points);
         chain.add(si);
         NVector[] piece = finish(chain);
-        if (piece != null) sink.add(piece);
+        if (piece != null) sink.add(new Piece(piece, antipode(v)));
+    }
+
+    // the antipode of a position
+    private static NVector antipode(NVector v) {
+        double[] u = BoxTree.unit(v);
+        return new NVector(-u[0], -u[1], -u[2]);
+    }
+
+    /**
+     * The antipode of a point of the arc from a to b that is within 0.26 rad (normal angle) of its midpoint: the
+     * normalised sum of the ends, or for an arc longer than 2.6 rad, where that sum is ill-conditioned, the point at
+     * a quarter turn from a.
+     */
+    private static NVector beyond(NVector a, NVector b) {
+        double[] u = BoxTree.unit(a), v = BoxTree.unit(b);
+        double x = u[0] + v[0], y = u[1] + v[1], z = u[2] + v[2];
+        double n = Math.sqrt(x * x + y * y + z * z);
+        if (n > 0.5) return new NVector(-x / n, -y / n, -z / n);
+        return antipode(EllipsoidConstructions.quarter(a, b));
     }
 
     private void outsideTurn(int a, int i, boolean reversal, List<NVector> points) {
@@ -536,19 +609,21 @@ final class GeographicOffsetCurve {
 
     /**
      * A counterclockwise arc around vertex i, from the end of the offset of arc a to the start of the offset of arc
-     * i, at the radius of the joins; where an offset is less deep, the curve steps out along the normal.
+     * i, at the larger offset distance of the two arcs; where an offset is less deep, the curve steps out along the
+     * normal.
      */
     private void roundJoin(int a, int i, List<NVector> points) {
         NVector v = p[i], ea = off[a][off[a].length - 1], si = off[i][0];
         double from = azE[a] + 90, total = turn(a, i);
+        double radius = depth == null ? r : Math.max(depth[a], depth[i]);
         NVector first = ea, last = si;
         points.add(ea);
-        if (depth != null && depth[a] != r) {
-            first = offsets.direct(v, from, r);
+        if (depth != null && depth[a] != radius) {
+            first = offsets.direct(v, from, radius);
             points.add(first);
         }
-        if (depth != null && depth[i] != r) last = offsets.direct(v, azS[i] + 90, r);
-        points.addAll(offsets.arc(v, first, last, from, total, quantum, r));
+        if (depth != null && depth[i] != radius) last = offsets.direct(v, azS[i] + 90, radius);
+        points.addAll(offsets.arc(v, first, last, from, total, quantum, radius));
         if (last != si) points.add(last);
         points.add(si);
     }

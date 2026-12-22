@@ -3,6 +3,8 @@ package org.geolatte.geom.cga.geographic;
 import org.geolatte.geom.*;
 import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
 import org.geolatte.geom.cga.BufferParameters;
+import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
+import org.geolatte.geom.crs.*;
 import org.geolatte.geom.geodesic.Geodesic;
 import org.geolatte.geom.geodesic.GeodesicData;
 import org.geolatte.geom.geodesic.PolygonArea;
@@ -280,6 +282,156 @@ public class GeographicBufferTest {
     @Test(expected = IllegalArgumentException.class)
     public void nanDistanceThrows() {
         GeographicBuffer.buffer(pt(0, 0), Double.NaN);
+    }
+
+    // ---- the proof of containment (docs/geographic-buffer.md, §2) ------------------------------------------------
+
+    @Test
+    public void chordsStayWithinTheAllowance() {
+        // every point of an offset chord is within the reduced distance plus the allowance of the arc, and every
+        // point of a spoke within the reduced distance plus k (a/b)^6 d^2 / 8 of its vertex; up to the tolerance of
+        // the certified distance
+        Random random = new Random(31);
+        Frame frame = Frame.of(WGS84);
+        double a = frame.a, b = a * (1 - frame.f), e2 = frame.f * (2 - frame.f);
+        double k = e2 / (2 * Math.sqrt(1 - e2)) / (a * (1 - e2));
+        int chords = 0;
+        for (int run = 0; run < 150; run++) {
+            EarthModel model = run % 5 == 0 ? EarthModel.SPHERE : EarthModel.SPHEROID;
+            double d = Math.pow(10, -6 + 12.6 * random.nextDouble());
+            GeographicOffsets offsets = new GeographicOffsets(frame, model, d);
+            double r = offsets.reduced;
+            double lon = 360 * random.nextDouble() - 180, lat = 170 * random.nextDouble() - 85;
+            NVector p = NVector.of(lon, lat);
+            double length = Math.min(1.9e7, d * Math.pow(10, -2 + 4 * random.nextDouble()));
+            GeodesicData end = Geodesic.WGS84.Direct(lat, lon, 360 * random.nextDouble(), length);
+            NVector q = NVector.of(end.lon2, end.lat2);
+            if (EllipsoidPredicates.samePosition(p, q) || EllipsoidPredicates.antipodal(p, q)) continue;
+            NVector[] o = offsets.offset(p, q, r);
+            LineString<G2D> arc = linestring(WGS84, g(p.getLon(), p.getLat()), g(q.getLon(), q.getLat()));
+            for (int j = 0; j + 1 < o.length; j++) {
+                chords++;
+                for (int s = 0; s <= 8; s++) {
+                    NVector x = GeographicOffsets.at(o[j], o[j + 1], s / 8.0);
+                    double distance = GeographicDistance.of(point(WGS84, g(x.getLon(), x.getLat())), arc, model);
+                    assertTrue(d + ": chord at " + distance, distance <= r + offsets.allowance + 1e-7 + tolerance(r));
+                }
+            }
+            double spoke = model == EarthModel.SPHERE ? 0 : k * Math.pow(a / b, 6) * d * d / 8;
+            for (NVector[] ends : new NVector[][]{{p, o[0]}, {q, o[o.length - 1]}}) {
+                Point<G2D> v = point(WGS84, g(ends[0].getLon(), ends[0].getLat()));
+                for (int s = 1; s <= 8; s++) {
+                    NVector x = GeographicOffsets.at(ends[0], ends[1], s / 8.0);
+                    double distance = GeographicDistance.of(point(WGS84, g(x.getLon(), x.getLat())), v, model);
+                    assertTrue(d + ": spoke at " + distance, distance <= r + spoke + 1e-7 + tolerance(r));
+                }
+            }
+        }
+        assertTrue(chords > 300);
+    }
+
+    // the tolerance of the certified distance at a distance
+    private static double tolerance(double distance) {
+        return GeographicDistance.TOLERANCE + GeographicDistance.RELATIVE_TOLERANCE * distance;
+    }
+
+    @Test
+    public void spokesAreAtMostTheirBoundLong() {
+        // the normal angle between a vertex and an offset point at distance h is at most (a/b^2) h, so the great
+        // elliptic arc between them is at most (a/b)^3 h long
+        Random random = new Random(32);
+        Frame frame = Frame.of(WGS84);
+        double a = frame.a, b = a * (1 - frame.f);
+        GeographicOffsets offsets = new GeographicOffsets(frame, EarthModel.SPHEROID, 5e6);
+        for (int run = 0; run < 2000; run++) {
+            NVector v = NVector.of(360 * random.nextDouble() - 180, 180 * random.nextDouble() - 90);
+            double h = Math.pow(10, -6 + 12.7 * random.nextDouble());
+            NVector p = offsets.direct(v, 360 * random.nextDouble(), h);
+            double bound = Math.pow(a / b, 3) * (h + GeographicOffsets.DIRECT);
+            assertTrue(h + ": " + offsets.rho() * GeographicOffsets.angle(v, p),
+                    offsets.rho() * GeographicOffsets.angle(v, p) <= bound * (1 + 1e-12));
+        }
+    }
+
+    @Test
+    public void theBoundaryLiesWithinTheDistance() {
+        // the vertices of the result, and the midpoints of its edges, against the certified distance
+        Random random = new Random(33);
+        G2D[] circle = new G2D[401];
+        for (int i = 0; i < 400; i++) {
+            double t = 2 * Math.PI * i / 400;
+            circle[i] = g(10 + 0.5 * Math.cos(t) / Math.cos(Math.toRadians(45)), 45 + 0.5 * Math.sin(t));
+        }
+        circle[400] = circle[0];
+        G2D[] noisy = new G2D[300];
+        for (int i = 0; i < 300; i++) {
+            noisy[i] = g(4 + i * 1.5e-4, 50 + 2e-3 * Math.sin(i / 20.0) + 5e-5 * random.nextGaussian());
+        }
+        Object[][] cases = {
+                {polygon(WGS84, ring(circle)), 5000.0, 0.1},
+                {polygon(WGS84, ring(circle)), 5000.0, 0.0},
+                {linestring(WGS84, noisy), 500.0, 0.01},
+                {linestring(WGS84, noisy), 500.0, 0.1},
+                {linestring(WGS84, g(0, 0), g(50, 30), g(120, -10)), 3e6, 0.01},
+                {linestring(WGS84, g(-80, 10), g(95, -10)), 1e6, 0.01},
+                {pt(30, 60), 5e6, 0.01},
+                {box(0, 0, 1, 1), 1.0, 0.01},
+        };
+        for (Object[] c : cases) {
+            @SuppressWarnings("unchecked") Geometry<G2D> geometry = (Geometry<G2D>) c[0];
+            double d = (Double) c[1];
+            BufferParameters parameters = BufferParameters.DEFAULT.withSimplifyFactor((Double) c[2]);
+            Geometry<G2D> buffer = checked(GeographicBuffer.buffer(geometry, d, parameters));
+            List<G2D> ps = new ArrayList<>();
+            for (G2D p : buffer.getPositions()) ps.add(p);
+            for (int i = 0; i + 1 < ps.size(); i++) {
+                NVector u = NVector.of(ps.get(i).getLon(), ps.get(i).getLat());
+                NVector v = NVector.of(ps.get(i + 1).getLon(), ps.get(i + 1).getLat());
+                List<NVector> samples = new ArrayList<>();
+                samples.add(u);
+                if (!EllipsoidPredicates.samePosition(u, v) && !EllipsoidPredicates.antipodal(u, v)) {
+                    samples.add(GeographicOffsets.at(u, v, 0.5));
+                }
+                for (NVector x : samples) {
+                    Point<G2D> point = point(WGS84, g(x.getLon(), x.getLat()));
+                    if (geometry instanceof Polygon && GeographicRelate.intersects(geometry, point)) continue;
+                    double distance = GeographicDistance.of(point, geometry, EarthModel.SPHEROID);
+                    assertTrue(d + ": " + distance + " at " + point, distance <= d + 1e-6 + 2e-9 * d);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void theDistanceIsLimitedByTheSizeOfTheEllipsoid() {
+        assertEquals(5e6, GeographicOffsets.maxDistance(Frame.of(WGS84), EarthModel.SPHEROID), 0);
+        assertEquals(5e6, GeographicOffsets.maxDistance(Frame.of(WGS84), EarthModel.SPHERE), 0);
+        // a sphere of the size of the moon: at most 0.8 of its radius
+        CoordinateReferenceSystem<G2D> moon = crs(1737400, 0);
+        Geometry<G2D> p = point(moon, g(10, 20));
+        assertEquals(0.8 * 1737400, GeographicOffsets.maxDistance(Frame.of(moon), EarthModel.SPHEROID), 1e-6);
+        assertFalse(GeographicBuffer.buffer(p, 1.3e6).isEmpty());
+        try {
+            GeographicBuffer.buffer(p, 1.4e6);
+            fail("beyond the limit");
+        } catch (IllegalArgumentException expected) {
+        }
+        // a prolate ellipsoid
+        try {
+            GeographicBuffer.buffer(point(crs(6378137, -300), g(10, 20)), 1000);
+            fail("prolate");
+        } catch (IllegalArgumentException expected) {
+        }
+    }
+
+    private static CoordinateReferenceSystem<G2D> crs(double a, double inverseFlattening) {
+        EllipsoidalCoordinateSystem2D cs = new EllipsoidalCoordinateSystem2D(
+                new GeodeticLongitudeCSAxis("lon", Unit.DEGREE), new GeodeticLatitudeCSAxis("lat", Unit.DEGREE));
+        Geographic2DCoordinateReferenceSystem crs = new Geographic2DCoordinateReferenceSystem(
+                CrsId.parse("EPSG:4326"), "test", cs);
+        crs.setDatum(new Datum(CrsId.UNDEFINED, new Ellipsoid(CrsId.UNDEFINED, "test", a, inverseFlattening), "test",
+                new double[]{0, 0, 0}));
+        return crs;
     }
 
     @Test

@@ -86,25 +86,27 @@ public final class GeographicBuffer {
      * The buffer with the given parameters and model of the earth.
      *
      * @return a Polygon or MultiPolygon, possibly empty, without Z or M
-     * @throws IllegalArgumentException if the distance is NaN, larger than 5 000 km in absolute value, or not 0 and
-     *                                  smaller than 1 &micro;m in absolute value; if the
-     *                                  unit of the CRS is not the degree, or a coordinate is invalid; or if the
-     *                                  buffer is the whole ellipsoid
+     * @throws IllegalArgumentException if the distance is NaN, larger than 5 000 km in absolute value (or than
+     *                                  0.8 b&sup2;/a, or 0.8 times the radius of the sphere, on a smaller body), or
+     *                                  not 0 and smaller than 1 &micro;m in absolute value; if the ellipsoid is
+     *                                  prolate; if the unit of the CRS is not the degree, or a coordinate is
+     *                                  invalid; or if the buffer is the whole ellipsoid
      */
     public static <P extends Position> Geometry<P> buffer(Geometry<P> geometry, double distance,
                                                           BufferParameters parameters, EarthModel model) {
         Objects.requireNonNull(geometry);
         Objects.requireNonNull(parameters);
         Objects.requireNonNull(model);
-        if (!(Math.abs(distance) <= GeographicOffsets.MAX_DISTANCE)) {
-            throw new IllegalArgumentException("The buffer distance must be at most "
-                    + GeographicOffsets.MAX_DISTANCE + " m in absolute value: " + distance);
+        Frame frame = Frame.forTopology(geometry);
+        double max = GeographicOffsets.maxDistance(frame, model);
+        if (!(Math.abs(distance) <= max)) {
+            throw new IllegalArgumentException("The buffer distance must be at most " + max
+                    + " m in absolute value: " + distance);
         }
         if (distance != 0 && Math.abs(distance) < GeographicOffsets.MIN_DISTANCE) {
             throw new IllegalArgumentException("The buffer distance must be 0, or at least "
                     + GeographicOffsets.MIN_DISTANCE + " m in absolute value: " + distance);
         }
-        Frame frame = Frame.forTopology(geometry);
         CoordinateReferenceSystem<P> crs = geometry.getCoordinateReferenceSystem();
         GeographicElements elements = GeographicElements.of(geometry);
         if (distance < 0 && elements.polygonCount() > 1
@@ -158,8 +160,8 @@ public final class GeographicBuffer {
         GeographicOffsets offsets = new GeographicOffsets(frame, model, d);
         GeographicOffsetCurve offset = new GeographicOffsetCurve(offsets, parameters);
         double r = offsets.reduced;
-        // with round joins, the input is simplified with tolerance h; a chord that cut off vertices on the side away
-        // from the buffer is offset by r - h
+        // with round joins, the input is simplified with tolerance h; a chord that cut off vertices off its great
+        // ellipse is offset by r - h
         double h = parameters.getJoin() == BufferParameters.Join.ROUND ? parameters.getSimplifyFactor() * d : 0;
         double shallow = r - h;
         GeographicSimplifier simplifier = h > 0 ? new GeographicSimplifier(h / offsets.rho()) : null;
@@ -197,9 +199,9 @@ public final class GeographicBuffer {
                         int m = s.kept.length - 1;
                         double[] depth = new double[2 * m];
                         for (int t = 0; t < m; t++) {
-                            depth[t] = s.left[t] ? shallow : r;
+                            depth[t] = cutOff(s, t) ? shallow : r;
                             // arc m + t runs back along chord m - 1 - t
-                            depth[m + t] = s.right[m - 1 - t] ? shallow : r;
+                            depth[m + t] = cutOff(s, m - 1 - t) ? shallow : r;
                         }
                         offset.line(select(vs, s.kept), depth);
                     }
@@ -208,14 +210,13 @@ public final class GeographicBuffer {
             }
             for (NVector p : elements.points) add(curves, offset.point(p), 1);
         }
-        List<NVector[]> pieces = offset.pieces();
-        PieceCounter counter = new PieceCounter(pieces);
+        PieceCounter counter = new PieceCounter(offset.pieces());
         GeographicElements input = elements;
         return GeographicElements.curves(curves, x -> {
             int depth = counter.count(x);
             for (GeographicElements u : unions) depth += GeographicOverlayGraph.depthAt(u, x);
             return GeographicOverlayGraph.depthAt(input, x) + sign * depth;
-        }, pieces);
+        }, counter.parts());
     }
 
     // the number of spikes per chunk, and the largest number of vertices between two spikes of a group
@@ -240,7 +241,7 @@ public final class GeographicBuffer {
             for (GeographicOffsetCurve.Chunk c : chunks) {
                 PieceCounter counter = new PieceCounter(c.pieces);
                 level.add(union(GeographicElements.curves(java.util.Collections.singletonList(c.curve),
-                        counter::count, c.pieces)));
+                        counter::count, counter.parts())));
             }
             while (level.size() > 1) {
                 List<GeographicElements> merged = new ArrayList<>((level.size() + 1) / 2);
@@ -288,12 +289,22 @@ public final class GeographicBuffer {
         double[] depth = new double[n];
         for (int i = 0; i < n; i++) {
             path[i] = vs[kept[reverse ? n - 1 - i : i]];
-            // arc i is chord i, or chord n - 2 - i backwards; the buffer is on the right of the path, so the offset
-            // distance is reduced if the chord cut off vertices on the left of the path
-            depth[i] = reverse ? (simplified.right[Math.floorMod(n - 2 - i, n)] ? shallow : r)
-                    : (simplified.left[i] ? shallow : r);
+            // arc i is chord i, or chord n - 2 - i backwards
+            depth[i] = cutOff(simplified, reverse ? Math.floorMod(n - 2 - i, n) : i) ? shallow : r;
         }
         offset.path(path, n, -1, -1, depth);
+    }
+
+    /**
+     * Whether chord t cut off a vertex that does not lie on its great ellipse, on either side. Its offset is then
+     * reduced by the tolerance h: its points lie within h of the part of the input that it replaces, so a point
+     * within r - h of the chord is within r of the input (see {@code docs/geographic-buffer.md}, &sect;5). Unlike
+     * the plane, vertices cut off on the side of the buffer count too: that the input then lies between the chord
+     * and its offset, so that its points stay within r, needs a separation property that is not proven on the
+     * ellipsoid.
+     */
+    private static boolean cutOff(GeographicSimplifier.Simplified simplified, int t) {
+        return simplified.left[t] || simplified.right[t];
     }
 
     /**
@@ -405,18 +416,24 @@ public final class GeographicBuffer {
     /**
      * The winding numbers of the pieces at a position, summed.
      *
-     * <p>On the sphere the winding number of a closed chain is defined up to a constant. For a piece it must be 0
-     * outside the piece, so each chain is brought into a form where "outside" is certain: it is cut into parts that
+     * <p>On the sphere the winding number of a closed chain is defined only up to a constant. That of a piece is
+     * taken relative to its outside position y, which lies outside the region that the chain sweeps
+     * ({@code docs/geographic-buffer.md}, &sect;2.4): it is then 0 wherever the piece cannot reach.</p>
+     *
+     * <p>The winding number of a chain at x relative to y is that of its parts: each chain is cut into parts that
      * each lie in an open hemisphere around a centre c, with a margin. A hemisphere is convex for edges shorter than
-     * a half turn, so the part lies in the smallest cap around c that contains its vertices. The winding number of
-     * the part is then the number of times a walk from &minus;c enters it, minus the times it leaves it, and it is 0
-     * outside that cap.</p>
+     * a half turn, so the part lies in the smallest cap around c that contains its vertices. Its winding number
+     * relative to &minus;c is the number of times a walk from &minus;c enters it, minus the times it leaves it, and
+     * it is 0 outside that cap. The count of a piece is the sum of those of its parts at x minus that sum at y;
+     * the latter is 0 unless y lies in the cap of a part, which does not happen for the pieces of the buffer.</p>
      *
      * <p>Edges longer than a quarter turn first get a vertex at a quarter turn ({@link
      * EllipsoidConstructions#quarter}), so that parts can shrink. That vertex is within 1.2&middot;10<sup>&minus;16
-     * </sup> rad of the edge; the positions at which the count is taken are farther than that from every piece
-     * (the reference position of the overlay graph). A chain is cut along the chord between two of its vertices,
-     * which the two parts traverse in opposite directions, so their counts add up to that of the chain.</p>
+     * </sup> rad of the edge. A chain is cut along the chord between two of its vertices, which the two parts
+     * traverse in opposite directions, so their counts add up to that of the chain. The positions at which the count
+     * is taken must not lie on the edge of a part: the reference position of the overlay graph avoids them
+     * ({@link #parts()}), and an outside position that lies on one is moved by 10<sup>&minus;6</sup> rad, which
+     * keeps it outside the region.</p>
      */
     private static final class PieceCounter {
         /** the least cosine of the angle between the centre of a part and its vertices */
@@ -425,9 +442,59 @@ public final class GeographicBuffer {
         /** per part: its centre (a unit vector) and the cosine of the radius of its cap, minus the margin */
         private final List<double[]> caps = new ArrayList<>();
         private final List<NVector> far = new ArrayList<>();
+        /** the sum over the pieces of the counts of their parts at their outside positions */
+        private int offset;
 
-        PieceCounter(List<NVector[]> pieces) {
-            for (NVector[] c : pieces) add(subdivided(c), 0);
+        PieceCounter(List<GeographicOffsetCurve.Piece> pieces) {
+            for (GeographicOffsetCurve.Piece p : pieces) {
+                int first = parts.size();
+                add(subdivided(p.chain), 0);
+                offset += count(outside(p.outside, first), first, parts.size());
+            }
+        }
+
+        /** The parts, as closed chains: their edges are those of the pieces, refined, and the chords between parts. */
+        List<NVector[]> parts() {
+            return parts;
+        }
+
+        int count(NVector r) {
+            return count(r, 0, parts.size()) - offset;
+        }
+
+        // the outside position y, or y moved a little if it lies on an edge of a part from index first on whose cap
+        // contains it
+        private NVector outside(NVector y, int first) {
+            for (int attempt = 0; attempt < 8; attempt++) {
+                NVector candidate = y;
+                if (attempt > 0) {
+                    double[] u = BoxTree.unit(y);
+                    u[attempt % 3] += 1e-6 * (attempt < 4 ? 1 : -1);
+                    candidate = new NVector(u[0], u[1], u[2]);
+                }
+                if (!onPart(candidate, first)) return candidate;
+            }
+            throw new IllegalStateException("No position outside a piece of the buffer avoids its parts");
+        }
+
+        // whether the position lies on an edge of a part from index first on whose cap contains it
+        private boolean onPart(NVector y, int first) {
+            double[] u = BoxTree.unit(y);
+            for (int i = first; i < parts.size(); i++) {
+                double[] cap = caps.get(i);
+                if (dot(u, cap) < cap[3]) continue;
+                NVector[] c = parts.get(i);
+                for (int j = 0; j + 1 < c.length; j++) {
+                    if (EllipsoidPredicates.orientation(c[j], c[j + 1], y) != 0) continue;
+                    if (EllipsoidPredicates.antipodal(c[j], c[j + 1])) return true;
+                    if (EllipsoidPredicates.samePosition(c[j], c[j + 1])) {
+                        if (EllipsoidPredicates.samePosition(c[j], y)) return true;
+                    } else if (EllipsoidPredicates.onEdge(c[j], c[j + 1], y)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         // the closed chain with a vertex at a quarter turn on every edge that is longer
@@ -498,10 +565,11 @@ public final class GeographicBuffer {
             return new double[]{centre[0], centre[1], centre[2], min - MARGIN};
         }
 
-        int count(NVector r) {
+        // the sum of the counts of the parts from index first to index last (exclusive) at r
+        private int count(NVector r, int first, int last) {
             double[] u = BoxTree.unit(r);
             int total = 0;
-            for (int i = 0; i < parts.size(); i++) {
+            for (int i = first; i < last; i++) {
                 double[] cap = caps.get(i);
                 if (dot(u, cap) < cap[3]) continue;      // outside the cap of the part
                 NVector[] c = parts.get(i);
