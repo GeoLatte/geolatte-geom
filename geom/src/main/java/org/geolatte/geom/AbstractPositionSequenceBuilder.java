@@ -31,13 +31,13 @@ abstract class AbstractPositionSequenceBuilder<P extends Position> implements Po
 
     protected final PositionFactory<P> factory;
     protected final double[] coords;
-    private final HorizontalCoordinateDomain horizontal;
+    private final CoordinateDomain domain;
     private int numAdded = 0;
 
     public AbstractPositionSequenceBuilder(PositionFactory<P> factory) {
         if (factory == null) throw new IllegalArgumentException("Require a non-null Coordinate reference system.");
         this.factory = factory;
-        this.horizontal = HorizontalCoordinateDomain.of(factory);
+        this.domain = CoordinateDomain.of(factory);
         this.coords = new double[factory.getCoordinateDimension()];
     }
 
@@ -46,7 +46,7 @@ abstract class AbstractPositionSequenceBuilder<P extends Position> implements Po
         if (coordinates.length < this.factory.getCoordinateDimension())
             throw new IllegalArgumentException(String.format("Parameter must be array of length %d", factory.getCoordinateDimension()));
         int dimension = factory.getCoordinateDimension();
-        double first = dimension >= 2 ? horizontal.normalizeX(coordinates[0], coordinates[1]) : coordinates[0];
+        double first = dimension >= 2 ? domain.normalizeX(coordinates[0], coordinates[1]) : coordinates[0];
         addCoordinate(first);
         for (int i = 1; i < dimension; i++) {
             addCoordinate(coordinates[i]);
@@ -60,7 +60,11 @@ abstract class AbstractPositionSequenceBuilder<P extends Position> implements Po
         if (pos.isEmpty()) {
             throw new IllegalArgumentException("Cannot add an empty position to a position sequence");
         }
-        horizontal.requireSameUnits(pos.horizontal);
+        // A builder for a base class can receive a position with extra axes.
+        var retainedUnits = pos.domain.withOptionalUnits(
+                factory.hasZComponent() ? pos.domain.zUnit() : domain.zUnit(),
+                factory.hasMComponent() ? pos.domain.mUnit() : domain.mUnit());
+        domain.requireSameUnits(retainedUnits);
         if (pos.getCoordinateDimension() < coords.length) Arrays.fill(coords, 0);
         return add(pos.toArray(coords));
     }

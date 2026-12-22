@@ -25,7 +25,7 @@ public class G3D extends G2D {
         return getCoordinate(2);
     }
 
-    G3D(HorizontalCoordinateDomain units, double... coordinates) {
+    G3D(CoordinateDomain units, double... coordinates) {
         super(units, coordinates);
     }
 

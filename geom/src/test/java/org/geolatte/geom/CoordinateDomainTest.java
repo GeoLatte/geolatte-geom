@@ -16,13 +16,102 @@ import java.util.List;
 import static org.geolatte.geom.builder.DSL.*;
 import static org.junit.Assert.*;
 
-public class HorizontalCoordinateDomainTest {
+public class CoordinateDomainTest {
     private static final AngularUnit GRAD = new AngularUnit(CrsId.valueOf(9105), "grad", Math.PI / 200);
 
     private static Geographic2DCoordinateReferenceSystem geographic(AngularUnit longitude, AngularUnit latitude) {
         return new Geographic2DCoordinateReferenceSystem(CrsId.UNDEFINED, "test",
                 new EllipsoidalCoordinateSystem2D(new GeodeticLatitudeCSAxis("latitude", latitude),
                         new GeodeticLongitudeCSAxis("longitude", longitude)));
+    }
+
+    @Test
+    public void repeatedConstructionSharesTheFactoryAndDomainOfItsCrs() {
+        var feet = new LinearUnit(CrsId.valueOf(9002), "foot", 0.3048);
+        var crs = CoordinateReferenceSystems.mkProjected(feet);
+        var first = Positions.mkPosition(crs, 1, 2);
+        var second = Positions.mkPosition(crs, 3, 4);
+        var sequence = PositionSequenceBuilders.fixedSized(1, crs).add(5, 6).toPositionSequence();
+        assertSame(Positions.getFactoryFor(crs), sequence.getPositionFactory());
+        assertSame(first.domain, second.domain);
+        assertSame(first.domain, sequence.first().domain);
+        assertSame(first.domain, CoordinateDomain.of(crs));
+        assertNotEquals(new C2D(1, 2), first);
+    }
+
+    @Test
+    public void equalityRetainsVerticalAndMeasureUnitsIndependently() {
+        var foot = new LinearUnit(CrsId.valueOf(9002), "foot", 0.3048);
+        var base = CoordinateReferenceSystems.WGS84;
+        var zFeet = CoordinateReferenceSystems.mkCoordinateReferenceSystem(base, foot, Unit.METER, G3DM.class);
+        var mFeet = CoordinateReferenceSystems.mkCoordinateReferenceSystem(base, Unit.METER, foot, G3DM.class);
+        var defaults = new G3DM(1, 2, 3, 4);
+        var a = point(zFeet, Positions.mkPosition(zFeet, 1, 2, 3, 4));
+        var b = point(mFeet, Positions.mkPosition(mFeet, 1, 2, 3, 4));
+        assertNotEquals(defaults, a.getPosition());
+        assertNotEquals(defaults, b.getPosition());
+        assertNotEquals(a.getPosition(), b.getPosition());
+        assertNotEquals(a.getPositions(), b.getPositions());
+        assertThrows(IllegalArgumentException.class, () -> point(zFeet, b.getPosition()));
+        var copy = Positions.copy(b.getPositions(), G3DM.class);
+        assertEquals(b.getPositions(), copy);
+        assertEquals(b.getPositions().hashCode(), copy.hashCode());
+        assertEquals(b.getPosition().hashCode(), copy.first().hashCode());
+        var measured = CoordinateReferenceSystems.addLinearSystem(base, G2DM.class, foot);
+        assertEquals(Positions.mkPosition(measured, 1, 2, 4), Positions.copy(copy, G2DM.class).first());
+        assertNotEquals(new G2DM(1, 2, 4), Positions.copy(copy, G2DM.class).first());
+        assertEquals(new G3D(1, 2, 3), Positions.copy(copy, G3D.class).first());
+        assertEquals(new G2D(1, 2), PositionSequenceBuilders.fixedSized(1, G2D.class)
+                .add(a.getPosition()).toPositionSequence().first());
+        assertEquals(Positions.mkPosition(zFeet), Positions.mkPosition(mFeet));
+    }
+
+    @Test
+    public void cartesianUnitsDefaultToMetresAndFollowEachCrsAxis() {
+        var foot = new LinearUnit(CrsId.valueOf(9002), "foot", 0.3048);
+        var metres = CoordinateReferenceSystems.PROJECTED_2D_METER;
+        var feet = CoordinateReferenceSystems.mkProjected(foot);
+        var mixed = new ProjectedCoordinateReferenceSystem(CrsId.UNDEFINED, "X in feet, Y in metres",
+                feet.getGeographicCoordinateSystem(), feet.getProjection(), feet.getParameters(),
+                new CartesianCoordinateSystem2D(new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Unit.METER),
+                        new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, foot)));
+        var origin = new C2D(0, 0);
+        assertEquals(origin, Positions.mkPosition(metres, 0, 0));
+        var inFeet = Positions.mkPosition(feet, 0, 0);
+        var inMixedUnits = Positions.mkPosition(mixed, 0, 0);
+        assertNotEquals(origin, inFeet);
+        assertNotEquals(origin, inMixedUnits);
+        assertNotEquals(inFeet, inMixedUnits);
+        var sequence = PositionSequenceBuilders.fixedSized(1, mixed).add(0, 0).toPositionSequence();
+        assertEquals(inMixedUnits, sequence.first());
+        assertEquals(inMixedUnits.hashCode(), sequence.first().hashCode());
+        assertEquals(sequence, Positions.copy(sequence, C2D.class));
+        assertNotEquals(sequence, point(feet, inFeet).getPositions());
+        assertThrows(IllegalArgumentException.class, () -> point(mixed, origin));
+
+        var measured = CoordinateReferenceSystems.addLinearSystem(mixed, C2DM.class, Unit.METER);
+        assertEquals(Positions.mkPosition(measured, 0, 0, 2),
+                Positions.copy(sequence, C2DM.class, 2).first());
+    }
+
+    @Test
+    public void equalityChecksEachAngularUnitEvenAtTheOrigin() {
+        var degrees = CoordinateReferenceSystems.WGS84;
+        var origin = new Point<>(g(0, 0), degrees);
+        for (var crs : List.of(geographic(GRAD, Unit.DEGREE), geographic(Unit.DEGREE, Unit.RADIAN))) {
+            var other = point(crs, Positions.mkPosition(crs, 0, 0));
+            assertNotEquals(origin.getPosition(), other.getPosition());
+            assertNotEquals(origin.getPositions(), other.getPositions());
+            assertFalse(GeometryEquality.withinTolerance(100).equals(origin, other));
+
+            var empty = new Point<>(crs);
+            var emptyDegrees = new Point<>(degrees);
+            assertEquals(emptyDegrees.getPosition(), empty.getPosition());
+            assertEquals(emptyDegrees.getPosition().hashCode(), empty.getPosition().hashCode());
+            assertEquals(emptyDegrees.getPositions(), empty.getPositions());
+            assertEquals(emptyDegrees.getPositions().hashCode(), empty.getPositions().hashCode());
+            assertNotEquals(emptyDegrees, empty);
+        }
     }
 
     @Test

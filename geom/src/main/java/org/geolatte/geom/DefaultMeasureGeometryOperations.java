@@ -40,7 +40,6 @@ import static org.geolatte.geom.crs.CoordinateReferenceSystems.hasVerticalAxis;
  */
 public class DefaultMeasureGeometryOperations implements MeasureGeometryOperations {
 
-    private final static PositionEquality pntEq = new ExactPositionEquality();
 
     @Override
     public <P extends C2D & Measured> Geometry<P> locateAlong(final Geometry<P> geometry, final double mValue) {

@@ -121,7 +121,7 @@ public class PolygonTest {
         shell = new LinearRing<>( shellPoints3, crs);
         Polygon<C2D> polygon3 = new Polygon<>(shell, inner);
 
-        assertTrue(new GeometryPositionEquality().equals(null, null));
+        assertTrue(GeometryEquality.exact().equals(null, null));
 		assertNotEquals( null, polygon1 );
 
 		assertEquals( polygon1, polygon2 );

@@ -92,7 +92,7 @@ public class Vector {
         for (int i = 0; i < dim; i++) {
             result[i] = p0.getCoordinate(i) + p1.getCoordinate(i);
         }
-        return (P) Positions.mkPosition(p0.getClass(), result);
+        return Positions.getFactoryFor(p0).mkPosition(result);
     }
 
     /**
@@ -110,7 +110,7 @@ public class Vector {
         for (int i = 0; i < dim; i++) {
             result[i] = p0.getCoordinate(i) - p1.getCoordinate(i);
         }
-        return (P) Positions.mkPosition(p0.getClass(), result);
+        return Positions.getFactoryFor(p0).mkPosition(result);
     }
 
     /**
@@ -128,7 +128,7 @@ public class Vector {
         double h = crds[0];
         crds[0] = -crds[1];
         crds[1] = h;
-        return (P) Positions.mkPosition(p.getClass(), crds);
+        return Positions.getFactoryFor(p).mkPosition(crds);
     }
 
 

@@ -30,21 +30,21 @@ abstract public class Position{
 
     private static final double[] EMPTY_COORDINATES = new double[0];
     private final double[] coords;
-    final HorizontalCoordinateDomain horizontal;
+    final CoordinateDomain domain;
 
     /**
      * Constructs an instance with the specified coordinates
 	 */
     protected Position(double... coords) {
-        this(HorizontalCoordinateDomain.CARTESIAN, coords);
+        this(CoordinateDomain.CARTESIAN, coords);
     }
 
-    Position(HorizontalCoordinateDomain horizontal, double... coords) {
-        this.horizontal = horizontal;
+    Position(CoordinateDomain domain, double... coords) {
+        this.domain = domain;
         this.coords = coords.length == 0 ? EMPTY_COORDINATES : Arrays.copyOf(coords, getCoordinateDimension());
         if (this.coords.length >= 2) {
             if (coords.length < 2) throw new IllegalArgumentException("Both horizontal ordinates are required");
-            this.coords[0] = horizontal.normalizeX(this.coords[0], this.coords[1]);
+            this.coords[0] = domain.normalizeX(this.coords[0], this.coords[1]);
         }
     }
 
@@ -113,17 +113,19 @@ abstract public class Position{
         return getCoordinate(axis.getNormalOrder());
     }
 
-    /** Two positions are equal if they have the same runtime class and equal coordinate arrays. */
+    /** Compares the runtime class, stored ordinates, and, for non-empty positions, units on all corresponding axes. */
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
-        return Arrays.equals(coords, ((Position) o).coords);
+        Position other = (Position) o;
+        return Arrays.equals(coords, other.coords) && (isEmpty() || domain.equals(other.domain));
     }
 
     @Override
     public int hashCode() {
-        return Arrays.hashCode(coords);
+        int hash = 31 * getClass().hashCode() + Arrays.hashCode(coords);
+        return isEmpty() ? hash : 31 * hash + domain.hashCode();
     }
 
     @Override

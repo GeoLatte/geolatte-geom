@@ -37,7 +37,8 @@ public interface PositionSequenceBuilder<P extends Position> {
      *
      * <p>Supply finite X and Y in normalized axis order. For geographic tuples, supply
      * longitude then latitude in degrees for a class-only builder or in the horizontal
-     * axis units for a CRS-aware builder. See {@link G2D} for angular limits.</p>
+     * axis units for a CRS-aware builder. Cartesian X and Y use metres for a class-only builder
+     * or the corresponding linear axis units for a CRS-aware builder. See {@link G2D} for angular limits.</p>
      * @throws IllegalArgumentException if horizontal coordinates are invalid or the tuple is too short
      * @param coordinates the coordinates of the <code>Position</code> that is added
      * @return this instance
@@ -51,7 +52,7 @@ public interface PositionSequenceBuilder<P extends Position> {
 
     /**
      * Adds a non-empty {@link Position} to the <code>PositionSequence</code> being built.
-     * @throws IllegalArgumentException if the position is empty or has incompatible horizontal units
+     * @throws IllegalArgumentException if the position is empty or has incompatible axis units
      * @param position the position that is added
      * @return this instance
      */

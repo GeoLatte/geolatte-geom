@@ -163,10 +163,41 @@ public class PointTest {
     }
 
     @Test
+    public void toleranceUsesAxisRolesAndIncludesEachBoundary() {
+        var eq = GeometryEquality.withinTolerance(1, 2, 4);
+        assertTrue(eq.equals(point3DM, point(crsZM, c(2, 3, 5, 8))));
+        assertFalse(eq.equals(point3DM, point(crsZM, c(2, 3, Math.nextUp(5d), 8))));
+        assertTrue(eq.equals(point2DM, point(crsM, cM(2, 3, 7))));
+        assertFalse(eq.equals(point2DM, point(crsM, cM(2, 3, Math.nextUp(7d)))));
+        assertFalse(eq.equals(point2D, point(crs, c(Math.nextUp(2d), 3))));
+        assertFalse(eq.equals(point2D, point(crs, c(2, Math.nextUp(3d)))));
+    }
+
+    @Test
+    public void toleranceHandlesSignedZeroAndNonFiniteOptionalOrdinates() {
+        var eq = GeometryEquality.withinTolerance(0);
+        var first = point(crsZM, c(-0.0, 0, Double.NaN, Double.POSITIVE_INFINITY));
+        var second = point(crsZM, c(+0.0, 0, Double.NaN, Double.POSITIVE_INFINITY));
+        assertTrue(eq.equals(first, second));
+        assertFalse(GeometryEquality.exact().equals(first, second));
+        assertFalse(eq.equals(first, point(crsZM, c(0, 0, 1, Double.POSITIVE_INFINITY))));
+        assertFalse(eq.equals(first, point(crsZM, c(0, 0, Double.NaN, Double.NEGATIVE_INFINITY))));
+    }
+
+    @Test
+    public void invalidTolerancesAreRejectedAtConstruction() {
+        for (double invalid : new double[]{-1, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> GeometryEquality.withinTolerance(invalid));
+            assertThrows(IllegalArgumentException.class, () -> GeometryEquality.withinTolerance(0, invalid, 0));
+            assertThrows(IllegalArgumentException.class, () -> GeometryEquality.withinTolerance(0, 0, invalid));
+        }
+    }
+
+    @Test
     public void testPointEquality() {
-        GeometryPositionEquality eq2D = new GeometryPositionEquality(new ExactPositionEquality());
+        GeometryEquality exact = GeometryEquality.exact();
         assertEquals(point3DM, point(crsZM, c(1, 2, 3, 4)));
-        assertTrue(eq2D.equals(point2D, point(crs, c(1, 2))));
+        assertTrue(exact.equals(point2D, point(crs, c(1, 2))));
         assertNotEquals(point2D, emptyPoint);
     }
 

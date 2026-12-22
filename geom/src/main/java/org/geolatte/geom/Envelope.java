@@ -41,9 +41,9 @@ public class Envelope<P extends Position> {
     public Envelope(P lowerLeft, P upperRight, CoordinateReferenceSystem<P> crs) {
         this(lowerLeft.getCoordinate(0), lowerLeft.getCoordinate(1), upperRight.getCoordinate(0), upperRight.getCoordinate(1), crs);
         if (!isEmpty()) {
-            var units = HorizontalCoordinateDomain.of(crs);
-            units.requireSameUnits(lowerLeft.horizontal);
-            units.requireSameUnits(upperRight.horizontal);
+            var units = CoordinateDomain.of(crs);
+            units.requireSameHorizontalUnits(lowerLeft.domain);
+            units.requireSameHorizontalUnits(upperRight.domain);
         }
     }
 
@@ -71,9 +71,9 @@ public class Envelope<P extends Position> {
             this.upperRight = this.lowerLeft;
             return;
         }
-        var horizontal = HorizontalCoordinateDomain.of(crs);
-        minC1 = horizontal.normalizeX(minC1, minC2);
-        maxC1 = horizontal.normalizeX(maxC1, maxC2);
+        var domain = CoordinateDomain.of(crs);
+        minC1 = domain.normalizeX(minC1, minC2);
+        maxC1 = domain.normalizeX(maxC1, maxC2);
         this.lowerLeft = corner(Math.min(minC1, maxC1), Math.min(minC2, maxC2));
         this.upperRight = corner(Math.max(minC1, maxC1), Math.max(minC2, maxC2));
     }
@@ -255,7 +255,7 @@ public class Envelope<P extends Position> {
         if (!p.getClass().equals(this.getCoordinateReferenceSystem().getPositionClass()))
             throw new IllegalArgumentException("Position and envelope of different types");
         if (isEmpty() || p.isEmpty()) return false;
-        lowerLeft.horizontal.requireSameUnits(p.horizontal);
+        lowerLeft.domain.requireSameHorizontalUnits(p.domain);
         return getMinC0() <= p.getCoordinate(0) &&
                 getMaxC0() >= p.getCoordinate(0) &&
                 getMinC1() <= p.getCoordinate(1) &&

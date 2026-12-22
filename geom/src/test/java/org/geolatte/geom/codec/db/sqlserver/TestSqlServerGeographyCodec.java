@@ -3,7 +3,6 @@ package org.geolatte.geom.codec.db.sqlserver;
 import org.geolatte.geom.ByteBuffer;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.GeometryEquality;
-import org.geolatte.geom.GeometryPositionEquality;
 import org.geolatte.geom.codec.testcases.XmlDatabaseCodecTestCases;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -26,7 +25,7 @@ public class TestSqlServerGeographyCodec {
 
     static final XmlDatabaseCodecTestCases testCases = XmlDatabaseCodecTestCases.fromResource("sqlserver-geography-test-data.xml");
 
-    final GeometryEquality geometricEquality = new GeometryPositionEquality();
+    final GeometryEquality geometricEquality = GeometryEquality.exact();
 
     private final String message;
     private final Geometry<?> expected;

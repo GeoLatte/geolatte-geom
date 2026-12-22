@@ -1,44 +1,13 @@
 package org.geolatte.geom;
 
-/** Materializes built-in geographic positions in the angular units of their source sequence. */
-record GeographicPositionFactory<P extends Position>(PositionFactory<P> base, HorizontalCoordinateDomain units)
-        implements PositionFactory<P> {
+import java.io.Serial;
+import java.io.Serializable;
 
-    @Override
-    public P mkPosition(double... coordinates) {
-        if (coordinates.length != 0 && coordinates.length < getCoordinateDimension()) {
-            throw new IllegalArgumentException("Too few ordinates for " + forClass().getSimpleName());
-        }
-        Class<P> type = forClass();
-        if (type == G2D.class) return type.cast(new G2D(units, coordinates));
-        if (type == G3D.class) return type.cast(new G3D(units, coordinates));
-        if (type == G2DM.class) return type.cast(new G2DM(units, coordinates));
-        if (type == G3DM.class) return type.cast(new G3DM(units, coordinates));
-        throw new IllegalArgumentException("Unsupported geographic position type: " + type);
-    }
-
-    @Override
-    public Class<P> forClass() {
-        return base.forClass();
-    }
-
-    @Override
-    public int getCoordinateDimension() {
-        return base.getCoordinateDimension();
-    }
-
-    @Override
-    public boolean hasZComponent() {
-        return base.hasZComponent();
-    }
-
-    @Override
-    public boolean hasMComponent() {
-        return base.hasMComponent();
-    }
-
-    @Override
-    public int getMComponentIndex() {
-        return base.getMComponentIndex();
+/** Reads position sequences serialized before Cartesian positions retained their horizontal units. */
+record GeographicPositionFactory<P extends Position>(PositionFactory<P> base, CoordinateDomain units)
+        implements Serializable {
+    @Serial
+    private Object readResolve() {
+        return new UnitAwarePositionFactory<>(base, units);
     }
 }

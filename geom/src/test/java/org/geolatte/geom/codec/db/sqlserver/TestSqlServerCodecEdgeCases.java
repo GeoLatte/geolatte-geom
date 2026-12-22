@@ -2,7 +2,6 @@ package org.geolatte.geom.codec.db.sqlserver;
 
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.GeometryEquality;
-import org.geolatte.geom.GeometryPositionEquality;
 import org.geolatte.geom.LineString;
 import org.geolatte.geom.Position;
 import org.geolatte.geom.codec.Wkt;
@@ -39,7 +38,7 @@ public class TestSqlServerCodecEdgeCases {
     private static final int MULTIPOINT = 4;
     private static final int GEOMETRYCOLLECTION = 7;
 
-    private final GeometryEquality geometryEquality = new GeometryPositionEquality();
+    private final GeometryEquality geometryEquality = GeometryEquality.exact();
 
     // --- [MS-SSCLRT] 3.1.3: a NULL Z value ---
 

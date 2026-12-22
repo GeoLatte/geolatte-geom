@@ -47,9 +47,9 @@ public class Box<P extends Position> {
             throw new IllegalArgumentException("Both box corners must be empty or both populated");
         }
         if (!lowerLeft.isEmpty()) {
-            var units = HorizontalCoordinateDomain.of(crs);
-            units.requireSameUnits(lowerLeft.horizontal);
-            units.requireSameUnits(upperRight.horizontal);
+            var units = CoordinateDomain.of(crs);
+            units.requireSameUnits(lowerLeft.domain);
+            units.requireSameUnits(upperRight.domain);
             for (int i = 0; i < crs.getCoordinateDimension(); i++) {
                 double lower = lowerLeft.getCoordinate(i);
                 double upper = upperRight.getCoordinate(i);
@@ -207,7 +207,7 @@ public class Box<P extends Position> {
         if (!p.getClass().equals(this.getCoordinateReferenceSystem().getPositionClass()))
             throw new IllegalArgumentException("Position and box have different position types");
         if (isEmpty() || p.isEmpty()) return false;
-        lowerLeft.horizontal.requireSameUnits(p.horizontal);
+        lowerLeft.domain.requireSameUnits(p.domain);
         for(int i = 0; i < getCoordinateDimension(); i++) {
             double coordinate = p.getCoordinate(i);
             if (!(lowerLeft.getCoordinate(i) <= coordinate && coordinate <= upperRight.getCoordinate(i))) {

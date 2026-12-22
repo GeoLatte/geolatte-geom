@@ -8,6 +8,10 @@ package org.geolatte.geom;
  */
 public class C3D extends C2D {
 
+    C3D(CoordinateDomain units, double... coordinates) {
+        super(units, coordinates);
+    }
+
     public C3D() {
         super();
     }

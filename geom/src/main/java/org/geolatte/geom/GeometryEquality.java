@@ -21,22 +21,91 @@
 
 package org.geolatte.geom;
 
-/**
- * A test for equality of <code>Geometry</code>s.
- *
- * @author Karel Maesen, Geovise BVBA
- *         creation-date: 4/13/12
- */
+import java.util.Objects;
+import java.util.function.BiPredicate;
+
+/** Ordered, structural geometry comparison. Both operands may be null. */
+@FunctionalInterface
 public interface GeometryEquality {
 
-    /**
-     * Checks whether the first geometry equals
-     * the second, for some definition of equality.
-     *
-     * @param first a <code>Geometry</code>
-     * @param second a second <code>Geometry</code>
-     * @return true if and only if both both <code>Geometry</code>s are equal.
-     */
-    public <P extends Position> boolean equals(Geometry<P> first, Geometry<P> second);
+    boolean equals(Geometry<?> first, Geometry<?> second);
 
+    /** Uses the same exact comparison as {@link Geometry#equals(Object)}. */
+    static GeometryEquality exact() {
+        return StructuralEquality.EXACT;
+    }
+
+    /** Applies the same absolute tolerance to every ordinate. */
+    static GeometryEquality withinTolerance(double tolerance) {
+        return withinTolerance(tolerance, tolerance, tolerance);
+    }
+
+    /**
+     * Compares corresponding ordinates in their stored units, including the tolerance boundary.
+     * XY applies independently to both horizontal axes. Z and M apply only to their respective axes.
+     * Signed zeros match, NaNs match each other, and infinities match only with the same sign.
+     * Geometry type, position class, CRS, and component order must agree as for exact equality.
+     * @throws IllegalArgumentException if any tolerance is negative or non-finite
+     */
+    static GeometryEquality withinTolerance(double xyTolerance, double zTolerance, double mTolerance) {
+        var tolerance = new OrdinateTolerances(xyTolerance, zTolerance, mTolerance);
+        return new StructuralEquality(tolerance::matches);
+    }
+}
+
+record StructuralEquality(BiPredicate<PositionSequence<?>, PositionSequence<?>> positions) implements GeometryEquality {
+    static final GeometryEquality EXACT = new StructuralEquality(Objects::equals);
+
+    @Override
+    public boolean equals(Geometry<?> first, Geometry<?> second) {
+        if (first == second) return true;
+        if (first == null || second == null || first.getGeometryType() != second.getGeometryType()
+                || first.getPositionClass() != second.getPositionClass()
+                || !first.getCoordinateReferenceSystem().equals(second.getCoordinateReferenceSystem())) return false;
+        if (first.isEmpty() || second.isEmpty()) return first.isEmpty() && second.isEmpty();
+        if (first instanceof Complex<?, ?> left) {
+            if (!(second instanceof Complex<?, ?> right)) return false;
+            if (left.getNumGeometries() != right.getNumGeometries()) return false;
+            var members = right.iterator();
+            for (var member : left) {
+                if (!equals(member, members.next())) return false;
+            }
+            return true;
+        }
+        return !(second instanceof Complex<?, ?>) && positions.test(first.getPositions(), second.getPositions());
+    }
+}
+
+record OrdinateTolerances(double xy, double z, double m) {
+    OrdinateTolerances {
+        validate(xy);
+        validate(z);
+        validate(m);
+    }
+
+    private static void validate(double tolerance) {
+        if (!Double.isFinite(tolerance) || tolerance < 0) {
+            throw new IllegalArgumentException("Expected a finite non-negative tolerance: " + tolerance);
+        }
+    }
+
+    boolean matches(PositionSequence<?> first, PositionSequence<?> second) {
+        if (first.size() != second.size()) return false;
+        var left = new AbstractPositionSequence.CoordinateCursor(first);
+        var right = new AbstractPositionSequence.CoordinateCursor(second);
+        int measure = first.getPositionFactory().getMComponentIndex();
+        for (int i = 0; i < first.size(); i++) {
+            double[] a = left.next();
+            double[] b = right.next();
+            for (int axis = 0; axis < a.length; axis++) {
+                double tolerance = axis < 2 ? xy : (axis == measure ? m : z);
+                if (!within(a[axis], b[axis], tolerance)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean within(double first, double second, double tolerance) {
+        return Double.compare(first, second) == 0 || Math.abs(first - second) <= tolerance;
+    }
 }

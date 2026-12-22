@@ -54,3 +54,62 @@ into a geometry with the same CRS preserves that value and unit.
 matching CRS. When building a sequence from raw ordinates, pass the CRS to
 the version 2 builder in place of its position class. This lets the library
 apply the range checks even before the sequence belongs to a geometry.
+
+## Interpret Cartesian horizontal coordinates in metres or the units of the CRS
+
+Cartesian constructors, `DSL.c`, `DSL.cM`, and factories or builders selected
+by position class use metres for X and Y. CRS-aware construction uses each
+horizontal axis's linear unit, including for a compound CRS. The values stay in
+those units when copied or extracted from a geometry or sequence. Supplying a
+position with incompatible axis units raises `IllegalArgumentException`.
+
+Class-only constructors and builders use metres for Z and M. CRS-aware construction
+retains the vertical and measure units independently, including when M is the third
+ordinate of an XYM position.
+
+## Exact equality
+
+Two non-empty positions are equal when they have the same runtime position
+class, use equal units on every corresponding axis, and have exactly equal
+stored ordinates. This includes the units of Z and M whenever those axes are present. For example, geographic positions at (0, 0) in
+degrees, radians, and grads are pairwise unequal. Two empty positions compare
+equal when their position classes match.
+
+Position sequences follow the same class and unit rules. Compare positions in
+iteration order, irrespective of how a sequence is stored or split into child
+sequences. For empty sequences only the position class matters. Position and
+sequence hash codes must follow these equality rules, including all axis
+units whenever equality considers them.
+
+For geometries, Java `equals` and `GeometryEquality.exact()` must agree.
+Require the same geometry type, position class, and equal CRS. Compare
+vertices, rings, and collection members in order, preserving their boundaries.
+Two empty geometries with the same type, position class, and CRS compare equal.
+This includes an empty collection and one of the same type containing only
+empty members. Topological equality is a separate geometry operation.
+
+Compare stored ordinates with `Double.compare`. This distinguishes signed
+zeros and treats two NaNs on an optional Z or M axis as equal. Longitudes at
+opposite ends of the stored range (for example, −180° and +180°) are distinct.
+
+## Geometry equality within tolerance
+
+Provide both `GeometryEquality.withinTolerance(double tolerance)` and
+`GeometryEquality.withinTolerance(double xyTolerance, double zTolerance, double mTolerance)`.
+The single-argument overload supplies the same value for all three tolerances.
+Each supplied tolerance must be finite and non-negative, including tolerances
+for axes absent from the geometry.
+
+Apply the same geometry type, position class, CRS, structure, and emptiness
+rules as exact equality. For each pair of corresponding finite ordinates,
+accept an absolute difference up to and including the tolerance for that axis.
+Apply `xyTolerance` independently to X and Y (longitude and latitude), each in
+its stored unit. Apply `zTolerance` to height and `mTolerance` to measure
+where present. In particular, the third ordinate of an XYM position uses
+`mTolerance`. Compare longitude directly across the stored range, without
+wrapping at the antimeridian.
+
+Signed zeros are within zero tolerance. On optional axes, NaN matches only NaN,
+and an infinity matches only an infinity of the same sign. Tolerance-based
+comparison can be non-transitive, so it is a separate predicate from Java
+`equals` and has no corresponding hash code contract.

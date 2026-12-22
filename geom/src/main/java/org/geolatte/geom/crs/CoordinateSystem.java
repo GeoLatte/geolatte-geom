@@ -59,7 +59,7 @@ abstract public class CoordinateSystem<P extends Position> implements Serializab
         for (CoordinateSystemAxis axis : axes) {
             if (axis == null) throw new IllegalArgumentException("Null axes are not allowed");
         }
-        this.axes = axes;
+        this.axes = axes.clone();
     }
 
     abstract public Class<P> getPositionClass();

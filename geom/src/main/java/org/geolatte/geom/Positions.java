@@ -22,6 +22,7 @@
 package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
+import org.geolatte.geom.crs.Unit;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -51,7 +52,7 @@ public class Positions {
 	}
 
 	/**
-	 * Creates a position by class. Geographic longitude and latitude are in degrees
+	 * Creates a position by class. Cartesian X and Y are in metres. Geographic longitude and latitude are in degrees
 	 * and follow the ranges and normalization of {@link G2D}.
 	 *
 	 * The coordinates array should be in normalized order. See
@@ -67,7 +68,7 @@ public class Positions {
 	}
 
     /**
-     * Creates a position using the horizontal axis units of the supplied CRS, including the
+     * Creates a position using the axis units of the supplied CRS, including the
      * geographic base of a compound CRS. Supply longitude before latitude. Geographic limits
      * and normalization are described by {@link G2D}. Getters retain the supplied units.
      * @throws IllegalArgumentException if a horizontal ordinate is non-finite or outside its angular range
@@ -76,19 +77,19 @@ public class Positions {
         return getFactoryFor(crs).mkPosition(coordinates);
     }
 
-    /** Returns the factory for the position type and horizontal axis units of the CRS. */
+    /** Returns the factory for the position type and axis units of the CRS. */
     public static <P extends Position> PositionFactory<P> getFactoryFor(CoordinateReferenceSystem<P> crs) {
-        return inUnits(getFactoryFor(crs.getPositionClass()), HorizontalCoordinateDomain.of(crs));
+        return crs.getPositionFactory();
     }
 
-    /** Returns a factory for the runtime type and horizontal axis units of the given position. */
+    /** Returns a factory for the runtime type and axis units of the given position. */
     @SuppressWarnings("unchecked")
     public static <P extends Position> PositionFactory<P> getFactoryFor(P position) {
-        return inUnits(getFactoryFor((Class<P>) position.getClass()), position.horizontal);
+        return inUnits(getFactoryFor((Class<P>) position.getClass()), position.domain);
     }
 
-    private static <P extends Position> PositionFactory<P> inUnits(PositionFactory<P> factory, HorizontalCoordinateDomain units) {
-        return units.equals(HorizontalCoordinateDomain.of(factory)) ? factory : new GeographicPositionFactory<>(factory, units);
+    static <P extends Position> PositionFactory<P> inUnits(PositionFactory<P> factory, CoordinateDomain units) {
+        return units.equals(CoordinateDomain.of(factory)) ? factory : new UnitAwarePositionFactory<>(factory, units);
     }
 
 	/**
@@ -136,7 +137,7 @@ public class Positions {
 	/**
 	 * Copies the source positions to a new PositionSequence.
 	 *
-	 * <P>Geographic-to-geographic copies retain the horizontal axis units of the source.
+	 * <P>Copies within the same horizontal coordinate family retain the axis units of the source.
 	 * If the target position class has a larger coordinate
 	 * dimensions then the source, the specified defaultValue is used for the missing coordinate values.</p>
 	 *
@@ -152,43 +153,59 @@ public class Positions {
 			final Class<P> targetPosClass,
 			double defaultValue) {
 		PositionFactory<P> factory = getFactoryFor(targetPosClass);
-        if (G2D.class.isAssignableFrom(targetPosClass) && source.getPositionFactory() != null
-                && G2D.class.isAssignableFrom(source.getPositionClass())) {
-            factory = inUnits(factory, HorizontalCoordinateDomain.of(source.getPositionFactory()));
+        var sourceFactory = source.getPositionFactory();
+        if (sourceFactory != null) {
+            var sourceUnits = CoordinateDomain.of(sourceFactory);
+            var units = sameHorizontalAxes(source.getPositionClass(), targetPosClass)
+                    ? sourceUnits : CoordinateDomain.of(factory);
+            factory = inUnits(factory, units.withOptionalUnits(
+                    factory.hasZComponent() ? sourceUnits.zUnit() : Unit.METER,
+                    factory.hasMComponent() ? sourceUnits.mUnit() : Unit.METER));
         }
         return copy(source, factory, defaultValue);
     }
 
+    private static boolean sameHorizontalAxes(Class<?> first, Class<?> second) {
+        return (G2D.class.isAssignableFrom(first) && G2D.class.isAssignableFrom(second))
+                || (C2D.class.isAssignableFrom(first) && C2D.class.isAssignableFrom(second));
+    }
+
     static <Q extends Position, P extends Position> PositionSequence<P> copy(
             PositionSequence<Q> source, PositionFactory<P> factory, double defaultValue) {
-        if (!source.isEmpty() && G2D.class.isAssignableFrom(source.getPositionClass())
-                && G2D.class.isAssignableFrom(factory.forClass())) {
-            HorizontalCoordinateDomain.of(factory).requireSameUnits(HorizontalCoordinateDomain.of(source.getPositionFactory()));
-        }
         PositionSequenceBuilder<P> builder = new FixedSizePositionSequenceBuilder<>(source.size(), factory);
-		if ( source.isEmpty() ) {
-			return builder.toPositionSequence();
-		}
+        if (source.isEmpty()) return builder.toPositionSequence();
 
-		final double[] coords = new double[Math.max(
-				source.getCoordinateDimension(),
-				factory.getCoordinateDimension()
-		)];
-		Arrays.fill( coords, defaultValue );
-		PositionVisitor<Q> visitor = new PositionVisitor<Q>() {
-			public void visit(Q position) {
-				position.toArray( coords );
-				builder.add( coords );
-			}
-		};
-		source.accept( visitor );
-		return builder.toPositionSequence();
-	}
+        var sourceFactory = source.getPositionFactory();
+        var sourceUnits = CoordinateDomain.of(sourceFactory);
+        var targetUnits = CoordinateDomain.of(factory);
+        if (sameHorizontalAxes(source.getPositionClass(), factory.forClass())) {
+            targetUnits.requireSameHorizontalUnits(sourceUnits);
+        }
+        boolean copyZ = factory.hasZComponent() && sourceFactory.hasZComponent();
+        boolean copyM = factory.hasMComponent() && sourceFactory.hasMComponent();
+        if ((copyZ && !sourceUnits.zUnit().equals(targetUnits.zUnit()))
+                || (copyM && !sourceUnits.mUnit().equals(targetUnits.mUnit()))) {
+            throw new IllegalArgumentException("Incompatible units on a retained axis");
+        }
+        double[] target = new double[factory.getCoordinateDimension()];
+        int sourceDimension = source.getCoordinateDimension();
+        int horizontalCount = Math.min(2, Math.min(target.length, sourceDimension));
+        int sourceZ = sourceDimension == 1 ? 0 : 2;
+        int targetZ = target.length == 1 ? 0 : 2;
+        Arrays.fill(target, defaultValue);
+        source.accept((LLAPositionVisitor) coordinates -> {
+            System.arraycopy(coordinates, 0, target, 0, horizontalCount);
+            if (copyZ) target[targetZ] = coordinates[sourceZ];
+            if (copyM) target[factory.getMComponentIndex()] = coordinates[sourceFactory.getMComponentIndex()];
+            builder.add(target);
+        });
+        return builder.toPositionSequence();
+    }
 
 	/**
 	 * Copies the source positions to a new PositionSequence.
 	 *
-	 * <P>Geographic-to-geographic copies retain the horizontal axis units of the source.
+	 * <P>Copies within the same horizontal coordinate family retain the axis units of the source.
 	 * If the target position class has a larger coordinate
 	 * dimensions then the source, Double.NaN is used for the missing coordinate values.</p>
 	 *

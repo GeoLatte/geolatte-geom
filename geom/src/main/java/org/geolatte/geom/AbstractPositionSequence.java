@@ -70,6 +70,7 @@ abstract class AbstractPositionSequence<P extends Position> implements PositionS
         if (factory == null || other.factory == null) return factory == other.factory;
         if (getPositionClass() != other.getPositionClass()) return false;
         if (isEmpty()) return true;
+        if (!CoordinateDomain.of(factory).equals(CoordinateDomain.of(other.factory))) return false;
 
         var left = new CoordinateCursor(this);
         var right = new CoordinateCursor(other);
@@ -81,7 +82,8 @@ abstract class AbstractPositionSequence<P extends Position> implements PositionS
 
     @Override
     public final int hashCode() {
-        return 31 * coordinateHash() + (factory == null ? 0 : getPositionClass().hashCode());
+        int hash = 31 * coordinateHash() + (factory == null ? 0 : getPositionClass().hashCode());
+        return isEmpty() ? hash : 31 * hash + CoordinateDomain.of(factory).hashCode();
     }
 
     int coordinateHash() {
@@ -98,7 +100,7 @@ abstract class AbstractPositionSequence<P extends Position> implements PositionS
     }
 
     /** Reads each leaf in order, reusing one coordinate buffer across child boundaries. */
-    private static final class CoordinateCursor {
+    static final class CoordinateCursor {
         private final Deque<Iterator<? extends PositionSequence<?>>> parents = new ArrayDeque<>();
         private final double[] coordinates;
         private PositionSequence<?> current;

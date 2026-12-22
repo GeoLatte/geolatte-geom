@@ -40,7 +40,7 @@ import java.util.stream.StreamSupport;
  * normalized in those units as specified by {@link G2D}.</p>
  *
  * <p>The built-in packed and nested sequences compare by position class and ordered coordinates.
- * Child boundaries have no effect on equality or hashing. Coordinates follow
+ * Non-empty sequences also compare units on all corresponding axes. Child boundaries have no effect on equality or hashing. Coordinates follow
  * {@link Double#compare(double, double)} semantics, including for NaN and signed zero.</p>
  *
  * @author Karel Maesen, Geovise BVBA, 2011

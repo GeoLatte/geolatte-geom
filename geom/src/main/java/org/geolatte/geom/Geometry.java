@@ -44,7 +44,6 @@ public abstract class Geometry<P extends Position> implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 6884205871950410216L;
-    private static final GeometryEquality geomEq = new GeometryPositionEquality();
 
     private final PositionSequence<P> positions;
     private final CoordinateReferenceSystem<P> crs;
@@ -56,7 +55,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
      * When forcing from a smaller to a larger coordinate dimension, the coordinateValue specified will be used
      * for filling the missing coordinate values.
      *
-     * @throws IllegalArgumentException if non-empty geographic source and target have different angular units
+     * @throws IllegalArgumentException if non-empty positions have incompatible units on a retained axis
      * @param geometry source {@code Geometry} that supplies the {@code Position}s for the returned {@code Geometry}
      * @param crs the {@code CoordinateReferenceSystem} for the returned {@code Geometry}
      * @param coordinateValue the default to fill in when for missing coordinate values (if any)
@@ -93,7 +92,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
      * When forcing from a smaller to a larger coordinate dimension, the NaN will be used for the missing coordinate
      * values.
      *
-     * @throws IllegalArgumentException if non-empty geographic source and target have different angular units
+     * @throws IllegalArgumentException if non-empty positions have incompatible units on a retained axis
      * @param geometry source {@code Geometry} that supplies the {@code Position}s for the returned {@code Geometry}
      * @param crs the {@code CoordinateReferenceSystem} for the returned {@code Geometry}
      * @param <Q> the {@code Position} type for the returned Geometry*
@@ -126,7 +125,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
             if (positions.getPositionClass() != crs.getPositionClass()) {
                 throw new IllegalArgumentException("Sequence position class differs from CRS position class");
             }
-            HorizontalCoordinateDomain.of(crs).requireSameUnits(HorizontalCoordinateDomain.of(positions.getPositionFactory()));
+            CoordinateDomain.of(crs).requireSameUnits(CoordinateDomain.of(positions.getPositionFactory()));
         }
         this.positions = positions instanceof AbstractPositionSequence<?> ? positions
                 : PackedPositionSequence.copyOf(positions, Positions.getFactoryFor(crs));
@@ -251,13 +250,8 @@ public abstract class Geometry<P extends Position> implements Serializable {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || !Geometry.class.isAssignableFrom(o.getClass())) return false;
-        if (!this.getPositionClass().equals(((Geometry<?>) o).getPositionClass())) return false;
-        Geometry<P> otherGeometry = (Geometry<P>) o; //safe cast because we first check for position class equality
-        return geomEq.equals(this, otherGeometry);
+        return o instanceof Geometry<?> other && GeometryEquality.exact().equals(this, other);
     }
 
     /**
@@ -302,18 +296,8 @@ public abstract class Geometry<P extends Position> implements Serializable {
 
     @Override
     public int hashCode() {
-        CoordinateHash hash = new CoordinateHash();
-        getPositions().accept(hash);
-        return 31 * getGeometryType().hashCode() + hash.value;
-    }
-
-    private static class CoordinateHash implements LLAPositionVisitor {
-        int value = 1;
-
-        @Override
-        public void visit(double[] coordinates) {
-            value = 31 * value + Arrays.hashCode(coordinates);
-        }
+        int hash = getGeometryType().hashCode();
+        return isEmpty() ? hash : 31 * hash + getPositions().hashCode();
     }
 
     /**

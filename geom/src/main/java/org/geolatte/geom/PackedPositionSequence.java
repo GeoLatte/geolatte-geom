@@ -50,9 +50,9 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
         int dimension = getCoordinateDimension();
         if (owned.length % dimension != 0) throw new IllegalArgumentException("Incomplete coordinate tuple");
         if (!validated && dimension >= 2) {
-            var horizontal = HorizontalCoordinateDomain.of(factory);
+            var domain = CoordinateDomain.of(factory);
             for (int i = 0; i < owned.length; i += dimension) {
-                owned[i] = horizontal.normalizeX(owned[i], owned[i + 1]);
+                owned[i] = domain.normalizeX(owned[i], owned[i + 1]);
             }
         }
     }

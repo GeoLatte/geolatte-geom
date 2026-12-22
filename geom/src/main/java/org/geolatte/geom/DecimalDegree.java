@@ -28,7 +28,7 @@ public class DecimalDegree {
 
     /** Formats longitude and latitude to the nearest hundredth of an arcsecond. */
     public static String DMS(double lon, double lat) {
-        double longitude = HorizontalCoordinateDomain.DEGREES.normalizeX(lon, lat);
+        double longitude = CoordinateDomain.DEGREES.normalizeX(lon, lat);
         return toDMS(longitude) + (Math.copySign(1, longitude) < 0 ? "W " : "E ")
                 + toDMS(lat) + (Math.copySign(1, lat) < 0 ? "S" : "N");
     }

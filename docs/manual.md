@@ -287,19 +287,16 @@ Geometry<G3D> pntZ = Geometry.forceToCrs(pnt, wgs84Z, 10.0);
 
 ### Equality
 
-`Geometry.equals()` returns `true` when two geometries have the same position type, the same coordinate reference
-system, the same geometry type and exactly the same coordinates. Two empty geometries with the same position type are
-always equal.
+Use `Geometry.equals()` or `GeometryEquality.exact()` for exact structural equality.
+Geometry type, position class, and CRS must match, even for empty geometries.
+For non-empty geometries, member order, ring boundaries, and stored ordinates also matter.
 
-For other notions of equality, use a `GeometryEquality` implementation:
-
-- `GeometryPositionEquality` compares geometries position by position, using a pluggable `PositionEquality`
-  (`ExactPositionEquality` or `WithinTolerancePositionEquality`)
-- `ApproximateGeometryEquality` is a shorthand for a `GeometryPositionEquality` that compares coordinates within a
-  given tolerance
+For an inclusive absolute tolerance in each axis's stored unit, use
+`GeometryEquality.withinTolerance(t)` or `GeometryEquality.withinTolerance(xy, z, m)`.
+The latter applies `xy` independently to both horizontal ordinates.
 
 ```java
-GeometryEquality approx = new ApproximateGeometryEquality(0.01);
+GeometryEquality approx = GeometryEquality.withinTolerance(0.01);
 approx.equals(point(WGS84, g(1, 1)), point(WGS84, g(1.001, 1)));   // true
 point(WGS84, g(1, 1)).equals(point(WGS84, g(1.001, 1)));            // false
 ```

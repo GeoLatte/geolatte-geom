@@ -1,12 +1,18 @@
 package org.geolatte.geom;
 
 /**
- * A position in a cartesian coordinate reference system.
+ * A position in a Cartesian coordinate reference system. Constructors use metres for X and Y.
+ * Use {@link Positions#mkPosition(org.geolatte.geom.crs.CoordinateReferenceSystem, double...)}
+ * to supply coordinates in the linear units of a particular CRS.
  *
  * @author Karel Maesen, Geovise BVBA
  *         creation-date: 2/19/14
  */
 public class C2D extends Position {
+
+    C2D(CoordinateDomain units, double... coordinates) {
+        super(units, coordinates);
+    }
 
     /**
      * Constructs an empty instance

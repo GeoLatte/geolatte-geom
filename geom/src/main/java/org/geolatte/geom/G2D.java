@@ -24,7 +24,7 @@ public class G2D extends Position {
      * Constructs an empty instance
      */
     public G2D() {
-        this(HorizontalCoordinateDomain.DEGREES);
+        this(CoordinateDomain.DEGREES);
     }
 
     /**
@@ -35,7 +35,7 @@ public class G2D extends Position {
      * @throws IllegalArgumentException if either angle is outside the accepted range or non-finite
      */
     public G2D(double lon, double lat) {
-        this(HorizontalCoordinateDomain.DEGREES, lon, lat);
+        this(CoordinateDomain.DEGREES, lon, lat);
     }
 
     /**
@@ -45,7 +45,7 @@ public class G2D extends Position {
      * @param coords
      */
     protected G2D(double... coords) {
-        this(HorizontalCoordinateDomain.DEGREES, coords);
+        this(CoordinateDomain.DEGREES, coords);
     }
 
     /**
@@ -64,7 +64,7 @@ public class G2D extends Position {
         return getCoordinate(1);
     }
 
-    G2D(HorizontalCoordinateDomain units, double... coordinates) {
+    G2D(CoordinateDomain units, double... coordinates) {
         super(units, coordinates);
     }
 

@@ -21,11 +21,11 @@
 
 package org.geolatte.geom.crs;
 
-import org.geolatte.geom.*;
+import org.geolatte.geom.Position;
+import org.geolatte.geom.PositionFactory;
+import org.geolatte.geom.Positions;
 
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
+import java.io.Serial;
 
 /**
  * A Coordinate Reference System.
@@ -35,7 +35,14 @@ import java.util.Map;
  */
 public abstract class CoordinateReferenceSystem<P extends Position> extends CrsIdentifiable {
 
+    @Serial
+    private static final long serialVersionUID = -7578540924668417470L;
+
     private final CoordinateSystem<P> coordinateSystem;
+    private transient volatile CachedFactory<P> cachedFactory;
+
+    // The class-level factory registry supports replacement after a CRS has been used.
+    private record CachedFactory<P extends Position>(PositionFactory<P> registered, PositionFactory<P> bound) {}
 
     /**
      * Constructs a <code>CoordinateReferenceSystem</code>.
@@ -62,6 +69,21 @@ public abstract class CoordinateReferenceSystem<P extends Position> extends CrsI
         return this.coordinateSystem.getPositionClass();
     }
 
+
+    /** Returns the shared position factory for this CRS and its axis units. */
+    public final PositionFactory<P> getPositionFactory() {
+        var registered = Positions.getFactoryFor(getPositionClass());
+        var cached = cachedFactory;
+        if (cached != null && cached.registered() == registered) return cached.bound();
+        synchronized (this) {
+            cached = cachedFactory;
+            if (cached == null || cached.registered() != registered) {
+                cached = new CachedFactory<>(registered, registered.withUnitsOf(this));
+                cachedFactory = cached;
+            }
+            return cached.bound();
+        }
+    }
 
     /**
      * Returns the <code>CoordinateSystem</code> associated with this <code>CoordinateReferenceSystem</code>.

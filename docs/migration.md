@@ -42,9 +42,14 @@ keeps working without changes, but some results differ, and two interfaces have 
     Malformed and out-of-range values throw `IllegalArgumentException`.
 13. `Position.equals` requires the same runtime class and equal coordinates. For example, a
     `C2DM` and a `C3D` with identical numeric coordinates are now distinct keys in a hash map.
+    Non-empty positions and sequences also distinguish the units of every axis, including Z and M. Class-only Z and M ordinates use metres.
+    Cartesian constructors default to metres. For axes in feet or other units, construct
+    positions and sequences with their CRS.
 14. Empty geometries compare equal only when their geometry type and CRS match. Exact coordinate
     equality follows `Double.compare`, so positive and negative zero are distinct and NaN equals
     NaN. This lets two geometries with the same missing measure compare equal.
+    Replace the former comparison strategy classes with `GeometryEquality.exact()`,
+    `GeometryEquality.withinTolerance(t)`, or `GeometryEquality.withinTolerance(xy, z, m)`.
 15. Box operations check the CRS even for empty operands. An empty box is within every box in its
     CRS, including itself. Box corners must both be empty or specify finite, ordered bounds on every axis.
     NaN and infinite bounds raise `IllegalArgumentException`. This also applies to `Geometry.getBoundingBox()`

@@ -26,6 +26,7 @@ import org.junit.Test;
 
 import static org.geolatte.geom.builder.DSL.c;
 import static org.geolatte.geom.builder.DSL.linestring;
+import static org.geolatte.geom.builder.DSL.multilinestring;
 import static org.junit.Assert.*;
 
 import static org.geolatte.geom.CrsMock.*;
@@ -65,6 +66,20 @@ public class MultiLineStringTest {
         empty = new MultiLineString(crs);
         closedSimple = new MultiLineString<C2DM>(lcs);
         MultiLineString closedNonSimple = new MultiLineString(lcs,lcns);
+    }
+
+    @Test
+    public void equalityPreservesMemberBoundariesEvenWhenAllCoordinatesMatch() {
+        var a = c(0, 0);
+        var b = c(1, 0);
+        var c = c(2, 0);
+        var d = c(3, 0);
+        var e = c(4, 0);
+        var first = multilinestring(linestring(crs, a, b), linestring(crs, c, d, e));
+        var second = multilinestring(linestring(crs, a, b, c), linestring(crs, d, e));
+        assertEquals(first.getPositions(), second.getPositions());
+        assertNotEquals(first, second);
+        assertFalse(GeometryEquality.withinTolerance(100).equals(first, second));
     }
 
     @Test
