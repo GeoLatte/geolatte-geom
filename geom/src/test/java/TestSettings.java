@@ -1,4 +1,6 @@
 import org.geolatte.geom.codec.db.oracle.Settings;
+import org.geolatte.geom.codec.db.oracle.SdoPointSettingRule;
+import org.junit.Rule;
 import org.junit.Test;
 
 import static org.junit.Assert.assertFalse;
@@ -9,24 +11,35 @@ import static org.junit.Assert.assertTrue;
  */
 public class TestSettings {
 
+    @Rule
+    public final SdoPointSettingRule sdoPointSetting = new SdoPointSettingRule();
 
     @Test
-    public void testFeaturesSdoPointSettoTrue(){
-        System.setProperty(Settings.USE_SDO_POINT, "true");
-        assertTrue(Settings.useSdoPointType());
-        System.setProperty(Settings.USE_SDO_POINT, "1");
-        assertTrue(Settings.useSdoPointType());
-        //reset to default
-        System.setProperty(Settings.USE_SDO_POINT, "false");
-    }
-
-    @Test
-    public void testFeaturesSdoPointSettoFalse(){
-        System.setProperty(Settings.USE_SDO_POINT, "false");
-        assertFalse(Settings.useSdoPointType());
-        System.setProperty(Settings.USE_SDO_POINT, "0");
+    public void disabledByDefault() {
         assertFalse(Settings.useSdoPointType());
     }
 
+    @Test
+    public void enabledByTrue() {
+        sdoPointSetting.set("true");
+        assertTrue(Settings.useSdoPointType());
+    }
 
+    @Test
+    public void enabledByOne() {
+        sdoPointSetting.set("1");
+        assertTrue(Settings.useSdoPointType());
+    }
+
+    @Test
+    public void disabledByFalse() {
+        sdoPointSetting.set("false");
+        assertFalse(Settings.useSdoPointType());
+    }
+
+    @Test
+    public void disabledByZero() {
+        sdoPointSetting.set("0");
+        assertFalse(Settings.useSdoPointType());
+    }
 }
