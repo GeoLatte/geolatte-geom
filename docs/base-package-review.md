@@ -29,7 +29,7 @@ Section 1 tracks defects across the library and its tests. B1–B10 come from th
 | # | Where | Behaviour | Status |
 |---|---|---|---|
 | B1 | `MeasureInterpolatingVisitor.java:58` | `sequenceIsEmpty` is never set to false, so the result is never split into parts. `locateBetween` on M = 0→10→0 with range [0, 2] gives `MULTILINESTRINGM((0 0 0,2 0 2,18 0 2,20 0 0))`: one line that joins two parts that should be separate. | fixed |
-| B2 | `DefaultMeasureGeometryOperations.java:213` | The maximum search starts at `Double.MIN_VALUE`, the smallest *positive* double. `maximumMeasure` of M = −5, −3 returns `4.9E-324`. | open |
+| B2 | `DefaultMeasureGeometryOperations.java:213` | The maximum search starts at `Double.MIN_VALUE`, the smallest *positive* double. `maximumMeasure` of M = −5, −3 returns `4.9E-324`. | fixed |
 | B3 | `DecimalDegree.java:64,76,83` | `DMS(-3.5, …)` gives `-4° 30'W` (`floor` of a negative angle). The seconds are truncated to whole seconds (`long / 100` is an integer division), so 4.1234° shows `24.00''` instead of `24.24''`. `parseDMSLon("3° 30' 0.0'' W")` returns −2.5 instead of −3.5 (the sign applies only to the degrees). | open |
 | B4 | `Position.java:117` | Positions of different classes with the same coordinates are equal: `new C2D(1,2).equals(new G2D(1,2))` and `new C2DM(1,2,3).equals(new C3D(1,2,3))` are true. | open |
 | B5 | `Geometry.java:247,295` | An empty `Point` equals an empty `Polygon` (`GeometryPositionEquality` returns true for any two empties) but their hash codes differ, because `hashCode` includes the geometry type. `POINT(0 1)` equals `POINT(-0 1)` (`==` comparison) while their hashes differ (`Arrays.hashCode` uses the bit pattern). Both break the equals/hashCode contract. | open |

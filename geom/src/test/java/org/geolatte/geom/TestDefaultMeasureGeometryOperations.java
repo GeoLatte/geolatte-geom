@@ -239,6 +239,17 @@ public class TestDefaultMeasureGeometryOperations {
     }
 
     @Test
+    public void testMaximumMeasureWithNegativeMeasures() {
+        var line = linestring(crsM, DSL.cM(0, 0, -5), DSL.cM(10, 0, -3));
+        assertEquals(-3d, measureOps.maximumMeasure(line), 0d);
+    }
+
+    @Test
+    public void testMaximumMeasureWithZeroMeasure() {
+        assertEquals(0d, measureOps.maximumMeasure(point(crsM, DSL.cM(0, 0, 0))), 0d);
+    }
+
+    @Test
     public void testGetMaximumMeasureOpOnRegularMultiLineString() {
         double m = measureOps.maximumMeasure(tc.lineString3DM);
         assertEquals(30d, m, Math.ulp(10));

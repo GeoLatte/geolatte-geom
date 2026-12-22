@@ -210,7 +210,7 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
 
         FindExtremumMeasureVisitor(boolean minimum) {
             findMinimum = minimum;
-            extremum = minimum ? Double.MAX_VALUE : Double.MIN_VALUE;
+            extremum = minimum ? Double.MAX_VALUE : Double.NEGATIVE_INFINITY;
         }
 
         @Override
