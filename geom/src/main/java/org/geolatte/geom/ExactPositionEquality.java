@@ -23,8 +23,7 @@ package org.geolatte.geom;
 
 /**
  * A {@link PositionEquality} implementation that considers two <code>Position</code>s to be equal if and only if
- * the have the same coordinates.
- * dimensions.
+ * their coordinates compare equally under {@link Double#compare(double, double)}.
  *
  * @author Karel Maesen, Geovise BVBA
  *         creation-date: 4/13/12
@@ -33,7 +32,7 @@ public class ExactPositionEquality extends AbstractPositionEquality {
 
     @Override
     protected boolean equals(double co1, double co2) {
-        return co1 == co2;
+        return Double.compare(co1, co2) == 0;
     }
 
 

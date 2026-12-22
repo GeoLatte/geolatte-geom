@@ -22,12 +22,8 @@
 package org.geolatte.geom;
 
 /**
- * A <code>GeometryEquality</code> that considers two <code>Geometry</code>s to be equal iff one of these conditions is
- * satisfied:
- * <ul>
- *     <li> both have the same type, coordinate reference system and consist of the same <code>Point</code>s.</li>
- *     <li> both are empty</li>
- * </ul>
+ * Compares geometry type and coordinate reference system, including for empty geometries.
+ * Non-empty geometries must also have matching components and positions in the same order.
  *
  * <p>Point equality is determined by the {@link PositionEquality} instance that is passed to the constructor. In
  * case of the default no-args constructor, {@link ExactPositionEquality} is used.</p>
@@ -44,7 +40,7 @@ public class GeometryPositionEquality implements GeometryEquality {
      * Constructs an instance that uses the specified <code>PositionEquality</code> to determine
      * whether the <code>Geometry</code>s have the same <code>Positions</code>s.
      *
-     * @param pointEq
+     * @param pointEq the equality check for <code>Position</code>s
      */
     public GeometryPositionEquality(PositionEquality pointEq) {
         this.pointSeqEq = new PositionSequencePositionEquality(pointEq);
@@ -70,13 +66,12 @@ public class GeometryPositionEquality implements GeometryEquality {
     public <P extends Position> boolean equals(Geometry<P> first, Geometry<P> second) {
         if (first == second) return true;
         if (first == null || second == null) return false;
-        if (first.isEmpty() && second.isEmpty()) return true;
-        if (first.isEmpty() || second.isEmpty()) return false;
-        if (! first.getCoordinateReferenceSystem().equals(second.getCoordinateReferenceSystem())) return false;
         if (first.getGeometryType() != second.getGeometryType()) return false;
+        if (!first.getCoordinateReferenceSystem().equals(second.getCoordinateReferenceSystem())) return false;
+        if (first.isEmpty() || second.isEmpty()) return first.isEmpty() && second.isEmpty();
         if (first instanceof AbstractGeometryCollection) {
             assert(second instanceof AbstractGeometryCollection);
-            return equals((AbstractGeometryCollection<?,?>)first, (AbstractGeometryCollection<?,?>)second);
+            return equals((AbstractGeometryCollection<P, ?>)first, (AbstractGeometryCollection<P, ?>)second);
         }
         if (first instanceof Polygon) {
             assert(second instanceof Polygon);
@@ -94,7 +89,7 @@ public class GeometryPositionEquality implements GeometryEquality {
         return true;
     }
 
-    private boolean equals(AbstractGeometryCollection first, AbstractGeometryCollection second) {
+    private <P extends Position> boolean equals(AbstractGeometryCollection<P, ?> first, AbstractGeometryCollection<P, ?> second) {
         if (first.getNumGeometries() != second.getNumGeometries()) return false;
         for (int i = 0; i < first.getNumGeometries(); i++) {
             if (! equals(first.getGeometryN(i), second.getGeometryN(i))) return false;

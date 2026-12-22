@@ -42,6 +42,9 @@ keeps working without changes, but some results differ, and two interfaces have 
     Malformed and out-of-range values throw `IllegalArgumentException`.
 13. `Position.equals` requires the same runtime class and equal coordinates. For example, a
     `C2DM` and a `C3D` with identical numeric coordinates are now distinct keys in a hash map.
+14. Empty geometries compare equal only when their geometry type and CRS match. Exact coordinate
+    equality follows `Double.compare`, so positive and negative zero are distinct and NaN equals
+    NaN. This lets two geometries with the same missing measure compare equal.
 
 ## `ProjectedGeometryOperations` has new methods
 

@@ -34,21 +34,20 @@ import static org.junit.Assert.*;
  */
 public class PointTest {
 
-    private static CoordinateReferenceSystem<C2D> l72 = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
-
-//    PositionSequence seq2D = new PackedPositionSequence(new double[]{1,2} , DimensionalFlag.d2D, wgs84);
-//    PositionSequence seq3D = new PackedPositionSequence(new double[]{1,2, -3} , DimensionalFlag.d3D, wgs84);
-//    PositionSequence seq2DM = new PackedPositionSequence(new double[]{1,2, 3} , DimensionalFlag.d2DM, wgs84);
-//    PositionSequence seq3DM = new PackedPositionSequence(new double[]{1,2, 3, 4} , DimensionalFlag.d3DM, wgs84);
+    private static final CoordinateReferenceSystem<C2D> l72 = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG( 31370);
 
     Point<C2D> point2D = point(crs, c(1, 2));
-    Point<C3D> point3D =  point(crsZ, c(1, 2, -3));
+    Point<C3D> point3D;
     Point<C2DM> point2DM = point(crsM, cM(1, 2, 3));
     Point<C3DM> point3DM = point(crsZM, c(1, 2, 3, 4));
-    Point<C2D> emptyPoint = new Point<C2D>(crs);
+    Point<C2D> emptyPoint = new Point<>(crs);
 
-    @Test
-    public void testGetX() throws Exception {
+	public PointTest() {
+		point3D = point(crsZ, c(1, 2, -3));
+	}
+
+	@Test
+    public void testGetX(){
         assertEquals(1, point2D.getPosition().getX(), Math.ulp(10d));
         assertEquals(1, point2DM.getPosition().getX(), Math.ulp(10d));
         assertEquals(1, point3D.getPosition().getX(), Math.ulp(10d));
@@ -56,7 +55,7 @@ public class PointTest {
     }
 
     @Test
-    public void testGetY() throws Exception {
+    public void testGetY(){
         assertEquals(2, point2D.getPosition().getY(), Math.ulp(10d));
         assertEquals(2, point2DM.getPosition().getY(), Math.ulp(10d));
         assertEquals(2, point3D.getPosition().getY(), Math.ulp(10d));
@@ -64,29 +63,29 @@ public class PointTest {
     }
 
     @Test
-    public void testGetZ() throws Exception {
+    public void testGetZ(){
         assertEquals(-3, point3D.getPosition().getZ(), Math.ulp(10d));
         assertEquals(3, point3DM.getPosition().getZ(), Math.ulp(10d));
     }
 
     @Test
-    public void testGetM() throws Exception {
+    public void testGetM(){
         assertEquals(3, point2DM.getPosition().getM(), Math.ulp(10d));
         assertEquals(4, point3DM.getPosition().getM(), Math.ulp(10d));
     }
 
     @Test
-    public void testDimension() throws Exception {
+    public void testDimension(){
         assertEquals(0, point2D.getDimension());
     }
 
     @Test
-    public void testGeometryType() throws Exception {
+    public void testGeometryType(){
         Assert.assertEquals(GeometryType.POINT, point3D.getGeometryType());
     }
 
     @Test
-    public void testCoordinateDimension() throws Exception {
+    public void testCoordinateDimension(){
         assertEquals(3, point3D.getCoordinateDimension());
         assertEquals(3, point2DM.getCoordinateDimension());
         assertEquals(2, point2D.getCoordinateDimension());
@@ -95,60 +94,89 @@ public class PointTest {
     }
 
     @Test
-    public void testSrid() throws Exception {
+    public void testSrid(){
         assertEquals(-1, point2D.getSRID());
 //        assertEquals(4326, emptyPoint3DM.getCoordinateReferenceSystem());
     }
 
 
     @Test
-    public void testIsEmpty() throws Exception {
+    public void testIsEmpty(){
         assertFalse(point2D.isEmpty());
         assertTrue(emptyPoint.isEmpty());
     }
 
 
     @Test
-    public void testEmptyPointsAreAlwaysEqual(){
-        Point<C2D> empty = new Point<C2D>(crs);
-        assertTrue(empty.equals(emptyPoint));
+    public void emptyGeometryEqualityRequiresMatchingTypeAndCrs() {
+        assertNotEquals(emptyPoint, new Polygon<>(crs));
+        assertNotEquals(emptyPoint, new Point<>(l72));
+        assertEquals(emptyPoint, new Point<>(crs));
+    }
+
+    @Test
+    public void exactGeometryEqualityDistinguishesSignedZero() {
+        assertNotEquals(point(crs, c(+0.0, 1)), point(crs, c(-0.0, 1)));
+    }
+
+    @Test
+    public void missingMeasuresCompareEqualAndHashEqually() {
+        var first = Geometry.forceToCrs(point2D, crsM);
+        var second = Geometry.forceToCrs(point2D, crsM);
+        assertEquals(Double.NaN, first.getPositionN(0).getM(), 0.0);
+        assertEquals(first, second);
+        assertEquals(first.hashCode(), second.hashCode());
+    }
+
+    @Test
+    public void equalGeometriesHashIndependentlyOfPositionStorage() {
+        var collection = new GeometryCollection<>(point2D, point(crs, c(3, 4)));
+        var nestedLine = new LineString<>(collection.getPositions(), crs);
+        var packedLine = linestring(crs, c(1, 2), c(3, 4));
+        assertEquals(packedLine, nestedLine);
+        assertEquals(packedLine.hashCode(), nestedLine.hashCode());
+
+        var empty = new GeometryCollection<>(crs);
+        var allEmpty = new GeometryCollection<>(emptyPoint);
+        assertEquals(empty, allEmpty);
+        assertEquals(empty.hashCode(), allEmpty.hashCode());
     }
 
     @Test
     public void testEqualsAndHashCode(){
         Point<C2D> test2D = point(crs, c(1, 2));
-        assertTrue(point2D.equals(test2D));
+        assertEquals(point2D, test2D);
         assertEquals(point2D.hashCode() , test2D.hashCode());
         Point<C3D> test3D = point(crsZ, c(1, 2, -3));
-        assertTrue(point3D.equals(test3D));
+        assertEquals(point3D, test3D);
         assertEquals(point3D.hashCode() , test3D.hashCode());
         Point<C2DM> test2DM = point(crsM, cM(1, 2, 3));
 
-        assertTrue(point2DM.equals(test2DM));
+        assertEquals(point2DM, test2DM);
         assertEquals(point2DM.hashCode() , test2DM.hashCode());
         Point<C3DM> test3DM = point(crsZM, c(1, 2, 3, 4));
-        assertTrue(point3DM.equals(test3DM));
+        assertEquals(point3DM, test3DM);
         assertEquals(point3DM.hashCode() , test3DM.hashCode());
-        assertFalse(point2D.equals( point(l72, c(1, 2))));
-        assertFalse(point2D.equals(point(crsZ, c(1, 2, 3))));
-        assertFalse(point2D.equals(point(crsM, cM(1, 2, 3))));
+        assertNotEquals(point2D, point(l72, c(1, 2)));
+        assertNotEquals(point2D, point(crsZ, c(1, 2, 3)));
+        assertNotEquals(point2D, point(crsM, cM(1, 2, 3)));
     }
 
     @Test
     public void testPointEquality() {
         GeometryPositionEquality eq2D = new GeometryPositionEquality(new ExactPositionEquality());
-        assertTrue(point3DM.equals(point(crsZM, c(1, 2, 3, 4))));
+        assertEquals(point3DM, point(crsZM, c(1, 2, 3, 4)));
         assertTrue(eq2D.equals(point2D, point(crs, c(1, 2))));
-        assertFalse(point2D.equals(emptyPoint));
+        assertNotEquals(point2D, emptyPoint);
     }
 
 
     @Test
     public void testEqualsAndHashCodeOnEmptyPoints(){
-        Point<C2D> empty1 = new Point<C2D>(crs);
-        Point<C2D> empty2 = new Point<C2D>(crs);
+        Point<C2D> empty1 = new Point<>(crs);
+        Point<C2D> empty2 = new Point<>(crs);
         assertEquals(empty1, empty2);
-        Point<C2D> empty3 = new Point<C2D>(crs);
+        Point<C2D> empty3 = new Point<>(crs);
         assertEquals(empty1, empty3);
     }
 }

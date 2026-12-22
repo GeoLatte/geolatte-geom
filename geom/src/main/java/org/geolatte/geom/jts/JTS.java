@@ -39,6 +39,7 @@ import org.locationtech.jts.geom.PrecisionModel;
 import org.geolatte.geom.*;
 import org.geolatte.geom.crs.*;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -53,8 +54,9 @@ public class JTS {
     private static final PointSequenceCoordinateSequenceFactory pscsFactory = new
             PointSequenceCoordinateSequenceFactory();
 
+    @SuppressWarnings("rawtypes") // Geolatte class literals such as Point.class carry no position type.
     private static final Map<Class<? extends Geometry>, Class<? extends org.geolatte.geom.Geometry>> JTS2GLClassMap =
-            new HashMap<Class<? extends Geometry>, Class<? extends org.geolatte.geom.Geometry>>();
+            new HashMap<>();
 
     private static final ConcurrentHashMap<Integer, GeometryFactory> geometryFactories = new ConcurrentHashMap<>();
 
@@ -81,11 +83,11 @@ public class JTS {
      * @throws IllegalArgumentException when the geometryClass parameter is null.
      * @throws NoSuchElementException   when no corresponding class can be found.
      */
+    @SuppressWarnings("rawtypes") // Accepts Geolatte class literals such as Point.class.
     public static Class<? extends Geometry> getCorrespondingJTSClass(Class<? extends org.geolatte.geom.Geometry>
                                                                              geometryClass) {
         if (geometryClass == null) throw new IllegalArgumentException("Null argument not allowed.");
-        for (Map.Entry<Class<? extends Geometry>, Class<? extends org.geolatte.geom.Geometry>> entry : JTS2GLClassMap
-                .entrySet()) {
+        for (var entry : JTS2GLClassMap.entrySet()) {
             if (entry.getValue() == geometryClass) {
                 return entry.getKey();
             }
@@ -103,10 +105,11 @@ public class JTS {
      * @throws IllegalArgumentException when the jtsGeometryClass parameter is null.
      * @throws NoSuchElementException   when no corresponding class can be found.
      */
+    @SuppressWarnings("rawtypes") // Returns the Geolatte class literal stored in the map.
     static Class<? extends org.geolatte.geom.Geometry> getCorrespondingGeolatteClass(Class<? extends Geometry>
                                                                                              jtsGeometryClass) {
         if (jtsGeometryClass == null) throw new IllegalArgumentException("Null argument not allowed.");
-        Class<? extends org.geolatte.geom.Geometry> corresponding = JTS2GLClassMap.get(jtsGeometryClass);
+        var corresponding = JTS2GLClassMap.get(jtsGeometryClass);
         if (corresponding == null) {
             throw new NoSuchElementException(String.format("No mapping for class %s exists in JTS geom.",
                     jtsGeometryClass.getCanonicalName()));
@@ -216,20 +219,20 @@ public class JTS {
         if (geometry == null || gFact == null) {
             throw new IllegalArgumentException("Null object passed.");
         }
-        if (geometry instanceof org.geolatte.geom.Point) {
-            return to((org.geolatte.geom.Point<P>) geometry, gFact);
-        } else if (geometry instanceof org.geolatte.geom.LineString) {
-            return to((org.geolatte.geom.LineString<P>) geometry, gFact);
-        } else if (geometry instanceof org.geolatte.geom.MultiPoint) {
-            return to((org.geolatte.geom.MultiPoint<P>) geometry, gFact);
-        } else if (geometry instanceof org.geolatte.geom.Polygon) {
-            return to((org.geolatte.geom.Polygon<P>) geometry, gFact);
-        } else if (geometry instanceof org.geolatte.geom.MultiLineString) {
-            return to((org.geolatte.geom.MultiLineString<P>) geometry, gFact);
-        } else if (geometry instanceof org.geolatte.geom.MultiPolygon) {
-            return to((org.geolatte.geom.MultiPolygon<P>) geometry, gFact);
-        } else if (geometry instanceof AbstractGeometryCollection) {
-            return to((AbstractGeometryCollection<P, org.geolatte.geom.Geometry<P>>) geometry, gFact);
+        if (geometry instanceof org.geolatte.geom.Point<P> point) {
+            return to(point, gFact);
+        } else if (geometry instanceof org.geolatte.geom.LineString<P> line) {
+            return to(line, gFact);
+        } else if (geometry instanceof org.geolatte.geom.MultiPoint<P> points) {
+            return to(points, gFact);
+        } else if (geometry instanceof org.geolatte.geom.Polygon<P> polygon) {
+            return to(polygon, gFact);
+        } else if (geometry instanceof org.geolatte.geom.MultiLineString<P> lines) {
+            return to(lines, gFact);
+        } else if (geometry instanceof org.geolatte.geom.MultiPolygon<P> polygons) {
+            return to(polygons, gFact);
+        } else if (geometry instanceof AbstractGeometryCollection<P, ?> collection) {
+            return to(collection, gFact);
         } else {
             throw new JTSConversionException();
         }
@@ -288,7 +291,7 @@ public class JTS {
         if (jtsEnvelope == null) {
             throw new IllegalArgumentException("Null object passed.");
         }
-        return new org.geolatte.geom.Envelope<C2D>(jtsEnvelope.getMinX(), jtsEnvelope.getMinY(), jtsEnvelope.getMaxX
+        return new org.geolatte.geom.Envelope<>(jtsEnvelope.getMinX(), jtsEnvelope.getMinY(), jtsEnvelope.getMaxX
                 (), jtsEnvelope.getMaxY(), CoordinateReferenceSystems.PROJECTED_2D_METER);
     }
 
@@ -307,7 +310,7 @@ public class JTS {
         if (jtsEnvelope == null) {
             throw new IllegalArgumentException("Null object passed.");
         }
-        return new org.geolatte.geom.Envelope<P>(jtsEnvelope.getMinX(), jtsEnvelope.getMinY(), jtsEnvelope.getMaxX(),
+        return new org.geolatte.geom.Envelope<>(jtsEnvelope.getMinX(), jtsEnvelope.getMinY(), jtsEnvelope.getMaxX(),
                 jtsEnvelope.getMaxY(), crs);
     }
 
@@ -328,72 +331,63 @@ public class JTS {
 
 
     ///
-    ///  Helpermethods: jts --> geolatte
+    ///  Helper methods: jts --> geolatte
     ///
 
     /*
      * Converts a jts multipolygon into a geolatte multipolygon
      */
-    @SuppressWarnings("unchecked")
     public static <P extends Position> org.geolatte.geom.MultiPolygon<P> from(MultiPolygon jtsGeometry,
                                                                                CoordinateReferenceSystem<P> crs) {
-        if (jtsGeometry.getNumGeometries() == 0) return new org.geolatte.geom.MultiPolygon<P>(crs);
-        org.geolatte.geom.Polygon<P>[] polygons = (org.geolatte.geom.Polygon<P>[]) new org.geolatte.geom
-                .Polygon[jtsGeometry.getNumGeometries()];
+        if (jtsGeometry.getNumGeometries() == 0) return new org.geolatte.geom.MultiPolygon<>(crs);
+        var polygons = new ArrayList<org.geolatte.geom.Polygon<P>>(jtsGeometry.getNumGeometries());
         for (int i = 0; i < jtsGeometry.getNumGeometries(); i++) {
-            polygons[i] = from((Polygon) jtsGeometry.getGeometryN(i), crs);
+            polygons.add(from((Polygon) jtsGeometry.getGeometryN(i), crs));
         }
-        return new org.geolatte.geom.MultiPolygon<P>(polygons);
+        return Geometries.mkMultiPolygon(polygons);
     }
 
     /*
      * Converts a jts polygon into a geolatte polygon
      */
-    @SuppressWarnings("unchecked")
     public static <P extends Position> org.geolatte.geom.Polygon<P> from(Polygon jtsGeometry,
                                                                           CoordinateReferenceSystem<P> crs) {
         if (jtsGeometry.isEmpty()) {
-            return new org.geolatte.geom.Polygon<P>(crs);
+            return new org.geolatte.geom.Polygon<>(crs);
         }
-        org.geolatte.geom.LinearRing<P>[] rings = new org.geolatte.geom.LinearRing[jtsGeometry.getNumInteriorRing() +
-                1];
-        org.geolatte.geom.LineString<P> extRing = from(jtsGeometry.getExteriorRing(), crs);
-        rings[0] = new org.geolatte.geom.LinearRing(extRing.getPositions(), extRing.getCoordinateReferenceSystem());
-        for (int i = 1; i < rings.length; i++) {
-            org.geolatte.geom.LineString intRing = from(jtsGeometry.getInteriorRingN(i - 1), crs);
-            rings[i] = new org.geolatte.geom.LinearRing(intRing);
+        var rings = new ArrayList<org.geolatte.geom.LinearRing<P>>(1 + jtsGeometry.getNumInteriorRing());
+        rings.add(from(jtsGeometry.getExteriorRing(), crs));
+        for (int i = 0; i < jtsGeometry.getNumInteriorRing(); i++) {
+            rings.add(from(jtsGeometry.getInteriorRingN(i), crs));
         }
-        return new org.geolatte.geom.Polygon(rings);
+        return Geometries.mkPolygon(rings);
     }
 
     /*
      * Converts a jts multilinestring into a geolatte multilinestring
      */
-    @SuppressWarnings("unchecked")
     public static <P extends Position> org.geolatte.geom.MultiLineString<P> from(MultiLineString jtsGeometry,
                                                                                   CoordinateReferenceSystem<P> crs) {
-        if (jtsGeometry.getNumGeometries() == 0) return new org.geolatte.geom.MultiLineString<P>(crs);
-        org.geolatte.geom.LineString<P>[] linestrings = new org.geolatte.geom.LineString[jtsGeometry.getNumGeometries
-                ()];
-        for (int i = 0; i < linestrings.length; i++) {
-            linestrings[i] = from((LineString) jtsGeometry.getGeometryN(i), crs);
+        if (jtsGeometry.getNumGeometries() == 0) return new org.geolatte.geom.MultiLineString<>(crs);
+        var lineStrings = new ArrayList<org.geolatte.geom.LineString<P>>(jtsGeometry.getNumGeometries());
+        for (int i = 0; i < jtsGeometry.getNumGeometries(); i++) {
+            lineStrings.add(from((LineString) jtsGeometry.getGeometryN(i), crs));
         }
-        return new org.geolatte.geom.MultiLineString<P>(linestrings);
+        return Geometries.mkMultiLineString(lineStrings);
     }
 
     /*
      * Converts a jts geometrycollection into a geolatte geometrycollection
      */
-    @SuppressWarnings("unchecked")
     public static <P extends Position> org.geolatte.geom.GeometryCollection<P> from
     (GeometryCollection jtsGeometry, CoordinateReferenceSystem<P> crs) {
         if (jtsGeometry.getNumGeometries() == 0)
             return new org.geolatte.geom.GeometryCollection<>(crs);
-        org.geolatte.geom.Geometry<P>[] geoms = new org.geolatte.geom.Geometry[jtsGeometry.getNumGeometries()];
+        var geometries = new ArrayList<org.geolatte.geom.Geometry<P>>(jtsGeometry.getNumGeometries());
         for (int i = 0; i < jtsGeometry.getNumGeometries(); i++) {
-            geoms[i] = from(jtsGeometry.getGeometryN(i), crs);
+            geometries.add(from(jtsGeometry.getGeometryN(i), crs));
         }
-        return new org.geolatte.geom.GeometryCollection<>(geoms);
+        return Geometries.mkGeometryCollection(geometries);
     }
 
     /*
@@ -401,8 +395,9 @@ public class JTS {
      */
     public static <P extends Position> org.geolatte.geom.LineString<P> from(LineString jtsLineString,
                                                                              CoordinateReferenceSystem<P> crs) {
+        if (jtsLineString instanceof LinearRing ring) return from(ring, crs);
         CoordinateSequence cs = jtsLineString.getCoordinateSequence();
-        return new org.geolatte.geom.LineString<P>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs),
+        return new org.geolatte.geom.LineString<>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs),
                 crs);
 
     }
@@ -413,23 +408,22 @@ public class JTS {
     public static <P extends Position> org.geolatte.geom.LinearRing<P> from(LinearRing jtsLinearRing,
                                                                              CoordinateReferenceSystem<P> crs) {
         CoordinateSequence cs = jtsLinearRing.getCoordinateSequence();
-        return new org.geolatte.geom.LinearRing<P>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs),
+        return new org.geolatte.geom.LinearRing<>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs),
                 crs);
     }
 
     /*
      * Converts a jts multipoint into a geolatte multipoint
      */
-    @SuppressWarnings("unchecked")
     public static <P extends Position> org.geolatte.geom.MultiPoint<P> from(MultiPoint jtsMultiPoint,
                                                                              CoordinateReferenceSystem<P> crs) {
         if (jtsMultiPoint == null || jtsMultiPoint.getNumGeometries() == 0)
-            return new org.geolatte.geom.MultiPoint<P>(crs);
-        org.geolatte.geom.Point<P>[] points = new org.geolatte.geom.Point[jtsMultiPoint.getNumGeometries()];
-        for (int i = 0; i < points.length; i++) {
-            points[i] = from((Point) jtsMultiPoint.getGeometryN(i), crs);
+            return new org.geolatte.geom.MultiPoint<>(crs);
+        var points = new ArrayList<org.geolatte.geom.Point<P>>(jtsMultiPoint.getNumGeometries());
+        for (int i = 0; i < jtsMultiPoint.getNumGeometries(); i++) {
+            points.add(from((Point) jtsMultiPoint.getGeometryN(i), crs));
         }
-        return new org.geolatte.geom.MultiPoint<P>(points);
+        return Geometries.mkMultiPoint(points);
     }
 
     /*
@@ -438,11 +432,11 @@ public class JTS {
     public static <P extends Position> org.geolatte.geom.Point<P> from(org.locationtech.jts.geom.Point jtsPoint,
                                                                         CoordinateReferenceSystem<P> crs) {
         CoordinateSequence cs = jtsPoint.getCoordinateSequence();
-        return new org.geolatte.geom.Point<P>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs), crs);
+        return new org.geolatte.geom.Point<>(pscsFactory.toPositionSequence(cs, crs.getPositionClass(), crs), crs);
     }
 
     ///
-    ///  Helpermethods: geolatte --> jts
+    ///  Helper methods: geolatte --> jts
     ///
 
     private static <P extends Position> Polygon to(org.geolatte.geom.Polygon<P> polygon, GeometryFactory gFact) {
@@ -459,6 +453,7 @@ public class JTS {
     }
 
     private static <P extends Position> LineString to(org.geolatte.geom.LineString<P> lineString, GeometryFactory gFact) {
+        if (lineString instanceof org.geolatte.geom.LinearRing<P> ring) return to(ring, gFact);
         return gFact.createLineString(sequenceOf(lineString));
     }
 
@@ -490,13 +485,12 @@ public class JTS {
         return gFact.createMultiPolygon(polygons);
     }
 
-    private static <P extends Position> GeometryCollection to(AbstractGeometryCollection<P, org.geolatte
-                .geom.Geometry<P>> collection, GeometryFactory gFact) {
-        Geometry[] geoms = new Geometry[collection.getNumGeometries()];
+    private static <P extends Position> GeometryCollection to(AbstractGeometryCollection<P, ?> collection, GeometryFactory gFact) {
+        Geometry[] geometries = new Geometry[collection.getNumGeometries()];
         for (int i = 0; i < collection.getNumGeometries(); i++) {
-            geoms[i] = to(collection.getGeometryN(i));
+            geometries[i] = to(collection.getGeometryN(i));
         }
-        return gFact.createGeometryCollection(geoms);
+        return gFact.createGeometryCollection(geometries);
     }
 
     private static <P extends Position> CoordinateSequence sequenceOf(org.geolatte.geom.Geometry<P> geometry) {
@@ -527,7 +521,7 @@ public class JTS {
 
     /**
      * Returns the JTS {@code BufferParameters} for a buffer style: the same number of segments per quadrant, end cap,
-     * join and mitre limit.
+     * join and miter limit.
      *
      * @param parameters the buffer style
      * @return the corresponding JTS buffer parameters

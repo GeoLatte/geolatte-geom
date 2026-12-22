@@ -92,13 +92,24 @@ public class HANACodecUnitTests extends CodecUnitTestBase {
 		assertEquals(point(WGS84_ZM, g(1, 1, 1, 1)), geom);
 	}
 
-    //we require an explicit test for this because
     @Test
-	public void test_wkb_encoding_empty_point() {
-    	//testCase for empty point is 43
-		Geometry<G2D> pnt =Geometries.mkEmptyPoint(CoordinateReferenceSystems.WGS84);
-		assertEquals(testCases.getWKB(43), getWkbEncoder().encode(pnt, ByteOrder.NDR));
-	}
+    public void emptyPointKeepsItsTypeInWktAndEncodesAsMultiPointInWkb() {
+        var empty = Geometries.mkEmptyPoint(CoordinateReferenceSystems.WGS84);
+        String wkt = "SRID=4326;POINT EMPTY";
+        assertEquals(empty, wktDecoder.decode(wkt));
+        assertEquals(wkt, wktEncoder.encode(empty));
+        assertEquals(testCases.getWKB(46), wkbEncoder.encode(empty, ByteOrder.NDR));
+    }
+
+    @Test
+    public void emptyPointInCollectionKeepsItsTypeInWktAndEncodesAsMultiPointInWkb() {
+        var crs = CoordinateReferenceSystems.WGS84;
+        var collection = geometrycollection(point(crs, g(4, 0)), point(crs), linestring(crs, g(4, 2), g(5, 3)));
+        String wkt = "SRID=4326;GEOMETRYCOLLECTION(POINT(4 0),POINT EMPTY,LINESTRING(4 2,5 3))";
+        assertEquals(collection, wktDecoder.decode(wkt));
+        assertEquals(wkt, wktEncoder.encode(collection));
+        assertEquals(testCases.getWKB(47), wkbEncoder.encode(collection, ByteOrder.NDR));
+    }
     
     private ByteBuffer addSRID(ByteBuffer wkb) {
     	byte[] bytes = wkb.toByteArray();

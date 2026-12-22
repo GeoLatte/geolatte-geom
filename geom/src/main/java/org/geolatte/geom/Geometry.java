@@ -42,6 +42,7 @@ import static java.lang.String.format;
 
 public abstract class Geometry<P extends Position> implements Serializable {
 
+    @Serial
     private static final long serialVersionUID = 6884205871950410216L;
     private static final GeometryEquality geomEq = new GeometryPositionEquality();
 
@@ -52,7 +53,6 @@ public abstract class Geometry<P extends Position> implements Serializable {
     /**
      * Creates a new {@code Geometry} with the positions from the specified geometry and having the specified
      * {@code CoordinateReferenceSystem}.
-     *
      * When forcing from a smaller to a larger coordinate dimension, the coordinateValue specified will be used
      * for filling the missing coordinate values.
      *
@@ -67,9 +67,8 @@ public abstract class Geometry<P extends Position> implements Serializable {
     public static <Q extends Position> Geometry<Q> forceToCrs(Geometry<?> geometry, CoordinateReferenceSystem<Q> crs, double coordinateValue) {
         if (crs == null || geometry == null) return (Geometry<Q>) geometry;
         if (crs.equals(geometry.getCoordinateReferenceSystem())) return (Geometry<Q>) geometry;
-        if (geometry instanceof Simple) {
-            Simple simple = (Simple) geometry;
-            PositionSequence<Q> positions = Positions.copy(geometry.getPositions(), crs.getPositionClass(), coordinateValue);
+        if ( geometry instanceof Simple simple ) {
+			PositionSequence<Q> positions = Positions.copy(geometry.getPositions(), crs.getPositionClass(), coordinateValue);
             return Geometries.mkGeometry(simple.getClass(), positions, crs);
         } else {
             Complex<?, ?> complex = (Complex<?, ?>) geometry;
@@ -90,7 +89,6 @@ public abstract class Geometry<P extends Position> implements Serializable {
     /**
      * Creates a new {@code Geometry} with the positions from the specified geometry and having the specified
      * {@code CoordinateReferenceSystem}.
-     *
      * When forcing from a smaller to a larger coordinate dimension, the NaN will be used for the missing coordinate
      * values.
      *
@@ -117,7 +115,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
 
     protected Geometry(PositionSequence<P> positions, CoordinateReferenceSystem<P> crs) {
         if (crs == null) throw new IllegalArgumentException("Received null CRS argument");
-        if (positions == null) throw new IllegalArgumentException("Null Positions argument not allowd.");
+        if (positions == null) throw new IllegalArgumentException("Null Positions argument not allowed.");
         this.crs = crs;
         this.positions = positions;
     }
@@ -217,8 +215,8 @@ public abstract class Geometry<P extends Position> implements Serializable {
 
     /**
      * Checks whether a cast should succeed
-     * @param castToType
-     * @param <Q>
+     * @param castToType the target type for the cast
+     * @param <Q> the Position type
      */
     protected <Q extends Position> void checkCast(Class<Q> castToType) {
         if (! castToType.isAssignableFrom(getPositionClass()) ) {
@@ -247,7 +245,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || !Geometry.class.isAssignableFrom(o.getClass())) return false;
-        if (!this.getPositionClass().equals(((Geometry) o).getPositionClass())) return false;
+        if (!this.getPositionClass().equals(((Geometry<?>) o).getPositionClass())) return false;
         Geometry<P> otherGeometry = (Geometry<P>) o; //safe cast because we first check for position class equality
         return geomEq.equals(this, otherGeometry);
     }
@@ -257,9 +255,9 @@ public abstract class Geometry<P extends Position> implements Serializable {
      * @return the {@code Envelope} of this instance.
      */
     public Envelope<P> getEnvelope() {
-        if (isEmpty()) return new Envelope<P>(getCoordinateReferenceSystem());
+        if (isEmpty()) return new Envelope<>(getCoordinateReferenceSystem());
         PositionSequence<P> positions = getPositions();
-        EnvelopeVisitor<P> visitor = new EnvelopeVisitor<P>(getCoordinateReferenceSystem());
+        EnvelopeVisitor<P> visitor = new EnvelopeVisitor<>(getCoordinateReferenceSystem());
         positions.accept(visitor);
         return visitor.result();
     }
@@ -270,7 +268,7 @@ public abstract class Geometry<P extends Position> implements Serializable {
      */
     public Box<P> getBoundingBox(){
         if (isEmpty()) return Box.mkEmpty(crs);
-        BoxVisitor bv = new BoxVisitor<P>(crs);
+        BoxVisitor<P> bv = new BoxVisitor<>(crs);
         getPositions().accept(bv);
         return bv.build();
     }
@@ -293,9 +291,18 @@ public abstract class Geometry<P extends Position> implements Serializable {
 
     @Override
     public int hashCode() {
-        int result = getGeometryType().hashCode();
-        result = 31 * result + this.getPositions().hashCode();
-        return result;
+        CoordinateHash hash = new CoordinateHash();
+        getPositions().accept(hash);
+        return 31 * getGeometryType().hashCode() + hash.value;
+    }
+
+    private static class CoordinateHash implements LLAPositionVisitor {
+        int value = 1;
+
+        @Override
+        public void visit(double[] coordinates) {
+            value = 31 * value + Arrays.hashCode(coordinates);
+        }
     }
 
     /**
@@ -345,14 +352,16 @@ public abstract class Geometry<P extends Position> implements Serializable {
      * <p>If this <code>Geometry</code> instance is a <code>GeometryCollection</code> then it will pass the
      * visitor to its contained <code>Geometries</code>.</p>
      *
-     * @param visitor
+     * @param visitor the visitor
      */
     public abstract void accept(GeometryVisitor<P> visitor);
 
+    @Serial
     private void readObject(ObjectInputStream in) throws IOException {
         throw new InvalidObjectException("Require WKB serialization");
     }
 
+    @Serial
     protected Object writeReplace() throws ObjectStreamException {
         WkbEncoder encoder = Wkb.newEncoder(Wkb.Dialect.POSTGIS_EWKB_2);
         ByteBuffer buffer = encoder.encode(this);
@@ -360,16 +369,16 @@ public abstract class Geometry<P extends Position> implements Serializable {
     }
 
     //see Effective Java, 2ed, Item 78
-    private static class SerializationProxy implements Serializable {
-        private final byte[] buffer;
-        SerializationProxy(ByteBuffer buffer) {
-            this.buffer = buffer.toByteArray();
-        }
+        private record SerializationProxy(byte[] buffer) implements Serializable {
+            SerializationProxy(ByteBuffer buffer) {
+                this( buffer.toByteArray() );
+            }
 
-        private Object readResolve() throws ObjectStreamException {
-            return Wkb.fromWkb(ByteBuffer.from(this.buffer));
+            @Serial
+            private Object readResolve() throws ObjectStreamException {
+                return Wkb.fromWkb( ByteBuffer.from( this.buffer ) );
+            }
         }
-    }
 
     private static class EnvelopeVisitor<P extends Position> implements PositionVisitor<P> {
 
@@ -396,13 +405,13 @@ public abstract class Geometry<P extends Position> implements Serializable {
             }
 
             public Envelope<P> result() {
-                return new Envelope<P>(xMin, yMin, xMax, yMax, crs);
+                return new Envelope<>(xMin, yMin, xMax, yMax, crs);
             }
         }
 
     private static class BoxVisitor<P extends Position> implements LLAPositionVisitor {
-        private double[] lowerLeft;
-        private double[] upperRight;
+        private final double[] lowerLeft;
+        private final double[] upperRight;
         final private CoordinateReferenceSystem<P> crs;
 
         BoxVisitor(CoordinateReferenceSystem<P> crs) {

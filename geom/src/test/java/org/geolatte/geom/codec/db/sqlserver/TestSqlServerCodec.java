@@ -52,7 +52,6 @@ public class TestSqlServerCodec {
     @Test
     public void testDecoding() {
         Geometry decoded = Decoders.decode(bytes.toByteArray());
-        // GeometryPositionEquality considers all empty geometries equal, so check SRID and type separately.
         assertEquals("decoding SRID for " + message, expected.getSRID(), decoded.getSRID());
         assertEquals("decoding type for " + message, expected.getGeometryType(), decoded.getGeometryType());
         assertTrue("decoding fails for " + message, geometricEquality.equals(expected, decoded));
