@@ -382,7 +382,8 @@ public interface GeographicGeometryOperations {
      * Returns the {@code Geometry} with its positions in reverse order. Note that, by the orientation rule, the
      * reverse of a polygon is a different polygon. For a polygon with a single ring it is the closure of its
      * complement. For a polygon with holes it is not: that complement consists of the outside of the exterior ring
-     * and of each hole, and is not a polygon; the reverse of such a polygon is not valid.
+     * and of each hole, and is not a polygon ({@link #complement(Geometry)} computes it); the reverse of such a
+     * polygon is not valid.
      *
      * @param geometry the Geometry
      * @return a geometry of the same type and coordinate reference system
@@ -496,8 +497,8 @@ public interface GeographicGeometryOperations {
     /**
      * Computes the point set intersection of two geometries.
      *
-     * <p>The overlay operations ({@code intersection}, {@code union}, {@code difference}, {@code symmetricDifference}
-     * and {@code unaryUnion}) of {@link DefaultGeographicGeometryOperations} decide exactly, on the operands as
+     * <p>The overlay operations ({@code intersection}, {@code union}, {@code difference}, {@code symmetricDifference},
+     * {@code unaryUnion} and {@code complement}) of {@link DefaultGeographicGeometryOperations} decide exactly, on the operands as
      * given, and snap round the result to positions with double longitudes and latitudes (see
      * {@link org.geolatte.geom.cga.geographic.GeographicOverlay}): the result is valid, input vertices do not move,
      * and its boundary, lines and points lie within 1.1&middot;10<sup>&minus;15</sup> rad (7 nm) of those of the
@@ -562,6 +563,20 @@ public interface GeographicGeometryOperations {
      * @see #intersection(Geometry, Geometry)
      */
     <P extends G2D> Geometry<P> unaryUnion(final Geometry<P> geometry);
+
+    /**
+     * Computes the complement of a geometry: the closure of the points of the ellipsoid that are not in it, which
+     * is the ellipsoid minus the interior of its polygons. Lines and points do not change it. The complement of a
+     * polygon with a single ring is its {@link #reverse}; that of a polygon with holes is a multipolygon of the
+     * outside of its exterior ring and of each hole. The members of a collection may overlap.
+     *
+     * @param geometry the Geometry
+     * @return a Polygon or MultiPolygon; empty if the polygons of the geometry cover the whole ellipsoid
+     * @throws IllegalArgumentException as {@link #intersection(Geometry, Geometry)}, and if the geometry has no
+     *                                  polygons, so that the complement is the whole ellipsoid
+     * @see #intersection(Geometry, Geometry)
+     */
+    <P extends G2D> Geometry<P> complement(final Geometry<P> geometry);
 
     /**
      * Computes the point set intersection of two geometries, rounded to a grid.
@@ -631,6 +646,18 @@ public interface GeographicGeometryOperations {
      * @see #intersection(Geometry, Geometry, Grid)
      */
     <P extends G2D> Geometry<P> unaryUnion(final Geometry<P> geometry, final Grid grid);
+
+    /**
+     * Computes the complement of a geometry, rounded to a grid.
+     *
+     * @param geometry the Geometry
+     * @param grid the grid
+     * @return the complement, as {@link #complement(Geometry)}, with the vertices on the grid
+     * @throws IllegalArgumentException as {@link #complement(Geometry)} and
+     *                                  {@link #intersection(Geometry, Geometry, Grid)}
+     * @see #intersection(Geometry, Geometry, Grid)
+     */
+    <P extends G2D> Geometry<P> complement(final Geometry<P> geometry, final Grid grid);
 
     /**
      * Reduces the precision of a geometry to a grid: rounds it to the grid, and makes it valid. Overlapping

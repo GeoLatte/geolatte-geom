@@ -161,6 +161,37 @@ public final class GeographicOverlay {
     }
 
     /**
+     * Returns the complement of a geometry: the closure of the points of the ellipsoid that are not in it, which is
+     * the ellipsoid minus the interior of its polygons. Lines and points have no interior, so they do not change it.
+     * The complement of a polygon with a single ring is its {@code reverse}; that of a polygon with holes consists
+     * of the outside of its exterior ring and of each hole. The geometry may be a collection whose members overlap.
+     *
+     * <p>The complement is decided exactly on the geometry and rounded as the result of the other operations, with
+     * the same guarantee.</p>
+     *
+     * @return a Polygon or MultiPolygon, empty if the polygons of the geometry cover the whole ellipsoid
+     * @throws IllegalArgumentException as {@link #intersection}, and if the geometry has no polygons (or only
+     *                                  polygons that collapse), so that the result is the whole ellipsoid
+     */
+    public static <P extends Position> Geometry<P> complement(Geometry<P> geometry) {
+        return complement(geometry, Grid.DOUBLE);
+    }
+
+    /**
+     * @param grid the grid: {@link Grid#DOUBLE}, or a fixed grid in degrees, such as {@code Grid.fixed("0.000001")}
+     * @return the complement of the geometry, as {@link #complement(Geometry)}, rounded to the grid
+     * @throws IllegalArgumentException as {@link #complement(Geometry)}, or if the cell size of the grid is not
+     *                                  allowed, or no position away from the geometry is found
+     */
+    public static <P extends Position> Geometry<P> complement(Geometry<P> geometry, Grid grid) {
+        GeographicSnapRounder.SnapGrid snapGrid = GeographicSnapRounder.SnapGrid.of(Objects.requireNonNull(grid));
+        GeographicElements elements = GeographicElements.withMeasures(geometry);
+        if (elements.isEmpty()) throw wholeEllipsoid();
+        return overlay(elements, new GeographicElements(), GeographicSelection.Rule.COMPLEMENT, snapGrid, 2,
+                geometry.getCoordinateReferenceSystem());
+    }
+
+    /**
      * @return the union of the elements of the geometry: its point set, as a valid geometry
      * @throws IllegalArgumentException as {@link #intersection}
      */
@@ -209,16 +240,25 @@ public final class GeographicOverlay {
         CoordinateReferenceSystem<P> crs = a.getCoordinateReferenceSystem();
         int dimension = resultDimension(op, typeDimension(a), typeDimension(b));
         if (ea.isEmpty() && eb.isEmpty()) return empty(dimension, crs);
-        // the operation is decided on the exact arrangement of the operands; only what it selects is rounded
-        GeographicSelection selection = GeographicSelection.of(ea, eb, op);
-        if (selection.boundaryEdges == 0 && selection.everywhere) {
-            throw new IllegalArgumentException("The result is the whole ellipsoid, which a Polygon cannot represent");
-        }
+        return overlay(ea, eb, GeographicSelection.Rule.of(op), snapGrid, dimension, crs);
+    }
+
+    // the operation is decided on the exact arrangement of the operands; only what it selects is rounded
+    private static <P extends Position> Geometry<P> overlay(GeographicElements a, GeographicElements b,
+                                                            GeographicSelection.Rule op,
+                                                            GeographicSnapRounder.SnapGrid grid, int dimension,
+                                                            CoordinateReferenceSystem<P> crs) {
+        GeographicSelection selection = GeographicSelection.of(a, b, op);
+        if (selection.boundaryEdges == 0 && selection.everywhere) throw wholeEllipsoid();
         if (selection.isEmpty()) return empty(dimension, crs);
-        GeographicOverlayGraph graph = new GeographicOverlayGraph(ea, eb, selection, op, snapGrid);
+        GeographicOverlayGraph graph = new GeographicOverlayGraph(a, b, selection, op, grid);
         graph.label();
         graph.select(Overlay.Operation.UNION);
         return build(GeographicOverlayResult.of(graph, Overlay.Operation.UNION), dimension, crs);
+    }
+
+    private static IllegalArgumentException wholeEllipsoid() {
+        return new IllegalArgumentException("The result is the whole ellipsoid, which a Polygon cannot represent");
     }
 
     /**

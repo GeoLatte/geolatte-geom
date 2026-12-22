@@ -49,6 +49,9 @@ import java.util.List;
  * <p>The result is the closure of the selected faces, edges and points. So a difference keeps the points of the
  * boundary that it has in common with the second operand, as a closed geometry must.</p>
  *
+ * <p>The operation is a {@link Rule}: one of the binary operations, or the complement of the first operand, for
+ * which no edge or node is in the result unless a face of it is next to it.</p>
+ *
  * <p>The selected edges are joined into <b>runs</b>. A run follows one chain of an operand from a node to a node,
  * and nothing else of the selection meets it in between: a node in the interior of a segment at which exactly two
  * selected edges meet, both parts of that segment with the same role, is not an end of a run, unless it is a vertex
@@ -58,6 +61,34 @@ import java.util.List;
 final class GeographicSelection {
 
     static final int A = GeographicRelateComputer.A, B = GeographicRelateComputer.B;
+
+    /**
+     * An operation, as a function of whether a point is in the first and in the second operand.
+     */
+    @FunctionalInterface
+    interface Rule {
+
+        /** The closure of the points of the ellipsoid that are not in the first operand; the second is ignored. */
+        Rule COMPLEMENT = (a, b) -> !a;
+
+        /**
+         * @return whether a point that is (or is not) in the first and the second operand is in the result
+         */
+        boolean holds(boolean a, boolean b);
+
+        static Rule of(Overlay.Operation op) {
+            switch (op) {
+                case INTERSECTION:
+                    return (a, b) -> a && b;
+                case UNION:
+                    return (a, b) -> a || b;
+                case DIFFERENCE:
+                    return (a, b) -> a && !b;
+                default:
+                    return (a, b) -> a != b;
+            }
+        }
+    }
 
     // the roles of an edge
     static final int NONE = 0, LEFT = 1, RIGHT = 2, LINE = 3, COVERED = 4;
@@ -112,6 +143,14 @@ final class GeographicSelection {
      *                               operands
      */
     static GeographicSelection of(GeographicElements a, GeographicElements b, Overlay.Operation op) {
+        return of(a, b, Rule.of(op));
+    }
+
+    /**
+     * @throws IllegalStateException if the depths of the arrangement are inconsistent, which they are not for valid
+     *                               operands
+     */
+    static GeographicSelection of(GeographicElements a, GeographicElements b, Rule op) {
         GeographicRelateComputer arrangement = new GeographicRelateComputer(a, b);
         List<Node> nodes = arrangement.arrange(true);
         if (arrangement.inconsistencies > 0) {
@@ -128,30 +167,14 @@ final class GeographicSelection {
         return runs.isEmpty() && points.isEmpty();
     }
 
-    /**
-     * @return whether a point that is (or is not) in the first and the second geometry is in the result
-     */
-    static boolean holds(Overlay.Operation op, boolean a, boolean b) {
-        switch (op) {
-            case INTERSECTION:
-                return a && b;
-            case UNION:
-                return a || b;
-            case DIFFERENCE:
-                return a && !b;
-            default:
-                return a != b;
-        }
-    }
-
-    private void selectEdges(Overlay.Operation op) {
+    private void selectEdges(Rule op) {
         List<Edge> edges = arrangement.edges();
         // without edges the ellipsoid, minus the points, is one face outside both operands
-        everywhere = holds(op, false, false);
+        everywhere = op.holds(false, false);
         boolean first = true;
         for (Edge e : edges) {
-            boolean left = holds(op, e.left[A] > 0, e.left[B] > 0);
-            boolean right = holds(op, e.right[A] > 0, e.right[B] > 0);
+            boolean left = op.holds(e.left[A] > 0, e.left[B] > 0);
+            boolean right = op.holds(e.right[A] > 0, e.right[B] > 0);
             if (first) {
                 everywhere = left;
                 first = false;
@@ -161,7 +184,7 @@ final class GeographicSelection {
             } else if (left || right) {
                 e.selected = left ? LEFT : RIGHT;
                 boundaryEdges++;
-            } else if (holds(op, e.in(A), e.in(B))) {
+            } else if (op.holds(e.in(A), e.in(B))) {
                 e.selected = LINE;
                 lineEdges++;
             } else {
@@ -178,13 +201,13 @@ final class GeographicSelection {
         return false;
     }
 
-    private void selectPoints(List<Node> nodes, Overlay.Operation op) {
+    private void selectPoints(List<Node> nodes, Rule op) {
         for (Node n : nodes) {
-            if (!holds(op, in(n, A), in(n, B))) continue;
+            if (!op.holds(in(n, A), in(n, B))) continue;
             boolean covered;
             if (n.star.isEmpty()) {
                 // in a face of the result?
-                covered = holds(op, n.depth[A] > 0, n.depth[B] > 0);
+                covered = op.holds(n.depth[A] > 0, n.depth[B] > 0);
             } else {
                 covered = false;
                 for (End end : n.star) covered |= end.edge.selected != NONE;

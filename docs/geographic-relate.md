@@ -181,7 +181,7 @@ per ring evaluates the depth vector of every face. The walk between sites keeps 
     every ring replaces ℓᵢ by 1 − ℓᵢ, which gives 2 − k − f, and that is 1 − f only for k = 1.
   - The complement of a square with a hole has two parts, the outside of the square and the hole, so it is a
     multipolygon. The reverse of that polygon is not valid.
-  - A complement that can change the number of polygons is planned (G16).
+  - `complement` computes it, as a polygon or multipolygon (overlay note §1).
 
 ## 8. PostGIS orientation
 

@@ -183,7 +183,8 @@ final class GeographicOverlayGraph {
     private final Map<Long, Edge> edgeIndex = new HashMap<>();
     private final Map<Integer, double[]> measures;   // {z, m} of the input vertices, per site; null if none
     // for a graph of a selection: the operation that was selected; null for a graph of two geometries
-    private final Overlay.Operation operation;
+    // the operation of the result, or null for the graph of two geometries
+    private final GeographicSelection.Rule operation;
     // the minimum distance of the reference positions to the input in rad, its squared sine (rounded up) and the
     // padding of its box
     private final double referenceDistance, sin2Reference, referenceBox;
@@ -204,7 +205,7 @@ final class GeographicOverlayGraph {
      * @param grid the grid the result is rounded to
      */
     GeographicOverlayGraph(GeographicElements a, GeographicElements b, GeographicSelection selection,
-                           Overlay.Operation op, GeographicSnapRounder.SnapGrid grid) {
+                           GeographicSelection.Rule op, GeographicSnapRounder.SnapGrid grid) {
         this.elements = new GeographicElements[]{a, b};
         this.operation = op;
         if (grid.isFixed() && 2 * grid.deviation > 1e-13) {
@@ -560,7 +561,7 @@ final class GeographicOverlayGraph {
         for (int g = 0; g < 2; g++) referenceDepth[g] = depthAt(elements[g], reference);
         if (operation != null) {
             // the graph is that of the result: R is in it or not
-            referenceDepth[A] = holds(operation, referenceDepth[A] > 0, referenceDepth[B] > 0) ? 1 : 0;
+            referenceDepth[A] = operation.holds(referenceDepth[A] > 0, referenceDepth[B] > 0) ? 1 : 0;
             referenceDepth[B] = 0;
         }
         int[] crossings = new int[2];

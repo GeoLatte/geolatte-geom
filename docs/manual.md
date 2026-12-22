@@ -555,7 +555,7 @@ GeographicGeometryOperations ggo = GeometryOperations.geographicGeometryOperatio
 |----------------|---------------------------------------------------------------------------------------------|
 | Predicates     | `intersects`, `disjoint`, `touches`, `crosses`, `within`, `contains`, `overlaps`, `covers`, `coveredBy`, `equalsTopologically`, `relate` (the DE-9IM matrix), `relates` (with a pattern) |
 | Well-formedness | `isSimple`, `isValid`                                                                      |
-| Set operations | `intersection`, `union`, `difference`, `symmetricDifference`, `unaryUnion`, each also with a `Grid`; `reducePrecision` |
+| Set operations | `intersection`, `union`, `difference`, `symmetricDifference`, `unaryUnion`, `complement`, each also with a `Grid`; `reducePrecision` |
 | Measurements   | `length` (linear geometries), `area` and `perimeter` (polygonal geometries), `distance`; each also with an `EarthModel` |
 | Constructions  | `buffer` (also with `BufferParameters`, an `EarthModel` and a `Grid`), `boundary`, `reverse` |
 | Utilities      | `densifyGeodesic`, `fromPostGisOrientation`                                                 |
@@ -574,7 +574,7 @@ first: `densifyGeodesic(geometry, 0.01)` inserts vertices so that every edge lie
 ellipsoid. So the exterior ring is counterclockwise and the holes are clockwise, and a polygon can be larger than a
 hemisphere: a clockwise exterior ring encloses the complement of the region it bounds counterclockwise, and
 `reverse` turns a polygon without holes into the closure of its complement. (The complement of a polygon with holes
-is a multipolygon, and its `reverse` is not valid.) A polygon can contain a pole or cross the
+is a multipolygon, which `complement` computes; the `reverse` of such a polygon is not valid.) A polygon can contain a pole or cross the
 antimeridian without special treatment. Data that follows the PostGIS convention (each ring bounds the smaller of its two
 regions, whatever its orientation) is converted with `fromPostGisOrientation`.
 
@@ -628,6 +628,12 @@ for which the operation holds, possibly as a `GeometryCollection` of mixed dimen
 difference of a line and a point on it is the whole line. A result that is the whole ellipsoid cannot be
 represented as a `Polygon`, and throws an `IllegalArgumentException`.
 
+`complement` returns the rest of the ellipsoid: the closure of the points that are not in the geometry, which is
+the ellipsoid minus the interior of its polygons, as a `Polygon` or `MultiPolygon`. Lines and points do not change
+it, and a geometry without polygons throws, since its complement is the whole ellipsoid. For a polygon without
+holes it is the same as `reverse`; the complement of a polygon with a hole consists of two polygons, the outside
+of the exterior ring and the hole.
+
 The operation is decided exactly, on the geometries as given: geometries that are disjoint have an empty
 intersection, however close they are, and a part of one geometry that is not in the result leaves no trace in it.
 The result is then snap rounded to double longitudes and latitudes. Its vertices are the vertices of the input
@@ -663,6 +669,11 @@ Geometry<G2D> rest = ggo.difference(belgium, zone);    // a polygon with a hole
 Polygon<G2D> arctic = polygon(WGS84, ring(g(0, 66.5), g(90, 66.5), g(180, 66.5), g(-90, 66.5), g(0, 66.5)));
 boolean pole = ggo.contains(arctic, point(WGS84, g(0, 90)));    // true
 Polygon<G2D> south = ggo.reverse(arctic);              // everything south of the ring
+
+// a polygon with a lake: its complement is the rest of the world, and the lake
+Polygon<G2D> island = polygon(WGS84, ring(g(0, 0), g(8, 0), g(8, 8), g(0, 8), g(0, 0)),
+        ring(g(2, 2), g(2, 6), g(6, 6), g(6, 2), g(2, 2)));
+Geometry<G2D> water = ggo.complement(island);          // a MultiPolygon of two polygons
 ```
 
 Note that the ring of `arctic` has edges of about 3,700 km. As great elliptic arcs, they bend away from the

@@ -2,8 +2,8 @@
 
 *Plan for operations on geometries in a geographic CRS (`G2D` and subtypes). Written 18 November 2026; the status
 columns track the implementation. All phases are done (3 December 2026), and research items R4, fixed grids, R7
-and R8, the measures for edges close to a half-turn and on the sphere, are done (22 December 2026); R5 (§7) remains
-open. For users, the [manual](manual.md#operations-on-geographic-geometries)
+and R8, the measures for edges close to a half-turn and on the sphere, are done (22 December 2026), as is G17,
+`complement`; R5 (§7) remains open. For users, the [manual](manual.md#operations-on-geographic-geometries)
 describes the operations.*
 
 *Revised 21 December 2026, after a validation of the design notes against the implementation. It found
@@ -20,8 +20,8 @@ The goal is a `GeographicGeometryOperations` interface for `Geometry<P extends G
 `ProjectedGeometryOperations`:
 - **measures:** length, perimeter, area and distance, in metres and square metres on the CRS ellipsoid;
 - **predicates:** the spatial relations, `relate`, `isSimple`, `isValid` and `boundary`;
-- **constructions:** intersection, union, difference, symmetric difference, `unaryUnion` and buffer, also on fixed
-  grids of longitudes and latitudes (R4), and `reducePrecision`;
+- **constructions:** intersection, union, difference, symmetric difference, `unaryUnion`, `complement` and buffer,
+  also on fixed grids of longitudes and latitudes (R4), and `reducePrecision`;
 - **utilities:** geodesic densification, and a helper for polygons that follow the PostGIS orientation convention.
 
 Heights and measures play no role in the operations. The overlay carries Z and M to its result
@@ -221,7 +221,7 @@ Status values: done, in progress, open.
 | G14 | The exact arrangement | `GeographicRelateComputer.arrange` gives the nodes, sorted stars, edges and depths to the matrix and to the overlay. `GeographicSelection` evaluates the operation on the faces, edges and nodes, and joins the selected edges into runs that end only where the selection itself meets (R10). `geographic-relate.md` §5. Tests: `GeographicSelectionTest`. Not used by the overlay before G16 | done |
 | G15 | Snap rounding of the selected parts | `GeographicSnapRounder.snapArcs`: arcs that end at junctions, exact crossing points that are not sites. A junction has a candidate site, a function of its ray, and is represented by its owner, the nearest site; the chain of an arc runs between the owners of its ends. An arc of a quarter turn or more that ends at a junction is cut a quarter turn from its start. The proofs of G5 extended (`geographic-snap-rounding.md` §14), with the open steps listed there. The same machinery as F2 of `geographic-fixed-grid.md`. Tests: `GeographicSnapRounderTest` (R10) | done |
 | G16 | The overlay on the selection | All four operations and `unaryUnion` select on the exact arrangement, round the selected arcs and points (G15), and assemble the result from a graph of the result alone: the boundary runs as rings with the result on their left, the reference depth as the operation at R. The check for disjoint operands of G13 is gone, since the selection subsumes it. Z and M come from selected geometry only. The buffer keeps the graph of whole edges. `geographic-overlay.md`. Tests: `GeographicOverlayTest`, `GeographicValidationTest`. Measured (n = 1,000): intersection 1.3 ms against 2.2 ms (noisy polygons) and 1.1 ms against 7.6 ms (tiles); union 1.4 against 2.0 ms and 1.8 against 7.1 ms (R10) | done |
-| G17 | `complement` | A polygonal complement that can change the number of polygons (`reverse` is the complement for a single ring only) | open |
+| G17 | `complement` | A polygonal complement that can change the number of polygons (`reverse` is the complement for a single ring only): the selection of G16 with the unary rule "not in A" (`GeographicSelection.Rule`), so lines and points of A leave no trace, and a boundary edge of A bounds the result on its right. The whole ellipsoid throws; a cover of it gives an empty polygon. On `GeographicGeometryOperations`, also with a `Grid`. `geographic-overlay.md` §1. Tests: `GeographicComplementTest` | done |
 
 Order: G1 → G2 makes the measures usable early. G3 → G4 → G5 → G6 is the critical path for topology. G7 and G8
 depend on G3 and G6 respectively.
@@ -277,8 +277,8 @@ depend on G3 and G6 respectively.
   higher precision (`geographic-area-distance.md` §3.2).
 - **R9: the buffer lemma.** The proof that the pieces lie inside the buffer has open steps: the assumption
   h ≤ d, the absence of interior maxima, and the length of the spokes (`geographic-buffer.md` §2).
-- **R10: the result of an overlay relative to the exact Boolean result** (§3.4): done in G14–G16. What remains
-  of it is `complement` (G17), and one step of the claim that geometry outside the result has no influence: the
+- **R10: the result of an overlay relative to the exact Boolean result** (§3.4): done in G14–G16, and `complement`
+  in G17. What remains of it is one step of the claim that geometry outside the result has no influence: the
   anchor construction as a function of the great ellipse (`geographic-snap-rounding.md` §14.3).
 - **R11: the proofs of the snap rounding.** The accuracy of the anchor construction is not certified, so
   termination is conditional (`geographic-snap-rounding.md` §7, §9); the window theorem of the snap bound needs

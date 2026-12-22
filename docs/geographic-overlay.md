@@ -5,10 +5,10 @@ implemented. Revised 21 December 2026 (G14–G16): the result is selected on the
 and only what is selected is snap rounded. Until then both operands were snap rounded first, and the operation was
 applied to the rounded operands. Since 22 December 2026 the result can also be rounded to a fixed grid of
 longitudes and latitudes ([`geographic-fixed-grid.md`](geographic-fixed-grid.md), §7); this note describes the
-double grid.*
+double grid. Also since 22 December 2026 (G17): `complement`, the same selection with a unary rule (§1).*
 
 This note covers the overlay operations on geographic geometries: intersection, union, difference, symmetric
-difference and `unaryUnion`. They follow the planar `Overlay` ([`exact-cga.md`](exact-cga.md), §`Overlay`), on the
+difference, `unaryUnion` and `complement`. They follow the planar `Overlay` ([`exact-cga.md`](exact-cga.md), §`Overlay`), on the
 sphere of surface normals:
 - the exact arrangement of the relate engine ([`geographic-relate.md`](geographic-relate.md), §2–§5) decides the
   operation, where the planar overlay casts rays in the rounded arrangement;
@@ -28,8 +28,8 @@ Two things have no planar counterpart, because the sphere has no unbounded face:
 | `GeographicOverlayGraph` | internal | the snapped graph of the result, reference positions, labelling, Z and M |
 | `GeographicOverlayResult` | internal | boundary cycles, grouping into polygons, lines, points |
 
-`DefaultGeographicGeometryOperations` exposes them as `intersection`, `union`, `difference`, `symmetricDifference`
-and `unaryUnion`. Different CRSs throw an `IllegalArgumentException`, as for relate.
+`DefaultGeographicGeometryOperations` exposes them as `intersection`, `union`, `difference`, `symmetricDifference`,
+`unaryUnion` and `complement`. Different CRSs throw an `IllegalArgumentException`, as for relate.
 
 ## 1. Semantics and guarantees
 
@@ -40,6 +40,22 @@ and `unaryUnion`. Different CRSs throw an `IllegalArgumentException`, as for rel
 - Lower dimensional parts that lie on higher dimensional parts of the result are absorbed.
 - An empty result has the dimension of the result: the lower dimension for an intersection, that of the first
   operand for a difference, otherwise the higher one.
+
+**The complement** of a geometry A is the closure of the points of the ellipsoid that are not in A. Lines and
+points have no interior, so it is the ellipsoid minus the interior of the polygons of A:
+- It is the selection of §2 with the rule "not in A" and an empty second operand. A face is in the result if its
+  depth in A is 0. An edge or node of A is never in the result on its own: it is in A, so the rule fails on it, and
+  it is only kept as the boundary of a face. Lines and points of A therefore leave no trace, and a boundary edge
+  of A becomes a boundary edge of the result with the result on its right.
+- The result is polygonal: a `Polygon` or a `MultiPolygon`, and an empty `Polygon` if the polygons of A cover the
+  ellipsoid.
+- If A has no polygons, or only polygons that collapse in the rounding, the result is the whole ellipsoid, and
+  `complement` throws an `IllegalArgumentException`.
+- The complement of a polygon with a single ring is its `reverse` (relate note §7), with the same vertices. That
+  of a polygon with k − 1 holes is a multipolygon of k parts: the outside of the exterior ring, and each hole. That
+  of n disjoint polygons without holes is one polygon with n − 1 holes.
+- The reference position is chosen as for the other operations; its depth in the result is 1 if it lies outside A
+  (§4).
 
 **Guarantees.** All decisions are exact for the positions that the input doubles represent
 (`geographic-kernel.md` §1). Write E for the exact result: the closure of the set of points for which the
@@ -103,6 +119,9 @@ node. The operation is evaluated on each of them:
 
 E is the closure of the selected faces, edges and points. Without boundary edges, all faces are in E or none is,
 which one edge decides; all of them is the whole ellipsoid (§6).
+
+The operation is a rule on two booleans, the location in each operand (`GeographicSelection.Rule`): a && b,
+a || b, a && ¬b, a ≠ b, and ¬a for the complement. The graph of the result evaluates the same rule at R.
 
 **Runs.** An edge of the arrangement follows a chain of an operand from node to node, through the vertices of
 the chain in between. Selected edges are joined into runs. A node in the interior of a segment is not an end of
@@ -326,6 +345,23 @@ The cases:
   gives the same result;
 - **an edge of nearly a half turn cut near its end** (snap note §14.4);
 - the measures of a crossing point.
+
+**`GeographicComplementTest`**, on every complement: validity, a polygonal type, and |complement(A)| =
+4π − |A| within 10⁻⁹ sr. The cases:
+- a single ring gives its reverse, with the same vertices;
+- a polygon with a hole gives two polygons, and three disjoint squares one polygon with two holes;
+- lines and points in a collection do not change the complement, and overlapping members are merged;
+- empty input, points, lines, and a polygon that collapses in the rounding throw; a polygon that collapses next
+  to one that does not is dropped;
+- a polygon and its reverse, and two overlapping hemispheres, give an empty polygon;
+- a polar cap and a box across the antimeridian;
+- complement(complement(A)) = A, also for a hole that touches the exterior ring;
+- B − A = B ∩ complement(A), and A ∩ complement(A) is the boundary of A, for 40 pairs of random stars;
+- De Morgan: complement(A ∪ B) = complement(A) ∩ complement(B), and complement(A ∩ B) = complement(A) ∪
+  complement(B), which throws when A and B are disjoint. 60 random pairs by default; at
+  `-Dcomplement.runs=20000`, 19,814 valid pairs, of which 1,235 disjoint, all pass;
+- a fixed grid: vertices on the grid do not move, and others move to their nearest nodes;
+- heights are kept.
 
 **`GeographicSelectionTest`** asserts the selected cells before any rounding: the common point of two mixed
 collections, a shared boundary, a tangent point, a bent line, a crossing with geometry that is not selected,

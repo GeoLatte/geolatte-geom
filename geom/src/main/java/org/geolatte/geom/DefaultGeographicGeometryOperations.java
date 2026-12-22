@@ -170,6 +170,11 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
     }
 
     @Override
+    public <P extends G2D> Geometry<P> complement(Geometry<P> geometry) {
+        return GeographicOverlay.complement(geometry);
+    }
+
+    @Override
     public <P extends G2D> Geometry<P> intersection(Geometry<P> geometry, Geometry<P> other, Grid grid) {
         checkSameCrs(geometry, other);
         return GeographicOverlay.intersection(geometry, other, grid);
@@ -196,6 +201,11 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
     @Override
     public <P extends G2D> Geometry<P> unaryUnion(Geometry<P> geometry, Grid grid) {
         return GeographicOverlay.unaryUnion(geometry, grid);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> complement(Geometry<P> geometry, Grid grid) {
+        return GeographicOverlay.complement(geometry, grid);
     }
 
     @Override
