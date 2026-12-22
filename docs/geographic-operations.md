@@ -3,7 +3,7 @@
 *Plan for operations on geometries in a geographic CRS (`G2D` and subtypes). Written 18 November 2026; the status
 columns track the implementation. All phases are done (3 December 2026), and research items R4, fixed grids, R7
 and R8, the measures for edges close to a half-turn and on the sphere, are done (22 December 2026), as are G17,
-`complement`, R11, the proofs of the snap rounding, and R9, the proof of the buffer; R5 (§7) remains open. For users, the [manual](manual.md#operations-on-geographic-geometries)
+`complement`, R11, the proofs of the snap rounding, R9, the proof of the buffer, and R5, the convex hull (G18). For users, the [manual](manual.md#operations-on-geographic-geometries)
 describes the operations.*
 
 *Revised 21 December 2026, after a validation of the design notes against the implementation. It found
@@ -21,11 +21,12 @@ The goal is a `GeographicGeometryOperations` interface for `Geometry<P extends G
 - **measures:** length, perimeter, area and distance, in metres and square metres on the CRS ellipsoid;
 - **predicates:** the spatial relations, `relate`, `isSimple`, `isValid` and `boundary`;
 - **constructions:** intersection, union, difference, symmetric difference, `unaryUnion`, `complement` and buffer,
-  also on fixed grids of longitudes and latitudes (R4), and `reducePrecision`;
+  also on fixed grids of longitudes and latitudes (R4), `reducePrecision`, and the convex hull (R5);
 - **utilities:** geodesic densification, and a helper for polygons that follow the PostGIS orientation convention.
 
 Heights and measures play no role in the operations. The overlay carries Z and M to its result
-(`geographic-overlay.md` §7); the other constructions return 2D results. Geocentric CRSs are out of scope.
+(`geographic-overlay.md` §7), and the convex hull keeps the input positions as its vertices; the other
+constructions return 2D results. Geocentric CRSs are out of scope.
 
 ## 2. Decisions
 
@@ -222,6 +223,7 @@ Status values: done, in progress, open.
 | G15 | Snap rounding of the selected parts | `GeographicSnapRounder.snapArcs`: arcs that end at junctions, exact crossing points that are not sites. A junction has a candidate site, a function of its ray, and is represented by its owner, the nearest site; the chain of an arc runs between the owners of its ends. An arc of a quarter turn or more that ends at a junction is cut a quarter turn from its start. The proofs of G5 extended (`geographic-snap-rounding.md` §14), with the open steps listed there. The same machinery as F2 of `geographic-fixed-grid.md`. Tests: `GeographicSnapRounderTest` (R10) | done |
 | G16 | The overlay on the selection | All four operations and `unaryUnion` select on the exact arrangement, round the selected arcs and points (G15), and assemble the result from a graph of the result alone: the boundary runs as rings with the result on their left, the reference depth as the operation at R. The check for disjoint operands of G13 is gone, since the selection subsumes it. Z and M come from selected geometry only. The buffer keeps the graph of whole edges. `geographic-overlay.md`. Tests: `GeographicOverlayTest`, `GeographicValidationTest`. Measured (n = 1,000): intersection 1.3 ms against 2.2 ms (noisy polygons) and 1.1 ms against 7.6 ms (tiles); union 1.4 against 2.0 ms and 1.8 against 7.1 ms (R10) | done |
 | G17 | `complement` | A polygonal complement that can change the number of polygons (`reverse` is the complement for a single ring only): the selection of G16 with the unary rule "not in A" (`GeographicSelection.Rule`), so lines and points of A leave no trace, and a boundary edge of A bounds the result on its right. The whole ellipsoid throws; a cover of it gives an empty polygon. On `GeographicGeometryOperations`, also with a `Grid`. `geographic-overlay.md` §1. Tests: `GeographicComplementTest` | done |
+| G18 | Convex hull | `GeographicConvexHull` (also `convexHull` on `GeographicGeometryOperations`): the exact hull for great elliptic edges, the spherical convex hull of the normals, with input positions as vertices. An exact incremental algorithm throws when the antipode of a new position lies in the hull, so input that is not within an open hemisphere throws, and so does a polygon that covers more than a hemisphere (one exact point location outside the hull). Large inputs: Andrew's monotone chain in the gnomonic projection around a pole that is certified within 90° of every position by exact orientations, after an exact Akl–Toussaint filter. Design: `geographic-convex-hull.md`. Tests: `GeographicConvexHullTest`. 100,000 positions in 11 ms, against 4.7 ms for the planar hull (R5) | done |
 
 Order: G1 → G2 makes the measures usable early. G3 → G4 → G5 → G6 is the critical path for topology. G7 and G8
 depend on G3 and G6 respectively.
@@ -258,7 +260,13 @@ depend on G3 and G6 respectively.
   [manual](manual.md#fixed-grids) and the [migration guide](migration.md#operations-on-geographic-geometries-are-new).
   The conditioning lemma that its §5 (c) asked for is not needed since R11.
 - **R5: convex hull on the ellipsoid.** It is only defined for input within a hemisphere; the behaviour otherwise
-  has to be decided.
+  had to be decided. **Done** (22 December 2026, G18, `geographic-convex-hull.md`):
+  - Convex means convex for great elliptic edges: the hull contains, with two points, the arc between them, which
+    is the spherical convex hull of the normals. A geodesic hull could not be represented, would not cover the
+    input edges, and is not well defined for nearly antipodal points.
+  - Input that is not within an open hemisphere throws an `IllegalArgumentException`, as an overlay whose result
+    is the whole ellipsoid does. Polygons count with their region, so a polygon larger than a hemisphere throws
+    too.
 - **R6: `SPHERE` measures.** Resolved in G2: the mean radius (2a + b)/3 with geodetic latitudes, as PostGIS uses
   for `use_spheroid = false` (`geographic-measures.md` §2).
 - **R7: measures with edges close to a half-turn.** The area and the distance lost accuracy when the endpoints of

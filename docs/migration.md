@@ -484,7 +484,7 @@ Without it, these classes fail with a `NoClassDefFoundError` when they are first
 Version 1 had no operations for geometries in a geographic coordinate reference system: they had to be transformed
 to a projected system first. Version 2.0 adds `GeographicGeometryOperations` (from
 `GeometryOperations.geographicGeometryOperations()`), with the predicates, `relate`, `isSimple`, `isValid`,
-`boundary`, the set operations, `buffer`, `length`, `perimeter`, `area` and `distance` on the ellipsoid, in metres
+`boundary`, the set operations, `buffer`, `convexHull`, `length`, `perimeter`, `area` and `distance` on the ellipsoid, in metres
 (see the [manual](manual.md#operations-on-geographic-geometries)). As for projected geometries, the set operations
 and `buffer` have overloads with a `Grid`, here a fixed grid in degrees such as `Grid.fixed("0.000001")`, and
 `reducePrecision` rounds a geometry to such a grid ([Fixed grids](manual.md#fixed-grids)). Nothing existing

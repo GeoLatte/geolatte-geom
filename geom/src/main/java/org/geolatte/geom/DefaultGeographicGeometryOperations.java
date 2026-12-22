@@ -26,6 +26,7 @@ import org.geolatte.geom.cga.Grid;
 import org.geolatte.geom.cga.geographic.GeographicArea;
 import org.geolatte.geom.cga.geographic.GeographicBuffer;
 import org.geolatte.geom.cga.geographic.GeographicBoundary;
+import org.geolatte.geom.cga.geographic.GeographicConvexHull;
 import org.geolatte.geom.cga.geographic.GeographicDistance;
 import org.geolatte.geom.cga.geographic.GeographicOverlay;
 import org.geolatte.geom.cga.geographic.GeographicRelate;
@@ -71,6 +72,11 @@ public class DefaultGeographicGeometryOperations implements GeographicGeometryOp
     @Override
     public <P extends G2D> Geometry<P> boundary(Geometry<P> geometry) {
         return GeographicBoundary.of(geometry);
+    }
+
+    @Override
+    public <P extends G2D> Geometry<P> convexHull(Geometry<P> geometry) {
+        return GeographicConvexHull.of(geometry);
     }
 
     @Override

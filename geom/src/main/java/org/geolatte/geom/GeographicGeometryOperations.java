@@ -61,7 +61,7 @@ import java.util.Objects;
  *   counterclockwise. Data that follows the PostGIS convention (the smaller region, whatever the orientation) can be
  *   converted with {@link #fromPostGisOrientation(Geometry)}.</li>
  *   <li><b>Topological operations</b> (the predicates, {@code relate}, {@code isSimple}, {@code isValid},
- *   {@code boundary}, the overlay operations, and the distance between geometries other than two points) require a CRS whose unit is the degree: converting another angular unit is not exact, and
+ *   {@code boundary}, the overlay operations, {@code convexHull}, and the distance between geometries other than two points) require a CRS whose unit is the degree: converting another angular unit is not exact, and
  *   would move the vertices. Two positions are the same if their surface normals have the same direction: the poles
  *   at any longitude, and the longitudes &minus;180 and 180. Consecutive positions must not be antipodal (the edge
  *   between them is not defined); an {@code IllegalArgumentException} is thrown otherwise. The predicates have union
@@ -377,6 +377,25 @@ public interface GeographicGeometryOperations {
      *                                  multipolygon
      */
     <P extends G2D> Geometry<P> boundary(final Geometry<P> geometry);
+
+    /**
+     * Returns the convex hull of the {@code Geometry} (see
+     * {@link org.geolatte.geom.cga.geographic.GeographicConvexHull}). A region is convex if it contains, with any two
+     * of its points, the edge between them; with great elliptic edges, these are the regions whose central
+     * (gnomonic) projection is convex. The hull is exact: its vertices are positions of the geometry. It is an empty
+     * {@code GeometryCollection} for an empty geometry, a {@code Point} or a {@code LineString} if the positions are
+     * one position or lie on one great ellipse, and a counterclockwise {@code Polygon} otherwise.
+     *
+     * <p>The hull is only defined if the geometry lies within an open hemisphere; otherwise the smallest convex set
+     * that contains it is the whole ellipsoid. This includes positions that are antipodal, positions spread around a
+     * great ellipse, and polygons larger than a hemisphere.</p>
+     *
+     * @param geometry the Geometry
+     * @return the convex hull
+     * @throws IllegalArgumentException if the CRS is not in degrees, a coordinate is invalid, or the geometry does not
+     *                                  lie within an open hemisphere, so that its hull is the whole ellipsoid
+     */
+    <P extends G2D> Geometry<P> convexHull(final Geometry<P> geometry);
 
     /**
      * Returns the {@code Geometry} with its positions in reverse order. Note that, by the orientation rule, the
