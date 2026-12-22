@@ -106,9 +106,12 @@ public abstract class Geometry<P extends Position> implements Serializable {
      * @param crs the CoordinateReferenceSystem to use
      */
     protected Geometry(CoordinateReferenceSystem<P> crs) {
+        this(emptyPositions(crs), crs);
+    }
+
+    static <P extends Position> PositionSequence<P> emptyPositions(CoordinateReferenceSystem<P> crs) {
         if (crs == null) throw new IllegalArgumentException("Received null CRS argument");
-        this.crs = crs;
-        this.positions = PositionSequenceBuilders.fixedSized(0, crs.getPositionClass()).toPositionSequence();
+        return PositionSequenceBuilders.fixedSized(0, crs.getPositionClass()).toPositionSequence();
     }
 
     protected Geometry(PositionSequence<P> positions, CoordinateReferenceSystem<P> crs) {

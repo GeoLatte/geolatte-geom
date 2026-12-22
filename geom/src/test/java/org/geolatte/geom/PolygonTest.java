@@ -49,6 +49,31 @@ public class PolygonTest {
 
 
     @Test
+    public void emptySequenceCreatesAnEmptyPolygonInTheSuppliedCrs() {
+        var positions = variableSized(C3DM.class).toPositionSequence();
+        var polygon = new Polygon<>(positions, CrsMock.crsZM);
+        assertEquals(new Polygon<>(CrsMock.crsZM), polygon);
+        assertEquals(CrsMock.crsZM, polygon.getCoordinateReferenceSystem());
+        assertEquals(4, polygon.getCoordinateDimension());
+        assertEquals(0, polygon.getNumGeometries());
+        assertTrue(polygon.getExteriorRing().isEmpty());
+    }
+
+    @Test
+    public void nonEmptySequenceMustFormASingleExteriorRing() {
+        var shell = new LinearRing<>(shellPoints, crs);
+        var polygon = new Polygon<>(shellPoints, crs);
+        assertEquals(shell, polygon.getExteriorRing());
+        assertEquals(1, polygon.getNumGeometries());
+        assertEquals(0, polygon.getNumInteriorRing());
+
+        var open = variableSized(C2D.class).add(0, 0).add(1, 0).add(1, 1).add(0, 1).toPositionSequence();
+        var tooShort = variableSized(C2D.class).add(0, 0).add(1, 0).add(0, 0).toPositionSequence();
+        assertThrows(IllegalArgumentException.class, () -> new Polygon<>(open, crs));
+        assertThrows(IllegalArgumentException.class, () -> new Polygon<>(tooShort, crs));
+    }
+
+    @Test
     public void testEmptyRingsThrowIllegalArgumentException(){
         try {
             LinearRing<C2D> shell = new LinearRing<>( crs );

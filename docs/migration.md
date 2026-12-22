@@ -55,7 +55,8 @@ keeps working without changes, but some results differ, and two interfaces have 
     `new Polygon<>(shell, hole1, hole2)`. Recompile callers of the old varargs constructor.
     For an array or list of rings, use `Geometries.mkPolygon(rings)`. An empty ring array or list
     passed to that factory raises `IllegalArgumentException`, as does a zero-member collection
-    constructed without a CRS.
+    constructed without a CRS. Passing an empty position sequence to `new Polygon<>(positions, crs)`
+    creates an empty polygon in that CRS.
 17. `MortonContext` requires depths 0 through 31 and finite, positive axis spans that support the
     requested grid resolution. Encoding empty inputs raises `IllegalArgumentException`. An envelope
     ending on a split can now encode to a deeper cell, and every decoded cell re-encodes to its original key.

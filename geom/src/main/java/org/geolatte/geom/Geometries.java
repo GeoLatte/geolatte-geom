@@ -314,7 +314,7 @@ public class Geometries {
 
     // Java arrays retain the geometry class at runtime. Callers fill them with members of the same position type P.
     @SuppressWarnings("unchecked")
-    private static <P extends Position> LinearRing<P>[] ringArray(int size) {
+    static <P extends Position> LinearRing<P>[] ringArray(int size) {
         return (LinearRing<P>[]) new LinearRing<?>[size];
     }
 
