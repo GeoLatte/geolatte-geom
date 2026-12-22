@@ -15,12 +15,18 @@ public interface TransformOperation<P extends Position, Q extends Position> {
     CoordinateOperation getOperation();
 
     default Q forward(P pos) {
+        if (!pos.isEmpty() && !Positions.getFactoryFor(pos).equals(Positions.getFactoryFor(getSource()))) {
+            throw new IllegalArgumentException("Position is incompatible with the transform's source CRS");
+        }
         double[] out = new double[getTarget().getCoordinateDimension()];
         getOperation().forward(pos.toArray(null), out);
         return Positions.mkPosition(getTarget(), out);
     }
 
     default P reverse(Q pos) {
+        if (!pos.isEmpty() && !Positions.getFactoryFor(pos).equals(Positions.getFactoryFor(getTarget()))) {
+            throw new IllegalArgumentException("Position is incompatible with the transform's target CRS");
+        }
         double[] out = new double[getSource().getCoordinateDimension()];
         getOperation().reverse(pos.toArray(null), out);
         return Positions.mkPosition(getSource(), out);

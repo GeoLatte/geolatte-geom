@@ -206,7 +206,8 @@ public class Box<P extends Position> {
     public boolean contains(P p) {
         if (!p.getClass().equals(this.getCoordinateReferenceSystem().getPositionClass()))
             throw new IllegalArgumentException("Position and box have different position types");
-        if (isEmpty()) return false;
+        if (isEmpty() || p.isEmpty()) return false;
+        lowerLeft.horizontal.requireSameUnits(p.horizontal);
         for(int i = 0; i < getCoordinateDimension(); i++) {
             double coordinate = p.getCoordinate(i);
             if (!(lowerLeft.getCoordinate(i) <= coordinate && coordinate <= upperRight.getCoordinate(i))) {

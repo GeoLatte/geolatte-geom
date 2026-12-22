@@ -21,7 +21,10 @@
 
 package org.geolatte.geom.crs;
 
-import org.geolatte.geom.*;
+import org.geolatte.geom.G2D;
+
+import java.io.Serial;
+import java.io.Serializable;
 
 /**
  * A geographic <code>CoordinateReferenceSystem</code>.
@@ -36,6 +39,9 @@ import org.geolatte.geom.*;
  *         creation-date: 8/2/11
  */
 public class Geographic2DCoordinateReferenceSystem extends GeographicCoordinateReferenceSystem<G2D> {
+
+    @Serial
+    private static final long serialVersionUID = -1415069621968929831L;
 
     /**
      * Constructs a <code>CoordinateReferenceSystem</code>.
@@ -52,6 +58,37 @@ public class Geographic2DCoordinateReferenceSystem extends GeographicCoordinateR
     @Override
     public EllipsoidalCoordinateSystem2D getCoordinateSystem() {
         return (EllipsoidalCoordinateSystem2D)super.getCoordinateSystem();
+    }
+
+    // Replacing the CRS itself lets ObjectOutputStream share one descriptor across geometries.
+    @Serial
+    private Object writeReplace() {
+        if (getDatum() != null || getPrimeMeridian() != null
+                || getCoordinateSystem().getClass() != EllipsoidalCoordinateSystem2D.class) {
+            return this;
+        }
+        boolean longitudeFirst = getAxis(0).getClass() == GeodeticLongitudeCSAxis.class;
+        var longitude = getAxis(longitudeFirst ? 0 : 1);
+        var latitude = getAxis(longitudeFirst ? 1 : 0);
+        if (longitude.getClass() != GeodeticLongitudeCSAxis.class || latitude.getClass() != GeodeticLatitudeCSAxis.class) {
+            return this;
+        }
+        return new SimpleCrs(getCrsId(), getName(), longitudeFirst,
+                longitude.getAxisName(), (AngularUnit) longitude.getUnit(),
+                latitude.getAxisName(), (AngularUnit) latitude.getUnit());
+    }
+
+    private record SimpleCrs(CrsId id, String name, boolean longitudeFirst,
+                             String longitudeName, AngularUnit longitudeUnit,
+                             String latitudeName, AngularUnit latitudeUnit) implements Serializable {
+        @Serial
+        private Object readResolve() {
+            var longitude = new GeodeticLongitudeCSAxis(longitudeName, longitudeUnit);
+            var latitude = new GeodeticLatitudeCSAxis(latitudeName, latitudeUnit);
+            var axes = longitudeFirst ? new EllipsoidalCoordinateSystem2D(longitude, latitude)
+                                      : new EllipsoidalCoordinateSystem2D(latitude, longitude);
+            return new Geographic2DCoordinateReferenceSystem(id, name, axes);
+        }
     }
 
 }

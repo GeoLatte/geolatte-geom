@@ -2,6 +2,8 @@ package org.geolatte.geom.crs;
 
 import org.geolatte.geom.*;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -16,6 +18,9 @@ import java.util.Optional;
  */
 public class CompoundCoordinateReferenceSystem<P extends Position> extends CoordinateReferenceSystem<P> {
 
+    @Serial
+    private static final long serialVersionUID = 8370981879501741778L;
+
     private final List<SingleCoordinateReferenceSystem<?>> components;
 
 
@@ -26,7 +31,21 @@ public class CompoundCoordinateReferenceSystem<P extends Position> extends Coord
     public CompoundCoordinateReferenceSystem(CrsId crsId, String name, SingleCoordinateReferenceSystem<?>... components) {
         //TODO this is problematic: combineCS() result needs to be cast to make CompoundCRS into a CRS<P>!
         super(crsId, name, (CoordinateSystem<P>) combineCS(components));
-        this.components = Arrays.asList(components);
+        this.components = Arrays.asList(components.clone());
+    }
+
+    // The constructor derives the combined axes from the ordered components.
+    @Serial
+    private Object writeReplace() {
+        return new Descriptor(getCrsId(), getName(), components.toArray(SingleCoordinateReferenceSystem<?>[]::new));
+    }
+
+    private record Descriptor(CrsId id, String name, SingleCoordinateReferenceSystem<?>[] components)
+            implements Serializable {
+        @Serial
+        private Object readResolve() {
+            return new CompoundCoordinateReferenceSystem<>(id, name, components);
+        }
     }
 
     //TODO -- can we simplify here?

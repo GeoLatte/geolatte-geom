@@ -177,8 +177,8 @@ public final class GeodesicDensifier {
                                     length * fraction,
                                     GeodesicMask.LATITUDE | GeodesicMask.LONGITUDE
                             );
-                            c[0] = r.lon2 / frame.toDegrees;
-                            c[1] = r.lat2 / frame.toDegrees;
+                            c[0] = r.lon2 / frame.lonScale;
+                            c[1] = r.lat2 / frame.latScale;
                             for ( int d = 2; d < dim; d++ ) {
                                 c[d] = c0[d] + (c1[d] - c0[d]) * fraction;
                             }

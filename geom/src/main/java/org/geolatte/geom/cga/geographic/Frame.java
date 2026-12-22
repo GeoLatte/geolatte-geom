@@ -3,7 +3,6 @@ package org.geolatte.geom.cga.geographic;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.crs.*;
 import org.geolatte.geom.geodesic.Constants;
-import org.geolatte.geom.geodesic.GeoMath;
 import org.geolatte.geom.geodesic.Geodesic;
 
 import java.util.Map;
@@ -26,23 +25,21 @@ final class Frame {
 
     private static final Map<Key, Frame> CACHE = new ConcurrentHashMap<>();
 
-    /** The relative tolerance within which a unit's conversion factor is taken to be exactly that of a degree. */
-    private static final double DEGREE_TOLERANCE = 1e-10;
-
     final double a;
     final double f;
     final Geodesic geodesic;
     /** The radius of the sphere for {@code EarthModel.SPHERE}: the mean radius (2a + b)/3. */
     final double sphereRadius;
     /** Degrees per CRS unit: 1 for degrees. */
-    final double toDegrees;
+    final double lonScale, latScale;
 
-    private Frame(double a, double f, double toDegrees) {
+    private Frame(double a, double f, double lonScale, double latScale) {
         this.a = a;
         this.f = f;
         this.geodesic = new Geodesic(a, f);
         this.sphereRadius = (2 * a + a * (1 - f)) / 3;
-        this.toDegrees = toDegrees;
+        this.lonScale = lonScale;
+        this.latScale = latScale;
     }
 
     static Frame of(Geometry<?> geometry) {
@@ -65,13 +62,10 @@ final class Frame {
             double inverseFlattening = ellipsoid.getInverseFlattening();
             f = inverseFlattening == 0 ? 0 : 1 / inverseFlattening;
         }
-        double toDegrees = 1;
-        Unit unit = geographic.getUnit();
-        if (unit != null && unit.isAngular()) {
-            double scale = unit.getConversionFactor() * GeoMath.RADIANS_TO_DEGREES;
-            if (Math.abs(scale - 1) > DEGREE_TOLERANCE) toDegrees = scale;
-        }
-        return CACHE.computeIfAbsent(new Key(a, f, toDegrees), k -> new Frame(k.a, k.f, k.toDegrees));
+        int lon = geographic.getAxis(0).getNormalOrder() == 0 ? 0 : 1;
+        double lonScale = 180 / ((AngularUnit) geographic.getAxis(lon).getUnit()).getHalfTurn();
+        double latScale = 180 / ((AngularUnit) geographic.getAxis(1 - lon).getUnit()).getHalfTurn();
+        return CACHE.computeIfAbsent(new Key(a, f, lonScale, latScale), k -> new Frame(k.a, k.f, k.lonScale, k.latScale));
     }
 
     /**
@@ -82,7 +76,7 @@ final class Frame {
      */
     static Frame forTopology(Geometry<?> geometry) {
         Frame frame = of(geometry);
-        if (frame.toDegrees != 1) {
+        if (frame.lonScale != 1 || frame.latScale != 1) {
             throw new IllegalArgumentException("Topological operations require a geographic CRS in degrees: "
                     + geometry.getCoordinateReferenceSystem());
         }
@@ -95,7 +89,7 @@ final class Frame {
      * @throws IllegalArgumentException if the latitude is not finite or not in [-90°, 90°]
      */
     double latitude(double lat) {
-        double degrees = lat * toDegrees;
+        double degrees = lat * latScale;
         if (!(Math.abs(degrees) <= 90)) {
             throw new IllegalArgumentException("Latitude not in [-90, 90] degrees: " + lat);
         }
@@ -108,33 +102,12 @@ final class Frame {
      * @throws IllegalArgumentException if the longitude is not finite
      */
     double longitude(double lon) {
-        double degrees = lon * toDegrees;
+        double degrees = lon * lonScale;
         if (!Double.isFinite(degrees)) {
             throw new IllegalArgumentException("Longitude is not finite: " + lon);
         }
         return degrees;
     }
 
-    private static final class Key {
-        final double a, f, toDegrees;
-
-        Key(double a, double f, double toDegrees) {
-            this.a = a;
-            this.f = f;
-            this.toDegrees = toDegrees;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (!(o instanceof Key)) return false;
-            Key k = (Key) o;
-            return Double.compare(a, k.a) == 0 && Double.compare(f, k.f) == 0
-                    && Double.compare(toDegrees, k.toDegrees) == 0;
-        }
-
-        @Override
-        public int hashCode() {
-            return Double.hashCode(a) * 31 * 31 + Double.hashCode(f) * 31 + Double.hashCode(toDegrees);
-        }
-    }
+    private record Key(double a, double f, double lonScale, double latScale) {}
 }

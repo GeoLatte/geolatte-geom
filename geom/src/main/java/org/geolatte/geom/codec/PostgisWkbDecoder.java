@@ -68,6 +68,7 @@ public class PostgisWkbDecoder implements WkbDecoder {
 class PostgisWkbParser<P extends Position> extends BaseWkbParser<P> {
 
     private boolean crsRead = false;
+    private int srid;
 
     PostgisWkbParser(WkbDialect dialect, ByteBuffer buffer, CoordinateReferenceSystem<P> crs) {
         super(dialect, buffer, crs);
@@ -80,6 +81,14 @@ class PostgisWkbParser<P extends Position> extends BaseWkbParser<P> {
         if (!crsRead) {
             readCrs(buffer, (int) tpe);
             crsRead = true;
+        } else {
+            if (hasZ != ((tpe & PostgisWkbTypeMasks.Z_FLAG) != 0)
+                    || hasM != ((tpe & PostgisWkbTypeMasks.M_FLAG) != 0)) {
+                throw new WkbDecodeException("Collection member has incompatible coordinate dimensions");
+            }
+            if (hasSrid((int) tpe) && buffer.getInt() != srid) {
+                throw new WkbDecodeException("Collection member has incompatible SRID");
+            }
         }
         return GeometryBuilder.create(gtype);
     }
@@ -88,7 +97,6 @@ class PostgisWkbParser<P extends Position> extends BaseWkbParser<P> {
         hasM = (typeCode & PostgisWkbTypeMasks.M_FLAG) == PostgisWkbTypeMasks.M_FLAG;
         hasZ = (typeCode & PostgisWkbTypeMasks.Z_FLAG) == PostgisWkbTypeMasks.Z_FLAG;
 
-        int srid = 0;
         if (hasSrid(typeCode)) {
             srid = byteBuffer.getInt();
         }

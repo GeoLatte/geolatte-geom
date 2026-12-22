@@ -24,15 +24,21 @@ public class CoordinateOperations {
      * @return a Transformation conforming to EPSG method 9606
      */
     static public CoordinateOperation positionVectorTransformation2D(GeographicCoordinateReferenceSystem<G2D> source, GeographicCoordinateReferenceSystem<G2D> target) {
-        CoordinateOperation datumTransformation = positionVectorTransformation(source.getDatum(), target.getDatum());
-            return new ConcatenatedOperation.Builder()
-                    .reverse(new Geographic3DTo2DConversion())
-                    .forward(new GeographicToGeocentricConversion(source))
-                    .forward(datumTransformation)
-                    .reverse(new GeographicToGeocentricConversion(target))
-                    .forward(new Geographic3DTo2DConversion())
-                    .build();
+        var builder = new ConcatenatedOperation.Builder().forward(new GeographicUnits(source));
+        if (!sameGeodeticFrame(source, target)) builder.forward(datumTransformationInDegrees(source, target));
+        return builder.reverse(new GeographicUnits(target)).build();
+    }
 
+    private static CoordinateOperation datumTransformationInDegrees(GeographicCoordinateReferenceSystem<G2D> source,
+                                                                    GeographicCoordinateReferenceSystem<G2D> target) {
+        CoordinateOperation datumTransformation = positionVectorTransformation(source.getDatum(), target.getDatum());
+        return new ConcatenatedOperation.Builder()
+                .reverse(new Geographic3DTo2DConversion())
+                .forward(new GeographicToGeocentricConversion(source))
+                .forward(datumTransformation)
+                .reverse(new GeographicToGeocentricConversion(target))
+                .forward(new Geographic3DTo2DConversion())
+                .build();
     }
 
     /**
@@ -47,9 +53,11 @@ public class CoordinateOperations {
     static public CoordinateOperation positionVectorTransformation3D(GeographicCoordinateReferenceSystem<G3D> source, GeographicCoordinateReferenceSystem<G3D> target) {
         CoordinateOperation datumTransformation = positionVectorTransformation(source.getDatum(), target.getDatum());
         return new ConcatenatedOperation.Builder()
+                .forward(new GeographicUnits(source, 3))
                 .forward(new GeographicToGeocentricConversion(source))
                 .forward(datumTransformation)
                 .reverse(new GeographicToGeocentricConversion(target))
+                .reverse(new GeographicUnits(target, 3))
                 .build();
     }
 
@@ -124,7 +132,7 @@ public class CoordinateOperations {
         if (target instanceof GeographicCoordinateReferenceSystem) {
             targetGeodetic = ((GeographicCoordinateReferenceSystem) target);
             if (!sameGeodeticFrame(sourceGeodetic, targetGeodetic)) {
-                builder.forward(positionVectorTransformation2D(sourceGeodetic, targetGeodetic));
+                builder.forward(datumTransformationInDegrees(sourceGeodetic, targetGeodetic));
             }
             builder.reverse(new GeographicUnits(targetGeodetic));
         } else if (target instanceof ProjectedCoordinateReferenceSystem) {
@@ -132,7 +140,7 @@ public class CoordinateOperations {
             targetGeodetic = projectedTarget.getGeographicCoordinateSystem();
             CoordinateOperation forwardOp = Projections.buildFrom(projectedTarget);// "project" from datum
             if (!sameGeodeticFrame(sourceGeodetic, targetGeodetic)) {
-                builder.forward(positionVectorTransformation2D(sourceGeodetic, targetGeodetic));
+                builder.forward(datumTransformationInDegrees(sourceGeodetic, targetGeodetic));
             }
             builder.forward(forwardOp);
         } else {
@@ -154,7 +162,14 @@ public class CoordinateOperations {
         private final double lonScale;
         private final double latScale;
 
+        private final int dimension;
+
         GeographicUnits(GeographicCoordinateReferenceSystem<?> crs) {
+            this(crs, 2);
+        }
+
+        GeographicUnits(GeographicCoordinateReferenceSystem<?> crs, int dimension) {
+            this.dimension = dimension;
             int lonAxis = crs.getAxis(0).getNormalOrder() == 0 ? 0 : 1;
             lonScale = 180 / ((AngularUnit) crs.getAxis(lonAxis).getUnit()).getHalfTurn();
             latScale = 180 / ((AngularUnit) crs.getAxis(1 - lonAxis).getUnit()).getHalfTurn();
@@ -164,21 +179,23 @@ public class CoordinateOperations {
         public boolean isReversible() { return true; }
 
         @Override
-        public int inCoordinateDimension() { return 2; }
+        public int inCoordinateDimension() { return dimension; }
 
         @Override
-        public int outCoordinateDimension() { return 2; }
+        public int outCoordinateDimension() { return dimension; }
 
         @Override
         public void forward(double[] in, double[] out) {
             out[0] = in[0] * lonScale;
             out[1] = in[1] * latScale;
+            if (dimension == 3) out[2] = in[2];
         }
 
         @Override
         public void reverse(double[] in, double[] out) {
             out[0] = in[0] / lonScale;
             out[1] = in[1] / latScale;
+            if (dimension == 3) out[2] = in[2];
         }
     }
 

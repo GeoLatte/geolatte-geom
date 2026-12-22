@@ -249,12 +249,13 @@ public class Envelope<P extends Position> {
      *
      * @param p the <code>Point</code>
      * @return true iff this instance contains the specified <code>Point</code>
-     * @throws IllegalArgumentException when the specified <code>Point</code> doesn't have the same coordinate reference system as this instance.
+     * @throws IllegalArgumentException if the position class or non-empty horizontal units differ.
      */
     public boolean contains(P p) {
         if (!p.getClass().equals(this.getCoordinateReferenceSystem().getPositionClass()))
             throw new IllegalArgumentException("Position and envelope of different types");
-        if (isEmpty()) return false;
+        if (isEmpty() || p.isEmpty()) return false;
+        lowerLeft.horizontal.requireSameUnits(p.horizontal);
         return getMinC0() <= p.getCoordinate(0) &&
                 getMaxC0() >= p.getCoordinate(0) &&
                 getMinC1() <= p.getCoordinate(1) &&

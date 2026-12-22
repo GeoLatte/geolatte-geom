@@ -1,6 +1,8 @@
 package org.geolatte.geom;
 
 import org.geolatte.geom.crs.*;
+import org.geolatte.geom.crs.trans.CoordinateOperations;
+import org.geolatte.geom.crs.trans.TransformOperations;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
@@ -8,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.lang.reflect.Proxy;
+import java.util.Base64;
 import java.util.List;
 
 import static org.geolatte.geom.builder.DSL.*;
@@ -136,6 +139,66 @@ public class HorizontalCoordinateDomainTest {
     }
 
     @Test
+    public void directDatumTransformationReadsAndWritesNativeAngularUnits() {
+        var degrees = CoordinateReferenceSystems.WGS84;
+        var radians = geographic(Unit.RADIAN, Unit.RADIAN);
+        radians.setDatum(degrees.getDatum());
+        radians.setPrimeMeridian(degrees.getPrimeMeridian());
+        // With identical datum and meridian, only the angular units change.
+        var operation = CoordinateOperations.positionVectorTransformation2D(radians, degrees);
+        double[] inRadians = {0.5, 0.25};
+        double[] inDegrees = {Math.toDegrees(0.5), Math.toDegrees(0.25)};
+        double[] result = new double[2];
+        operation.forward(inRadians, result);
+        assertArrayEquals(inDegrees, result, 1e-10);
+        operation.reverse(inDegrees, result);
+        assertArrayEquals(inRadians, result, 1e-12);
+    }
+
+    @Test
+    public void concatenatedDatumTransformationConvertsRadiansExactlyOnce() {
+        var degrees = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4231);
+        var radians = geographic(Unit.RADIAN, Unit.RADIAN);
+        radians.setDatum(degrees.getDatum());
+        radians.setPrimeMeridian(degrees.getPrimeMeridian());
+        var target = CoordinateReferenceSystems.WGS84;
+        var expected = TransformOperations.from(degrees, target).forward(g(3, 50));
+        var input = Positions.mkPosition(radians, Math.toRadians(3), Math.toRadians(50));
+        var actual = TransformOperations.from(radians, target).forward(input);
+        assertArrayEquals(expected.toArray(null), actual.toArray(null), 1e-10);
+    }
+
+    @Test
+    public void forwardTransformRejectsPositionInDifferentSourceUnits() {
+        var grads = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4807);
+        var identity = TransformOperations.from(grads, grads);
+        assertThrows(IllegalArgumentException.class, () -> identity.forward(g(1, 1)));
+    }
+
+    @Test
+    public void reverseTransformRejectsPositionInDifferentTargetUnits() {
+        var grads = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4807);
+        var identity = TransformOperations.from(grads, grads);
+        assertThrows(IllegalArgumentException.class, () -> identity.reverse(g(1, 1)));
+    }
+
+    @Test
+    public void envelopeContainmentRequiresCompatiblePositionUnits() {
+        var radians = geographic(Unit.RADIAN, Unit.RADIAN);
+        var envelope = new Envelope<>(0.9, 0.9, 1.1, 1.1, radians);
+        assertTrue(envelope.contains(Positions.mkPosition(radians, 1, 1)));
+        assertThrows(IllegalArgumentException.class, () -> envelope.contains(g(1, 1)));
+    }
+
+    @Test
+    public void boxContainmentRequiresCompatiblePositionUnits() {
+        var radians = geographic(Unit.RADIAN, Unit.RADIAN);
+        var box = new Box<>(Positions.mkPosition(radians, 0.9, 0.9), Positions.mkPosition(radians, 1.1, 1.1), radians);
+        assertTrue(box.contains(Positions.mkPosition(radians, 1, 1)));
+        assertThrows(IllegalArgumentException.class, () -> box.contains(g(1, 1)));
+    }
+
+    @Test
     public void suppliedStorageCannotChangeValidatedCoordinates() {
         double[] input = {270, 30};
         var position = new G2D(input);
@@ -165,6 +228,72 @@ public class HorizontalCoordinateDomainTest {
             assertEquals(position, restored.getStartPosition());
             assertEquals(position, sequence.first());
             assertEquals(199, sequence.getCoordinate(0, 0), 0);
+        }
+    }
+
+    @Test
+    public void serializedGeometryRetainsUnregisteredCrsAndNativeUnits() throws Exception {
+        var crs = geographic(GRAD, Unit.RADIAN);
+        var original = point(crs, Positions.mkPosition(crs, 300, Math.PI / 2));
+        var buffer = new ByteArrayOutputStream();
+        try (var out = new ObjectOutputStream(buffer)) {
+            out.writeObject(original);
+        }
+        try (var in = new ObjectInputStream(new ByteArrayInputStream(buffer.toByteArray()))) {
+            var restored = (Point<?>) in.readObject();
+            assertEquals(crs, restored.getCoordinateReferenceSystem());
+            assertEquals(G2D.class, restored.getPositionClass());
+            assertArrayEquals(new double[]{-100, Math.PI / 2}, restored.getPosition().toArray(null), 0);
+            assertEquals(Positions.getFactoryFor(crs), Positions.getFactoryFor(restored.getPosition()));
+        }
+    }
+
+    @Test
+    public void pointsInOneStreamShareTheRestoredCustomCrs() throws Exception {
+        var grad = new AngularUnit(CrsId.valueOf(9105), "custom grad", Math.PI / 200);
+        var lon = new GeodeticLongitudeCSAxis("custom longitude", grad);
+        var lat = new GeodeticLatitudeCSAxis("custom latitude", Unit.RADIAN);
+        for (var axes : List.of(new EllipsoidalCoordinateSystem2D(lon, lat), new EllipsoidalCoordinateSystem2D(lat, lon))) {
+            var crs = new Geographic2DCoordinateReferenceSystem(new CrsId("LOCAL", 777), "local survey", axes);
+            var bytes = new ByteArrayOutputStream();
+            try (var out = new ObjectOutputStream(bytes)) {
+                for (int i = 0; i < 100; i++) out.writeObject(point(crs, Positions.mkPosition(crs, i, 1)));
+            }
+            try (var in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+                CoordinateReferenceSystem<?> first = null;
+                for (int i = 0; i < 100; i++) {
+                    var point = (Point<?>) in.readObject();
+                    var restored = point.getCoordinateReferenceSystem();
+                    if (i == 0) {
+                        first = restored;
+                        assertEquals(crs, restored);
+                        assertEquals(crs.getName(), restored.getName());
+                        for (int j = 0; j < 2; j++) {
+                            assertEquals(crs.getAxis(j).getAxisName(), restored.getAxis(j).getAxisName());
+                            assertEquals(crs.getAxis(j).getUnit().getName(), restored.getAxis(j).getUnit().getName());
+                        }
+                    }
+                    assertSame(first, restored);
+                    assertArrayEquals(new double[]{i, 1}, point.getPosition().toArray(null), 0);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void readsGeometrySerializedByTheEwkbOnlyProxy() throws Exception {
+        // WGS84 POINT(12 34), written by ObjectOutputStream at commit 376fc0c.
+        String fixture = "rO0ABXNyAC1vcmcuZ2VvbGF0dGUuZ2VvbS5HZW9tZXRyeSRTZXJpYWxpemF0aW9uUHJveHkAAAAAAAAA"
+                + "AAIAAVsABmJ1ZmZlcnQAAltCeHB1cgACW0Ks8xf4BghU4AIAAHhwAAAAGQEBAAAg5hAAAAAAAAAAAChAAAAAAAAAQUA=";
+        byte[] legacy = Base64.getDecoder().decode(fixture);
+        var expected = point(CoordinateReferenceSystems.WGS84, g(12, 34));
+        var buffer = new ByteArrayOutputStream();
+        try (var out = new ObjectOutputStream(buffer)) {
+            out.writeObject(expected);
+        }
+        assertArrayEquals(legacy, buffer.toByteArray());
+        try (var in = new ObjectInputStream(new ByteArrayInputStream(legacy))) {
+            assertEquals(expected, in.readObject());
         }
     }
 

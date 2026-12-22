@@ -25,6 +25,8 @@ import org.geolatte.geom.codec.Wkb;
 import org.geolatte.geom.codec.WkbEncoder;
 import org.geolatte.geom.codec.Wkt;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
+import org.geolatte.geom.crs.CoordinateReferenceSystems;
+import org.geolatte.geom.crs.CrsRegistry;
 
 import java.io.*;
 import java.lang.reflect.Array;
@@ -374,20 +376,32 @@ public abstract class Geometry<P extends Position> implements Serializable {
     protected Object writeReplace() throws ObjectStreamException {
         WkbEncoder encoder = Wkb.newEncoder(Wkb.Dialect.POSTGIS_EWKB_2);
         ByteBuffer buffer = encoder.encode(this);
-        return new SerializationProxy(buffer);
+        var base = CrsRegistry.getCoordinateReferenceSystemForEPSG(Math.max(0, getSRID()),
+                CoordinateReferenceSystems.PROJECTED_2D_METER);
+        if (crs.equals(CoordinateReferenceSystems.adjustTo(base, hasZ(), hasM()))) {
+            return new SerializationProxy(buffer);
+        }
+        return new CrsSerializationProxy(buffer.toByteArray(), crs);
     }
 
-    //see Effective Java, 2ed, Item 78
-        private record SerializationProxy(byte[] buffer) implements Serializable {
-            SerializationProxy(ByteBuffer buffer) {
-                this( buffer.toByteArray() );
-            }
-
-            @Serial
-            private Object readResolve() throws ObjectStreamException {
-                return Wkb.fromWkb( ByteBuffer.from( this.buffer ) );
-            }
+    // Keep the original proxy and its field layout for SRID-resolvable geometries.
+    private record SerializationProxy(byte[] buffer) implements Serializable {
+        SerializationProxy(ByteBuffer buffer) {
+            this(buffer.toByteArray());
         }
+
+        @Serial
+        private Object readResolve() {
+            return Wkb.fromWkb(ByteBuffer.from(buffer));
+        }
+    }
+
+    private record CrsSerializationProxy(byte[] buffer, CoordinateReferenceSystem<?> crs) implements Serializable {
+        @Serial
+        private Object readResolve() {
+            return Wkb.newDecoder(Wkb.Dialect.POSTGIS_EWKB_2).decode(ByteBuffer.from(buffer), crs);
+        }
+    }
 
     private static class EnvelopeVisitor<P extends Position> implements PositionVisitor<P> {
 

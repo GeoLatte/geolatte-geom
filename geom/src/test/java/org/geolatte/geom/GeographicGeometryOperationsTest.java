@@ -165,6 +165,58 @@ public class GeographicGeometryOperationsTest {
         assertInvalid(() -> Positions.mkPosition(ntf, 0, 101));
     }
 
+    private static final Geographic2DCoordinateReferenceSystem LON_DEGREES_LAT_RADIANS =
+            new Geographic2DCoordinateReferenceSystem(CrsId.UNDEFINED, "longitude degrees, latitude radians",
+                    new EllipsoidalCoordinateSystem2D(new GeodeticLongitudeCSAxis("longitude", Unit.DEGREE),
+                            new GeodeticLatitudeCSAxis("latitude", Unit.RADIAN)));
+
+    @Test
+    public void sphericalDistanceUsesEachAxisUnit() {
+        var crs = LON_DEGREES_LAT_RADIANS;
+        var origin = point(crs, Positions.mkPosition(crs, 0, 0));
+        var northPole = point(crs, Positions.mkPosition(crs, 0, Math.PI / 2));
+        var east = point(crs, Positions.mkPosition(crs, 90, 0));
+        double quarterCircumference = MEAN_RADIUS * Math.PI / 2;
+        assertEquals(quarterCircumference, ops.distance(origin, east, EarthModel.SPHERE), 1e-8);
+        assertEquals(quarterCircumference, ops.distance(origin, northPole, EarthModel.SPHERE), 1e-8);
+    }
+
+    @Test
+    public void densifiedVerticesRetainEachAxisUnit() {
+        var crs = LON_DEGREES_LAT_RADIANS;
+        var mixed = linestring(crs, Positions.mkPosition(crs, 10, 0), Positions.mkPosition(crs, 40, Math.PI / 3));
+        var degrees = linestring(WGS84, g(10, 0), g(40, 60));
+        var expected = ops.densifyGeodesic(degrees, 100);
+        var actual = ops.densifyGeodesic(mixed, 100);
+        assertTrue(expected.getNumPositions() > 2);
+        assertEquals(expected.getNumPositions(), actual.getNumPositions());
+        for (int i = 0; i < expected.getNumPositions(); i++) {
+            assertEquals(expected.getPositionN(i).getLon(), actual.getPositionN(i).getLon(), 1e-10);
+            assertEquals(Math.toRadians(expected.getPositionN(i).getLat()), actual.getPositionN(i).getLat(), 1e-12);
+        }
+    }
+
+    @Test
+    public void degreeOnlyTopologyChecksTheLatitudeAxisToo() {
+        var crs = LON_DEGREES_LAT_RADIANS;
+        var a = point(crs, Positions.mkPosition(crs, 0, 0));
+        var b = point(crs, Positions.mkPosition(crs, 0, 1));
+        assertThrows(IllegalArgumentException.class, () -> ops.intersects(a, b));
+    }
+
+    @Test
+    public void latitudeAtEitherGradPoleIsValidForDistance() {
+        var crs = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4807);
+        var equator = point(crs, Positions.mkPosition(crs, 0, 0));
+        // A pole is one quarter circumference from the equator, irrespective of longitude.
+        var quarterEquator = point(crs, Positions.mkPosition(crs, 100, 0));
+        double expected = ops.distance(equator, quarterEquator, EarthModel.SPHERE);
+        for (double latitude : new double[]{-100, 100}) {
+            var pole = point(crs, Positions.mkPosition(crs, 17, latitude));
+            assertEquals(expected, ops.distance(equator, pole, EarthModel.SPHERE), 1e-8);
+        }
+    }
+
     @Test
     public void heightsAreIgnored() {
         CoordinateReferenceSystem<G3D> wgs84h = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);

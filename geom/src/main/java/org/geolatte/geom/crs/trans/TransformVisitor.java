@@ -46,7 +46,7 @@ public class TransformVisitor<P extends Position, Q extends Position> implements
             transformed.push(new LineString<>(operation.getTarget()));
         } else {
 
-            ConvertingVisitor llv = new ConvertingVisitor( lineString.getNumPositions());
+            ConvertingVisitor llv = new ConvertingVisitor(lineString.getPositions());
             lineString.getPositions().accept(llv);
             transformed.push(new LineString<>(llv.build(), operation.getTarget()));
         }
@@ -61,7 +61,7 @@ public class TransformVisitor<P extends Position, Q extends Position> implements
             LinearRing<Q>[] rings = (LinearRing<Q>[]) new LinearRing[polygon.getNumInteriorRing()+1];
             int idx = 0;
             for (LinearRing<P> ring: polygon.components()) {
-                ConvertingVisitor llv = new ConvertingVisitor( ring.getNumPositions());
+                ConvertingVisitor llv = new ConvertingVisitor(ring.getPositions());
                 ring.getPositions().accept(llv);
                 rings[idx++] = new LinearRing<>(llv.build(), operation.getTarget());
             }
@@ -97,8 +97,11 @@ public class TransformVisitor<P extends Position, Q extends Position> implements
         final private PositionSequenceBuilder<Q> builder;
         final private double[] coordinates;
 
-        ConvertingVisitor(int size ) {
-            builder = PositionSequenceBuilders.fixedSized(size, operation.getTarget());
+        ConvertingVisitor(PositionSequence<P> source) {
+            if (!Positions.getFactoryFor(operation.getSource()).equals(source.getPositionFactory())) {
+                throw new IllegalArgumentException("Sequence is incompatible with the transform's source CRS");
+            }
+            builder = PositionSequenceBuilders.fixedSized(source.size(), operation.getTarget());
             int coordinateDimension =  operation.getTarget().getCoordinateDimension();
             coordinates = new double[coordinateDimension];
         }
