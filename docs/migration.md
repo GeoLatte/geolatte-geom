@@ -40,6 +40,8 @@ keeps working without changes, but some results differ, and two interfaces have 
     DMS formatting and parsing normalize longitudes above 180° by subtracting 360°. Positive zero uses
     E/N and negative zero uses W/S. Parsers now require complete input with minutes and seconds below 60.
     Malformed and out-of-range values throw `IllegalArgumentException`.
+13. `Position.equals` requires the same runtime class and equal coordinates. For example, a
+    `C2DM` and a `C3D` with identical numeric coordinates are now distinct keys in a hash map.
 
 ## `ProjectedGeometryOperations` has new methods
 

@@ -113,18 +113,12 @@ abstract public class Position{
         return getCoordinate(axis.getNormalOrder());
     }
 
+    /** Two positions are equal if they have the same runtime class and equal coordinate arrays. */
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof Position)) return false;
-
-        Position position = (Position) o;
-
-        if (isEmpty() || position.isEmpty()) {
-            // an empty position equals only an empty position of the same class
-            return isEmpty() && position.isEmpty() && getClass() == position.getClass();
-        }
-        return Arrays.equals(coords, position.toArray(null));
+        if (o == null || getClass() != o.getClass()) return false;
+        return Arrays.equals(coords, ((Position) o).coords);
     }
 
     @Override
