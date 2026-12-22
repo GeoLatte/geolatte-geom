@@ -36,6 +36,10 @@ keeps working without changes, but some results differ, and two interfaces have 
 11. Geometries in a geographic CRS have their own operations, `GeographicGeometryOperations`. If you projected them
     to analyse them, or port queries on PostGIS `geography`, note that polygons follow the orientation rule
     ([details](#operations-on-geographic-geometries-are-new)).
+12. `DecimalDegree` accepts longitudes from −180° through 360° and latitudes from −90° through 90°.
+    DMS formatting and parsing normalize longitudes above 180° by subtracting 360°. Positive zero uses
+    E/N and negative zero uses W/S. Parsers now require complete input with minutes and seconds below 60.
+    Malformed and out-of-range values throw `IllegalArgumentException`.
 
 ## `ProjectedGeometryOperations` has new methods
 
