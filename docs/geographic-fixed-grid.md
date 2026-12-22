@@ -1,31 +1,28 @@
 # Geographic fixed grids
 
 *Design note for research item R4 of [`geographic-operations.md`](geographic-operations.md), 21 December 2026.
-Status: design, not implemented. The decisions of §12 were taken on 21 December 2026.*
+Revised 22 December 2026 for G12–G16: the overlay now selects its result on the exact arrangement and rounds only the
+selection (G16), with the snap rounding of arcs between junctions (G15). Status: design, not implemented. The
+decisions of §12 were taken on 21 December 2026.*
 
 The planar overlay can snap round its result to a fixed grid with a decimal cell size, such as `Grid.fixed("0.001")`
 ([`exact-cga.md`](exact-cga.md), *Fixed grids*). This note does the same for geographic geometries: a grid of
 longitudes and latitudes that are multiples of a decimal cell size g in degrees, such as 10⁻⁷°. It builds on the
-snap rounding of G5 ([`geographic-snap-rounding.md`](geographic-snap-rounding.md), cited as *G5 §n*) and on the
-overlay of G6 ([`geographic-overlay.md`](geographic-overlay.md), cited as *G6 §n*).
+snap rounding ([`geographic-snap-rounding.md`](geographic-snap-rounding.md), cited as *snap §n*; G5 is §1–§13,
+G15 is §14) and on the overlay ([`geographic-overlay.md`](geographic-overlay.md), cited as *overlay §n*).
 
-The main result: **the G5 snap rounding works unchanged on a fixed grid if the sites are grid points and every
-input vertex moves to the site nearest to it.** The snap radius becomes the covering radius of the grid, about
-0.71 g at the equator. Five proof steps of G5 need small changes (§5). No new kind of predicate is needed.
+**The main result.** Since G15, an arc of the selection can end at a *junction*: a point that is not a site, which
+gets a *candidate* site within ρ and is represented by its *owner*, the site nearest to it. On a fixed grid, **every
+end of an arc is treated like a junction**: a vertex is not a site unless it is a grid node, its candidate is the
+node it rounds to, and it moves to its owner. The proofs of snap §14.2 then apply unchanged, with the snap radius ρ
+set to the covering radius of the grid, about 0.71 g at the equator. What the fixed grid adds is:
+- the rounding to nodes and its bound (§3);
+- owners for vertices and isolated points, which on the double grid are their own sites (§4);
+- the quarter-turn cut of snap §14.4 for arcs with a vertex end that is not a node (§4);
+- the constants of the grid in place of those of the double grid (§10).
 
-**Dependencies on open items** (plan §7, noted 21 December 2026):
-- The accuracy e_β of the anchor construction is not certified (R11), so ρ_F in §4 and the separation in §5 (e)
-  are conditional on it, as termination is in G5 §7.
-- Since G16 the overlay selects its result in the exact arrangement and snap rounds only what it selects
-  (`geographic-overlay.md` §2). This note was written for the earlier design, in which both operands were rounded
-  first. On a fixed grid the same order applies: select, then round the selection to the grid. Parts of the
-  result within ρ of each other still merge, which is intended on a grid.
-- §5 treats chains whose ends are not sites. G15 implements that for junctions on the double grid
-  (`geographic-snap-rounding.md` §14): candidates, owners, sites attached by their height above the plane of the
-  edge, and the chord tests for a chain of two sites. F2 has to add owners for input vertices, which the double
-  grid does not need because a vertex is its own site. The two differ on edges close to a half-turn: here they
-  are rejected (§4), and G15 cuts an arc of a quarter turn or more a quarter turn from its start (§14.4 there).
-  F2 can take that rule, and then needs no restriction on the length.
+No new kind of predicate is needed. On a fixed grid, termination no longer depends on the open accuracy of the
+anchor construction (§5).
 
 ## 1. Purpose
 
@@ -40,31 +37,39 @@ differences. It also gives the geographic operations the `Grid` overloads that t
 
 ## 2. The grid
 
-- **Cell size.** g is a positive decimal number of degrees, such that 90/g is an integer (decision D3, §12). Then
-  180 and 360 are also multiples of g, so the poles and ±180° are grid values. Examples: 10⁻⁷, 5·10⁻⁶, 0.25, 1.
+- **Cell size.** g is a decimal number of degrees with 10⁻¹⁰ ≤ g ≤ 1, such that 90/g is an integer (decision D3,
+  §12). Then 180 and 360 are also multiples of g, so the poles and ±180° are grid values. Examples: 10⁻⁷, 5·10⁻⁶,
+  0.25, 1.
 - **Nodes.** A node is ℓ = (λ, φ) with λ = k g and φ = j g, for integers k and j with −180 < k g ≤ 180 and
   |j g| ≤ 90. It is represented by the doubles nearest to k g and j g, as on the planar fixed grid. These are
   within 2⁻⁴⁶° of the decimal values, because doubles below 256 are 2⁻⁴⁵ apart.
-- **Vector.** The position of a node is V(ℓ) = `toVector`(ℓ), the vector with exact products of the computed
-  sines and cosines (G12; nodes on one meridian of the grid lie in one plane), as for every lon/lat double
-  ([`geographic-snap-bound.md`](geographic-snap-bound.md) §2). Its direction is within e_V = 4.9165·10⁻¹⁶ rad of
-  the exact normal U(ℓ) (4.9166·10⁻¹⁶ rounded up; the difference is far below the margins used here).
-- **Poles.** All nodes with φ = ±90 have the same vector (0, 0, ±1) and are one site, as now (G6 §3). Their
-  output longitude is 0 (decision D5).
+- **Vector.** The position of a node is V(ℓ) = `NVector.of`(ℓ), the vector with exact products of the computed
+  sines and cosines ([`geographic-kernel.md`](geographic-kernel.md) §1, G12). Its direction is within
+  e_V = 4.9166·10⁻¹⁶ rad of the exact normal U(ℓ). Nodes with the same longitude lie in one plane, so the
+  meridians of the grid are exact great ellipses; its parallels are not.
+- **Poles.** All nodes with φ = ±90 have the same vector (0, 0, ±1) and are one site (overlay §3). Their longitude
+  is 0 (decision D5).
 - **Antimeridian.** Longitude −180 is not a node; it rounds to 180, which has the same vector.
 - **Rounding a lon/lat.** round(λ, φ) = (k g, j g) with k = ⌊λ/g + ½⌋ and j = ⌊φ/g + ½⌋, computed exactly from
-  the doubles (as `Grid.round`), with k g = −180 replaced by 180. Since 90/g is an integer, |j g| ≤ 90.
+  the doubles (as `Grid.round`), with k g = −180 replaced by 180, and λ = 0 at the poles. Since 90/g is an integer,
+  |j g| ≤ 90.
 
-Distances are angles between normals, as in G5. On these normals, the lon/lat grid is a regular grid on the unit
-sphere in geodetic coordinates, so the analysis below is exact spherical trigonometry. A normal angle θ is at most
-θ·a²/b on the WGS 84 ellipsoid (G5 §1).
+Distances are angles between normals, as in the snap note. On these normals, the lon/lat grid is a regular grid on
+the unit sphere in geodetic coordinates, so the analysis below is exact spherical trigonometry. A normal angle θ is
+at most θ·a²/b on the WGS 84 ellipsoid (snap §1).
 
 ## 3. Rounding a position, and the covering radius
 
-Sites are made from positions in two ways:
+Nodes are made from positions in two ways:
 - an **input vertex or point** carries its lon/lat doubles, which are rounded exactly;
-- a **constructed position** (a crossing, or an anchor) is a double vector p. Its lon/lat is computed with
-  `toLatLon`(p) and then rounded.
+- a **constructed position** (a junction, a quarter point, or an anchor) is first a double vector p: `round`(X)
+  for the exact vector X of a junction or quarter point (snap §14.1), or the rounded bisector point β̃ for an
+  anchor. Its largest component has a magnitude in [1/4, 2]. Its lon/lat is computed with `toLatLon`(p) and then
+  rounded.
+
+The node is a function of the position alone: of the lon/lat doubles of a vertex, and of the ray of X for a
+junction, because `round` is (snap §14.1). This is what snap §14.3 needs for the claim that only the selection
+counts.
 
 **Theorem 1.** Let q be the node that is computed for a position p in either way. Then ∠(p, V(q)) ≤ r_G, with
 
@@ -72,160 +77,179 @@ Sites are made from positions in two ways:
 
 *Proof.* Let ℓ* = (λ*, φ*) be the exact lon/lat of the direction of p, and q = (λ_q, φ_q) the node as doubles.
 - **Per coordinate.** For a constructed p, `toLatLon` is within 6 doubles of λ* and 8 doubles of φ*
-  ([`geographic-snap-bound.md`](geographic-snap-bound.md) §4.3; for subnormal angles the absolute error is far
-  smaller), so within 8·2⁻⁴⁵°. Constructed vectors are scaled to the range that §4.3 requires. Rounding moves by at most g/2,
-  and the node's doubles are within 2⁻⁴⁶° of k g and j g. Hence |λ_q − λ*| ≤ g/2 + 8.5·2⁻⁴⁵°, with the
-  difference taken modulo 360, and the same for φ. For an input vertex, the carried lon/lat replaces `toLatLon`,
-  with no conversion error; the direction of p = V(ℓ) is within e_V of U(ℓ).
+  ([`geographic-snap-bound.md`](geographic-snap-bound.md) §3 and §4.3, which require the range of p stated above;
+  for subnormal angles the absolute error is far smaller), so within 8·2⁻⁴⁵°. Rounding moves by at most g/2, and
+  the node's doubles are within 2⁻⁴⁶° of k g and j g. Hence |λ_q − λ*| ≤ g/2 + 8.5·2⁻⁴⁵°, with the difference
+  taken modulo 360, and the same for φ. For an input vertex, the carried lon/lat replaces `toLatLon`, with no
+  conversion error; the direction of p = V(ℓ) is within e_V of U(ℓ).
 - **Distance.** By the haversine formula, hav ∠ = hav Δφ + cos φ* cos φ_q hav Δλ ≤ hav B + hav A, and
   hav x ≤ x²/4. So ∠(U(ℓ*), U(q)) ≤ 2 asin(½ √(A² + B²)). At a pole, cos φ_q = 0 and the longitude drops out.
 - **Vectors.** ∠(p, V(q)) ≤ ∠(p, U(ℓ*)) + ∠(U(ℓ*), U(q)) + ∠(U(q), V(q)). The last term is at most e_V, and the
   first is 0 for a constructed p and at most e_V for an input vertex. ∎
 
 The bound is reached near the equator, at a cell corner. Every node rounding is checked exactly against r_G, as
-`LonLatGrid.snap` checks its radius now (`geographic-snap-bound.md` §5). The theorem shows that the check cannot
-fail; a failure would throw.
+`LonLatGrid.snap` checks its radius now. The theorem shows that the check cannot fail; a failure would throw.
 
 **The window bound of R4.** On the double grid the conversion error of `toLatLon` is as large as the cell, so
-`LonLatGrid.snap` needs a proven window of 13 × 17 candidates. On a decimal grid with g ≥ 10⁻¹⁰° it is at least
-400 times smaller than the cell, and Theorem 1 absorbs it into r_G. **The window is a single node**: no search is
-needed, and the rounded node is not required to be the nearest one.
+`LonLatGrid.snap` needs a window of 13 × 17 candidates, which is not proven sufficient for every input (R11). On a
+decimal grid with g ≥ 10⁻¹⁰° the conversion error is at least 400 times smaller than the cell, and Theorem 1
+absorbs it into r_G. **The window is a single node**: no search is needed, and the rounded node is not required to
+be the nearest one. So the open step of the window theorem does not affect fixed grids.
+
+**Radii.** With e_X = `CROSSING_ERROR` = 1.1103·10⁻¹⁶ and e_β the error of the bisector point:
+- r_X = r_G + e_X: from a junction or quarter point to its candidate;
+- ρ_F = r_G + e_β: from the bisector point to its anchor;
+- **ρ = (1 + 10⁻³) r_G**, the snap radius. So ρ ≥ r_X, and ρ_F < ρ as long as e_β < 10⁻³ r_G, which is at least
+  1.2·10⁻¹⁵ (§5 (c)).
 
 | g (degrees) | r_G (rad) | ρ on WGS 84, at most | κρ | half diagonal of an equatorial cell |
 |---|---|---|---|---|
+| 10⁻¹⁰ | 1.2411·10⁻¹² | 0.0080 mm | 0.0087 mm | 0.0079 mm |
 | 10⁻⁹ | 1.2348·10⁻¹¹ | 0.079 mm | 0.087 mm | 0.079 mm |
 | 10⁻⁸ | 1.2342·10⁻¹⁰ | 0.79 mm | 0.87 mm | 0.79 mm |
 | 10⁻⁷ | 1.2341·10⁻⁹ | 7.9 mm | 8.7 mm | 7.9 mm |
 | 10⁻⁶ | 1.2341·10⁻⁸ | 79 mm | 87 mm | 79 mm |
 | 10⁻⁵ | 1.2341·10⁻⁷ | 0.79 m | 0.87 m | 0.79 m |
 | 10⁻³ | 1.2341·10⁻⁵ | 79 m | 87 m | 79 m |
+| 1 | 1.2341·10⁻² | 79 km | 87 km | 79 km |
 
-The snap radius is ρ = r_G + 10⁻¹⁵ (§4), and κρ is the deviation bound of G5 with κ = 1.1. For g ≥ 10⁻⁹ the
-corrections in r_G are below 10⁻³ of the cell, so ρ is, to that accuracy, the half diagonal √2·g/2 of an
-equatorial cell.
+κρ is the deviation bound of the snap note, with κ = 1.1. For g ≥ 10⁻⁹ the corrections in r_G are below 10⁻³ of the
+cell, so ρ is, to that accuracy, the half diagonal √2·g/2 of an equatorial cell.
 
-**Rigorous constants.** sin²ρ and sin²(κρ) are needed as doubles rounded up. They follow from
-sin ρ ≤ √(A² + B²) + 2 e_V + 10⁻¹⁵ (with asin and the haversine replaced by their upper bounds), computed in
-`BigDecimal` with an upper bound on π and rounded up. No transcendental function is evaluated.
+**Rigorous constants.** The radii are defined by their thresholds (snap §9). For g ≤ 1°, 2 asin(y/2) ≤ y(1 + 10⁻⁴)
+with y = √(A² + B²), so r̄_G = √(A² + B²)(1 + 10⁻⁴) + 2 e_V is an upper bound on r_G. It is computed in `BigDecimal`
+with an upper bound on π. Then:
+- sin²ρ is ((1 + 10⁻³) r̄_G)² rounded up, so ρ ≥ (1 + 10⁻³) r̄_G;
+- sin²(κρ) is (κ (1 + 10⁻³) r̄_G)² rounded up, with a relative margin as for the double grid;
+- the separation of snap §6 is checked at (10⁻³ r̄_G − 1.12·10⁻¹⁶)², rounded down.
+
+No transcendental function is evaluated.
 
 ## 4. Snap rounding on the grid
 
-The G5 framework stays as it is (sites, hot regions H(s) = V(s) ∩ cap(s, ρ), chains, chords, the empty-sliver test
-ES, anchors). Four things change.
+The snap rounding of arcs (snap §14) stays as it is: sites, hot regions H(s) = V(s) ∩ cap(s, ρ), owners, chains,
+chords, the empty-sliver test ES, anchors and the quarter-turn cut. On a fixed grid it differs in these points.
 
-1. **Sites** are nodes:
-   - the rounded input vertices and isolated points;
-   - the rounded crossings, round(`crossing`(…));
-   - anchors, round(β̃), where β̃ is the constructed bisector point of G5 §6.
+1. **Ends.** Every end of an arc has a candidate, the node it rounds to (§3):
+   - a **vertex** is rounded from its lon/lat. A vertex that is itself a node is its own candidate, at distance 0,
+     and so its own owner: a site, as on the double grid;
+   - a **junction** is rounded from the lon/lat of `round`(X), its vector on the double grid.
+2. **Isolated points** of the selection get a candidate in the same way, and move to their owner.
+3. **Owners.** Every end and point is represented by its owner: the site nearest to it, with ties broken by ≺, as
+   for junctions in snap §14.1. Its own candidate is a site within r_G, so D(a) ≤ r_G ≤ ρ and a ∈ H(o(a)). The
+   owner is usually the candidate, but can be another site that is nearer, such as the candidate of a junction in
+   the neighbouring cell (decision D2). The owner is a function of the position, so a vertex that ends several
+   arcs, or that is also a point, has one owner.
+4. **Sites** are the candidates of all ends and points, the candidates of quarter points, and anchors. Equal vectors
+   are one site. Input vertices that are not nodes are not sites.
+5. **The quarter-turn cut** of snap §14.4 applies to every arc of a quarter turn or more that has an end which is
+   not a node: a junction, or a vertex that is not a node. Such an arc is cut at M = n × P, a quarter turn from its
+   start P. An arc whose two ends are nodes is not cut: both ends are sites, and the snap rounding applies to it for
+   every length below π, as on the double grid. **Edges of any length below π are therefore accepted**; the
+   restriction L < π − 2ρ of the first version of this note is not needed.
+6. **Anchors** are nodes: the node of the bisector point β̃ (§3).
+7. **Constants.** The radii of §3 replace those of the double grid in every test (§10). The tests themselves take
+   the radius as a parameter.
 
-   Equal vectors are one site, as now.
-2. **Owners.** Every input vertex and isolated point a moves to its **owner** o(a): the site nearest to it, with
-   ties broken by ≺. Its own rounded node is a site within r_G of it, so d(a, o(a)) = D(a) ≤ r_G ≤ ρ and
-   a ∈ H(o(a)). The owner is usually the rounded node itself, but can be another site that is nearer, such as a
-   rounded crossing in the neighbouring cell (decision D2).
-3. **Radii.**
-   - r_X = r_G + e_X: from an exact crossing to its site (e_X = 1.1103·10⁻¹⁶);
-   - ρ_F = r_G + e_β: from the bisector point to its anchor (e_β ≤ 1.12·10⁻¹⁶);
-   - ρ = r_G + 10⁻¹⁵, so ρ ≥ r_X and ρ − ρ_F ≥ 8.8·10⁻¹⁶ > 0, as G5 requires.
-4. **Edge length.** Input edges must satisfy L < π − 2ρ, instead of L < π. Longer edges (179.9999998° for
-   g = 10⁻⁷) throw an `IllegalArgumentException`.
+The chain of an arc runs from the owner of its start to the owner of its end. The vertices of the rounded result
+are the owners of the ends and points, plus the chain sites in between. All are nodes.
 
-The chain of an edge e = a→d starts at o(a) and ends at o(d), because a ∈ J_o(a) and d ∈ J_o(d). The snapped edge is
-the chain, so the vertices of the snapped geometry are the owners of the input vertices, plus the chain sites in
-between.
+**Whole edges.** The buffer still builds its graph from chains of whole edges (snap §13, overlay §3). Those are not
+extended to the grid; the buffer reaches the grid through `reducePrecision` (§7).
 
-**Everything else is as in G5,** including the exact tests of G5 §9 with sin²ρ and sin²(κρ) of the grid. All
-these tests take ρ as a parameter; only the constants change.
+## 5. The proofs
 
-## 5. Changes to the G5 proofs
+**What carries over.** The proofs of snap §14.2 use only these properties of an end X that is not a site: it has a
+candidate within ρ, so D(X) ≤ ρ and X ∈ H(o(X)); its owner is the nearest site, with the tie order; and all arcs
+at X use the same owner. A vertex end on a fixed grid has all three (§4, points 1 and 3). So:
+- Lemma 1 (order), Lemma 2 (candidates, sector, envelope), the chain of two sites, Lemma 4 (ES), the theorem and
+  guarantee 3, and the bound of snap §8 hold as in snap §14.2 (a)–(f), with "junction" read as "end that is not a
+  site".
+- The sector condition |g| + 2ρ < π of Lemma 2 holds after the quarter-turn cut (§4, point 5). For an arc whose
+  ends are both nodes, they are sites, and G5 applies as it stands.
+- The collapse of an arc whose ends have one owner (snap §14.1) applies to vertex ends as well.
 
-G5 uses in five places that a and d are sites and that their chain starts and ends at them. The other lemmas
-(Lemma 1, Lemma 3, Lemma 5) do not use where sites come from, and only need ρ < π/4.
+**(a) Moved points.** On the double grid a point of the selection is a site and does not move. On a fixed grid it
+moves to its owner. Lemma 7: let p be a point of the selection, and Γ the boundary arcs of E. Either o(p) lies on a
+rounded arc, or o(p) lies on the same side of the rounded boundary Γ′ as p of Γ.
 
-**(a) Lemma 2, the candidates.** G5 restricts the candidates to azimuths in (0, L), because a and d are sites and
-beat every site beyond them. Now o(a) and o(d) can lie slightly beyond the ends.
-- **New candidates:** all sites within ρ of e. By (∗) of G5 §2, their azimuths lie in [−ρ, L + ρ], a sector of
-  angle less than π because L < π − 2ρ.
-- **Positive envelope.** Every point u(t) of e has a candidate within an angle less than π/2: o(a) is within
-  t + ρ ≤ L/2 + ρ < π/2 for t ≤ L/2, and o(d) for the other half. So max q_s·u(t) > 0, and the envelope argument
-  of Lemma 2 holds as it stands.
-- `compareAlong` compares along the great circle (the sign of (p × q)·n), so it orders azimuths slightly outside
-  [0, L] correctly.
+*Proof.* The arc [p, o(p)] lies in the closure of H(o(p)), since Voronoi cells and caps are convex and contain
+o(p). If an arc of Γ crosses it, that arc meets the hot region, o(p) is a site of its chain, and lies on Γ′.
+Otherwise p and o(p) are on the same side of Γ, and o(p), a site that Γ′ does not pass through, keeps its side
+(snap §14.2 (e)). Ties on the boundary of H(o(p)) are resolved by ≺, as in the snap note. ∎
 
-**(b) Lemma 4, the test ES.** For a chord bc with t_b < 0, the vertical [b, F_b] meets the great circle of e before
-a, so the curve D_bc runs along the great circle beyond e. The proof holds as written. The test excludes sites on
-the great circle by "s_q ≠ 0", because a site on e inside the gap is impossible. A site q on the extension, with
-t_b < t_q < 0, is impossible too: b is the first chain site, so b = o(a), and d(a, q) = |t_q| < |t_b| ≤ d(a, b) by
-(∗), so q would be nearer to a than its owner. The same holds at d.
+**(b) Anchors and owners.** An anchor can be nearer to a vertex, a point or a junction than its current owner.
+Then the owner changes, and the chains of all arcs at that end are computed again, as for junctions in snap §14.2
+(g). The theorem applies to the final set of sites, with the owners for that set.
 
-**(c) The theorem, overlaps.** G5 §5 says that an overlap ends at vertices, which are sites on both edges. Now it
-ends at an input vertex x on both edges, and o(x) is a chain site of both, because x ∈ H(o(x)). The chains of the
-two edges therefore coincide on the overlap, and the gaps after J_o(x) lie beyond x, outside the overlap. The rest
-of the proof is unchanged.
+**(c) Termination.** On the double grid, termination depends on the separation of anchors (snap §7), and so on a
+certified accuracy e_β of the bisector point, which is open (R11). On a fixed grid it does not:
+- Each anchor is a node. Before it is added, it is checked exactly not to be a site already; if it is, the
+  procedure throws.
+- So each round adds a node that is not yet a site, or throws. There are finitely many nodes, so the procedure
+  ends.
 
-**(d) Guarantee 3, topology.** The closed curve e · [d, o(d)] · reverse(e′) · [o(a), a] decomposes into the
-slivers C_bc and one closed curve per chain site b inside the convex closure of H(b). For b = o(a) that curve is
-[o(a), a] · e[a, sup J_b] · [sup J_b, o(a)]. So every site q that is not in the chain of e has winding number 0
-with respect to it, as in G5. Over a ring, the connectors [a_i, o(a_i)] cancel, because the two edges at a_i use
-the same owner. Hence:
-- **Sites** keep their side of every input ring whose snapped ring does not pass through them, as in G5.
-- **Lemma 7 (moved positions).** For an input vertex or point a, and a ring r of another geometry: either o(a) lies
-  on the snapped ring r′, or o(a) has the same location with respect to r′ as a has with respect to r.
+What still depends on e_β is only whether the check can fire. By Lemma 6 of the snap note it cannot if
+e_β < 10⁻³ r_G, a margin at least ten times the 1.12·10⁻¹⁶ that holds when 80 digits resolve b̂ − ĉ
+([`geographic-kernel.md`](geographic-kernel.md) §4). The known failure of 80 digits needs a site such as
+(0, 10⁻⁶⁰), with components far below any node of a grid with g ≥ 10⁻¹⁰°. A lower bound on the separation of
+nodes, and on their nonzero components, should therefore bound the conditioning of the bisector for chain sites on a
+fixed grid. Proving that is part of F2; it would close the anchor part of R11 for fixed grids.
 
-  *Proof.* The arc [a, o(a)] lies in the closure of H(o(a)), since Voronoi cells and caps are convex and contain
-  o(a). If r crosses that arc, an edge of r meets the hot region, so o(a) is in its chain and lies on r′.
-  Otherwise a and o(a) are on the same side of r, and o(a) has the same winding with respect to r and r′. ∎
+**(d) Only the selection counts.** The claim of snap §14.3 carries over: the node of an end is a function of its
+position (§3), the owner a function of the sites, and the quarter point a function of the start and the great
+ellipse. Anchors keep the caveat of snap §14.3: the bisector point is computed from the edge, and an anchor can
+depend on it if β is within about 10⁻⁷⁸ of a rounding boundary. On a fixed grid that boundary is a cell boundary
+instead of the boundary between two doubles; the caveat is the same.
 
-  Ties on the boundary of H(o(a)) are resolved by the tie order ≺, as in G5.
-
-**(e) Termination.** Anchors are nodes. By Lemma 6 of G5, a new anchor is more than ρ − ρ_F > 0 away from every
-site, so it is a node that is not yet a site. There are finitely many nodes within κρ of the input edges. So the
-procedure ends, without the packing argument of G5 §7. That argument also still holds.
-
-**Guarantee 6, identity,** becomes: input whose vertices are nodes, with no crossings, and with no vertex within ρ of
-an edge that does not contain it, is returned unchanged. Input vertices that are nodes are their own owners, since
-their distance to themselves is 0.
+**Identity.** A selection whose vertices are all nodes, without junctions, and with no vertex within ρ of an arc that
+does not end at it, is returned unchanged: every end is its own owner, and every chain is (a, d).
 
 ## 6. Guarantees
 
-Snap rounding to a fixed grid with cell size g gives:
-1. **Vertices.** Every output vertex is a node of the grid. An input vertex or point moves to its owner, at most ρ
-   away. A crossing moves at most ρ, and an anchor lies within ρ_F of its input edge.
-2. **No crossings.** Output edges meet only at shared vertices, or along shared edges.
-3. **Topology.** Sites keep their side of every edge that is not snapped onto them; moved vertices and points keep
-   their location or land on the snapped boundary (§5 (d)).
-4. **Edge deviation.** Every point of a snapped edge lies within κρ of its input edge, and the other way round.
-5. **Collapse.** Parts thinner than about ρ may collapse. An edge whose two ends have the same owner disappears;
-   a polygon or line whose vertices all have the same owner becomes a point. The overlay drops collapsed parts, as
-   on the planar fixed grid.
-6. **Termination** (§5 (e)).
+Write E for the exact result of an operation, as in overlay §1. On a fixed grid with cell size g:
+1. **The operation is decided on the input,** before anything is rounded, and **only E is rounded**, as on the
+   double grid (overlay §1).
+2. **Vertices.** Every vertex of the result is a node of the grid. A vertex or point of E moves to its owner, at
+   most ρ away. A junction moves at most ρ, and an anchor lies within ρ_F of its arc.
+3. **Distance.** Every arc of E is replaced by a chain within κρ of it, ends included, and the other way round.
+4. **Connected.** Parts of E that meet in a point meet in the owner of that point.
+5. **Topology.** Sites keep their side of every rounded cycle that does not pass through them, and points of E keep
+   their location or land on the rounded boundary (§5 (a)).
+6. **Validity.** The result is valid under the rules of `isValid`, and is a closed point set.
+7. **Collapse.** Parts of E within ρ of each other can snap onto common sites, and parts thinner than about κρ can
+   collapse. An arc whose ends have one owner disappears; a polygon or line whose vertices all have one owner
+   becomes a point, or vanishes if a higher dimensional part of the result absorbs it. Collapsed parts are dropped,
+   as on the double grid (overlay §3) and on the planar fixed grid.
+8. **Termination** (§5 (c)).
 
 Not guaranteed, as on the planar fixed grid: idempotence. An edge of the result can pass within ρ of another of its
 vertices, so rounding the result again can snap that edge onto it.
 
 ## 7. Overlay, precision reduction and buffer
 
-**Overlay (G6).**
-- **Reference position.** R must be farther than ε from the input, with ε = 10⁻¹³ now. The homotopy argument of
-  G6 Lemma 1 needs ε > κρ. Take ε = max(10⁻¹³, 2κρ), and pad the box query accordingly (`REFERENCE_BOX`).
-  - R is still found by rejection sampling. For a coarse grid and input that covers the globe densely there may
-    be no such R; the overlay then throws (decision D3 bounds g).
-- **G6 Lemma 1** (the snapped rings have the depth of the input at R) needs a new proof, because the chain no
-  longer runs from a to d. Replacement: the chain of e with the connectors [a, o(a)] and [o(d), d] is a path from
-  a to d within κρ of e. The κρ-neighbourhood of a great arc shorter than π − 2ρ is a disk, so this path is
-  homotopic to e inside it. Over a ring the connectors cancel, which gives a homotopy from r to r′ within κρ of the
-  input. This proof also covers the double grid, so G6 can adopt it.
-- **Points.** An isolated point moves to its owner and is located in the snapped operands, as now (G6 §2).
-- **Z and M.** A node takes the Z and M of the first input vertex or point that it owns, from the first operand
-  first, as on the planar fixed grid. New nodes are interpolated as now (G6 §7).
-- **Area fans and grouping** (G6 §6) do not depend on the grid.
+**Overlay.** The order of G16 applies: select on the exact arrangement, then round the selection, now to the grid.
+Only the snap rounding changes (§4); the arrangement, the selection and the runs do not.
+- **Reference position.** R must be farther than ε from the input, with ε = 10⁻¹³ now. Lemma 1 of overlay §4
+  needs ε > κρ. Take ε = max(10⁻¹³, 2κρ), and pad the box query accordingly (`SIN2_REFERENCE`, `REFERENCE_BOX`).
+  R is still found by rejection sampling; for a coarse grid and input that covers the globe densely there may be
+  no such R, and the overlay then throws. The upper bound of D3 keeps this rare.
+- **Lemma 1 of overlay §4** (the rounded boundary has the depth of E at R) holds as written. Its proof already
+  uses the connectors [X, o(X)] at junctions. On a fixed grid there are connectors at vertex ends too, and they
+  cancel in the same way, because the two arcs at a vertex use the same owner.
+- **Points** of E move to their owner (§5 (a)).
+- **Z and M.** A node takes the Z and M of a vertex of a selected chain, or of a selected point, that it owns.
+  Where it owns several, the first run counts, as in overlay §7. A node that owns only junctions, quarter points
+  or anchors takes values interpolated along its run, as now.
+- **Assembly** (overlay §5 and §6) does not depend on the grid.
 
-**Precision reduction.** `reducePrecision(geometry, grid)` is the unary union on the grid, as in the plane.
+**Precision reduction.** `reducePrecision(geometry, grid)` is the unary union on the grid, as in the plane: the
+selection is the whole geometry, and its boundary, lines and points are rounded.
 
-**Buffer (G8).** The buffer unites its pieces with the overlay graph. On a fixed grid, that union is snap rounded
-to the grid. The pieces lie inside the exact buffer (G8's margin lemma), so the result lies within κρ of the buffer
-on the double grid. It is valid and on the grid, but no longer proven to lie inside the buffer distance. This is
-what the planar fixed grid promises too ([`exact-cga.md`](exact-cga.md), *Buffer*).
+**Buffer.** The buffer unites its pieces in a graph of whole edges (overlay §3), which §4 does not extend. On a fixed
+grid it is reducePrecision(buffer on the double grid, grid). The result is valid and on the grid, and lies within
+κρ + 1.1·10⁻¹⁵ rad of the union of the pieces. It is no longer proven to lie inside the buffer distance, which is
+also what the planar fixed grid promises ([`exact-cga.md`](exact-cga.md), *Buffer*).
 
 **Relate, validity and measures** work on the input doubles and are not affected.
 
@@ -243,10 +267,10 @@ in two ways.
 
 **Why not lon/lat cells.** A lon/lat cell is not convex on the sphere: its side along the parallel nearer to the
 pole bends away from the great circle, so a great arc between two points of that side leaves the cell. Hobby's
-argument and the G5 proofs both need convex regions. Cells with great-arc sides through the same corners do tile
-the sphere and are convex, but their corners (k g ± g/2) are not doubles, so every cell test would compare with
-transcendental vectors. That would need new predicates and a new topology proof, and still not reproduce JTS on
-lon/lat data. The caps reuse the proven G5 machinery.
+argument and the proofs of the snap note both need convex regions. Cells with great-arc sides through the same
+corners do tile the sphere and are convex, but their corners (k g ± g/2) are not doubles, so every cell test would
+compare with transcendental vectors. That would need new predicates and a new topology proof, and still not
+reproduce JTS on lon/lat data. The caps reuse the proven machinery of the snap note.
 
 ## 9. API
 
@@ -256,37 +280,38 @@ lon/lat data. The caps reuse the proven G5 machinery.
   - `intersection`, `union`, `difference`, `symmetricDifference` and `unaryUnion` with a `Grid`;
   - `reducePrecision(geometry, grid)`;
   - `buffer(geometry, distance, parameters, model, grid)`.
-- **Checks.** A grid whose cell size violates D3 throws an `IllegalArgumentException`, as an edge longer than
-  π − 2ρ does.
+- **Checks.** A grid whose cell size violates D3 throws an `IllegalArgumentException`.
 - **`Precision` is a different thing.** `GeographicGeometryOperations.Precision` is about tolerant *decisions*
   (plan §5); a grid only rounds the *output*. All decisions stay exact on a fixed grid.
 
 ## 10. Implementation
 
-**A grid object for the snap rounder.** Today the snap rounder and the overlay hard-code the double grid. They get
-a parameter object with the grid's rounding and its constants:
+**A grid object for the snap rounder.** `GeographicSnapRounder` and `GeographicOverlayGraph` hard-code the double
+grid. They get a parameter object with the grid's rounding and its constants. The double grid becomes one instance
+of it, with the present values, so the results on the double grid do not change.
 
-| Today | Where | On a fixed grid |
+| Today (double grid) | Where | On a fixed grid |
 |---|---|---|
-| `LonLatGrid.snap` | crossings, anchors | round(`toLatLon`(p)), checked against r_G |
-| fixpoint for vectors that carry a lon/lat | input vertices | round(carried lon/lat), then owner |
-| `SIN2_RHO` = 10⁻³⁰ | `GeographicSnapRounder` | sin²(r_G + 10⁻¹⁵), rounded up |
+| `LonLatGrid.snap`(`round`(X)) for a junction candidate (`register`) | `GeographicSnapRounder` | the node of `round`(X), checked against r_G |
+| a vertex end or point is its own site | same | its node is its candidate; the owner as for a junction |
+| quarter cut only for arcs with a junction end (`quarter`) | same | also for a vertex end that is not a node |
+| `SIN2_RHO` = 10⁻³⁰ | same | sin²ρ of §3, rounded up |
 | `SIN2_DEVIATION` = 1.21·10⁻³⁰ | same | sin²(κρ), rounded up |
-| `SIN2_SEPARATION` = 2.1·10⁻³² | same | sin²(ρ − ρ_F), rounded down |
-| distance filter, 6·10⁻¹⁶·… + 2.1·10⁻¹⁵ | same, line 306 | τ + sin(κρ)·(1 + 10⁻¹²) |
-| candidates with azimuth in (0, L) | same, lines 327–335 | all sites within ρ of e (§5 (a)) |
-| endpoints known to be at distance 0 | same, line 273 | owners: known to be within ρ |
-| ε = 10⁻¹³, `REFERENCE_BOX` | `GeographicOverlayGraph` | max(10⁻¹³, 2κρ) |
+| `SIN2_SEPARATION` = 2.1·10⁻³² | same | §3, rounded down; plus the check that an anchor is a new node |
+| `JUNCTION_REACH` = 4·10⁻¹⁵ (chord) | same | ρ (1 + 10⁻⁹) + 10⁻¹⁵ |
+| the hash cells of sites and junctions (`CELL` = 2²⁰, `CELL_PAD`) | same | cells no smaller than the reach, pad scaled with ρ |
+| the distance filter, 10⁻¹⁵·√(…) + 2.4·10⁻¹⁵ | same | the same form with sin(κρ) in place of 2.4·10⁻¹⁵ |
+| `SIN2_REFERENCE` = 10⁻²⁶, `REFERENCE_BOX` = 1.1·10⁻¹³ | `GeographicOverlayGraph` | ε = max(10⁻¹³, 2κρ) |
 
-The double grid becomes one instance of this object, with the present values, so the double-grid results do not
-change.
+The filters that are geometric, not tied to ρ, stay: the quarter-turn filter (â·d̂ > 0.02) and the window of 60°
+around the middle of an arc (snap §14.4). For g ≤ 1°, κρ < 0.8°, so every site within κρ of an arc of at most a
+quarter turn lies within 46° of its middle, well inside the window.
 
-**Owners.** The owner of each input vertex and point is found after all sites are known: a box query around it with
-radius ρ, then exact distance comparisons (`compareDistance`) with the tie order. An anchor can be nearer to a vertex than
-that vertex's owner, so the owners within ρ of a new anchor are updated, together with the chains of the edges near
-it (G5 §10).
+**Owners of vertices.** `compareDistances(x, a, b)` decides owners for an exact vector x. For a vertex, x is its
+`NVector`, whose components are exact products. In the common case the candidate is the only site within reach,
+and it is the owner without exact arithmetic, as for junctions now.
 
-**Cost.** Chains get longer, because more sites lie within ρ of an edge. This is inherent to fixed grids and has the
+**Cost.** Chains get longer, because more sites lie within ρ of an arc. This is inherent to fixed grids and has the
 same cause in the plane. How often anchors arise with dense data on the grid is not known, and must be measured
 (§11).
 
@@ -295,53 +320,69 @@ same cause in the plane. How often anchors arise with dense data on the grid is 
 - **Theorem 1:** a test of the rounding bound, in the style of `SnapBoundTest`:
   - random positions, and constructed worst cases: cell corners at the equator, near ±180°, and near the poles;
   - halves (λ/g + ½ an integer) and positions whose `toLatLon` lands on either side of a half;
-  - every g of the table in §3, and g = 1.
-- **Snap rounding:** every test of `GeographicSnapRounderTest`, on several grids, with the exact property checks of
-  G5 §12 plus: every vertex is a node, every input vertex moves to its owner within ρ, every chord lies within κρ.
+  - junction vectors from `round`, and the same junction from different pairs of edges (one node);
+  - every g of the table in §3.
+- **Snap rounding of arcs** (`GeographicSnapRounderTest`), on several grids, with the exact property checks of
+  snap §12 and §14.7, plus: every vertex is a node, every end and point moves to its owner within ρ, every chord
+  lies within κρ of its arc.
 - **Grid configurations:**
   - input already on the grid (identity, and the staircase case where a vertex lies within ρ of a neighbouring
-    edge);
-  - a vertex nearer to a rounded crossing in the next cell than to its own node (D2);
-  - polygons smaller than a cell (collapse to a point, dropped);
+    arc);
+  - a vertex nearer to the candidate of a junction in the next cell than to its own node (D2), checked against
+    exact rational arithmetic as in snap §14.7;
+  - an arc of nearly a half turn between two vertices that are not nodes (cut), and between two nodes (not cut);
+  - polygons smaller than a cell (collapse to a point, dropped or absorbed);
   - thin spikes and slivers that collapse to lines;
   - two copies of a polygon, one rounded to 7 and one to 6 decimals: their union on a 10⁻⁶ grid has no slivers;
-  - poles and the antimeridian, with input longitudes of −180 and 180;
-  - an edge of length π − 2ρ (rejected).
-- **Overlay:** the identities and validity checks of G6 §8 on the grid, plus: every vertex is a node, and
-  `reducePrecision` of a result is valid.
-- **Stress (scratch):** the G6 stress run on grids of 10⁻⁷ to 10⁻³, counting anchors and their cascades.
+  - poles and the antimeridian, with input longitudes of −180 and 180, and the longitude 0 at the poles;
+  - an anchor whose node is already a site (the check of §5 (c)), forced with a perturbed bisector.
+- **Overlay** (`GeographicOverlayTest`): the identities and validity checks of overlay §8 on the grid, plus: every
+  vertex is a node, disjoint operands closer than ρ have an empty intersection, and `reducePrecision` of a result
+  is valid.
+- **Stress (scratch):** the stress run of snap §14.7 on grids of 10⁻⁷ to 10⁻³, counting anchors and their
+  cascades.
 
 ## 12. Decisions
 
-Taken on 21 December 2026, as recommended in this note.
+Taken on 21 December 2026, as recommended in this note. The revision of 22 December changes none of them.
 
 - **D1: hot regions are caps.** Caps of radius ρ ≈ 0.71 g (in normal angle), cut by the Voronoi diagram of the
   sites, with the same ground tolerance everywhere. Rejected: cells with great-arc sides (§8), which are closer to
   JTS but need new predicates and proofs.
 - **D2: a vertex moves to its owner,** the nearest site, which may differ from its own rounded node. Rejected:
-  always the own node. That breaks the chain argument of G5: the chain of an edge starts at the owner of its first
-  vertex, which would then need an extra edge to the own node.
+  always the own node. That breaks the chain argument: the chain of an arc starts at the owner of its first end,
+  which would then need an extra edge to the own node. Since G15, junctions on the double grid work this way too.
 - **D3: allowed cell sizes.** A grid that violates one of these throws an `IllegalArgumentException`:
   - g divides 90, so that the poles and ±180° are nodes. This excludes for example 0.7 and 7.
   - g ≥ 10⁻¹⁰° (11 µm). The doubles near 180 are 2.8·10⁻¹⁴ apart, so much finer grids cannot be represented, and
     10⁻¹⁰ keeps the corrections in r_G below 1 % of the cell.
   - g ≤ 1° (111 km). Larger grids make the reference position of the overlay hard to find, and make almost every
-    edge snap.
+    arc snap.
 - **D4: API.** Reuse `Grid`, read in degrees (§9).
 - **D5: the longitude at the poles is 0,** so that the output depends only on the position. Rejected: the rounded
-  longitude of the first input vertex that the pole owns, which would keep the input's longitude as G6 does now
-  for input vertices.
-- **D6: scope.** Overlay and `reducePrecision` first (F1–F3); the buffer overload (§7) as a second step (F4),
-  since it adds no new theory.
+  longitude of the first input vertex that the pole owns, which would keep the input's longitude.
+- **D6: scope.** Overlay and `reducePrecision` first (F1–F3); the buffer overload (§7) as a second step (F4).
+
+The revision changed two things that were not decisions: edges close to a half turn are cut instead of rejected
+(§4, point 5), and the buffer reaches the grid through `reducePrecision` instead of through a union of its pieces on
+the grid (§7).
 
 ## 13. Phases
 
 | Phase | Content |
 |---|---|
-| F1 | Grid geometry: the rounding of §2 and §3, the constants with directed rounding, the Theorem 1 test |
-| F2 | The snap rounder with a grid parameter: owners, candidates beyond the ends, grid anchors, the constants of §10; the double grid unchanged |
-| F3 | Overlay on the grid: reference distance, the new Lemma 1 proof, Z and M, the API overloads and `reducePrecision` |
-| F4 | Buffer on the grid |
+| F1 | Grid geometry: the rounding of §2 and §3, the radii with directed rounding, the Theorem 1 test |
+| F2 | `snapArcs` with a grid parameter: candidates and owners for vertex ends and points, the quarter cut for vertex ends that are not nodes, anchors as nodes with the check of §5 (c), the constants of §10; the double grid unchanged. The conditioning lemma of §5 (c) |
+| F3 | Overlay on the grid: the reference distance, Z and M, the API overloads and `reducePrecision` |
+| F4 | Buffer on the grid, through `reducePrecision` |
 | F5 | Documentation: the manual, the migration guide, the status of R4 in the plan |
 
 F1 and F2 can be checked without the overlay, with the property checks of §11.
+
+## 14. Open steps
+
+- **Anchor accuracy (R11).** On a fixed grid it no longer affects termination, only whether the check of §5 (c)
+  can fire. The conditioning lemma that would exclude that is open (F2).
+- **Anchors as a function of the great ellipse** (snap §14.3): unchanged by the grid.
+- **The exact check of the output** (snap §13) stays in place on the grid. It verifies that rounded arcs meet only
+  at shared sites, on every result.
