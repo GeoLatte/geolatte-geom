@@ -55,7 +55,6 @@ public class MeasureInterpolatingVisitor<P extends C2D & Measured> implements Ge
     //data structures for the result
     private final List<PositionSequence<P>> positionSequences = new ArrayList<PositionSequence<P>>();
     private PositionSequenceBuilder<P> currentBuilder;
-    private boolean sequenceIsEmpty = true;
 
     public MeasureInterpolatingVisitor(Geometry<P> geometry, double startMeasure, double endMeasure) {
         if (startMeasure <= endMeasure) {
@@ -100,14 +99,8 @@ public class MeasureInterpolatingVisitor<P extends C2D & Measured> implements Ge
 
             if (startMeasure <= p0.getM() && p0.getM() <= endMeasure) {
                 lastAddedPoint = addIfNotEqualLast(lastAddedPoint, p0);
-            } else {
-                //p0 not within [startMeasure, endMeasure], so next point to add will not be consecutive with
-                // previously added points (if any!)
-                startNewPointSequenceIfNotEmpty();
-
-                if (r1 > 0 && r1 < 1) {
-                    lastAddedPoint = addIfNotEqualLast(lastAddedPoint, interpolate(p0, p1, r1));
-                }
+            } else if (r1 > 0 && r1 < 1) {
+                lastAddedPoint = addIfNotEqualLast(lastAddedPoint, interpolate(p0, p1, r1));
             }
 
             if (startMeasure <= p1.getM()  && p1.getM() <= endMeasure) {
@@ -119,6 +112,7 @@ public class MeasureInterpolatingVisitor<P extends C2D & Measured> implements Ge
                 //p1 not within [startMeasure, endMeasure], so next point to add will not be consecutive with
                 // previously added points (if any!)
                 startNewPointSequenceIfNotEmpty();
+                lastAddedPoint = null;
             }
         }
 
@@ -130,10 +124,9 @@ public class MeasureInterpolatingVisitor<P extends C2D & Measured> implements Ge
     }
 
     private void startNewPointSequenceIfNotEmpty() {
-        if (!sequenceIsEmpty) {
+        if (currentBuilder.getNumAdded() > 0) {
             positionSequences.add(currentBuilder.toPositionSequence());
             currentBuilder = PositionSequenceBuilders.variableSized(this.geometry.getPositionClass());
-            sequenceIsEmpty = true;
         }
     }
 

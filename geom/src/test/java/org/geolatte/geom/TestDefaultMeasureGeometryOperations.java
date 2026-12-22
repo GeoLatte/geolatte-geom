@@ -140,6 +140,26 @@ public class TestDefaultMeasureGeometryOperations {
     }
 
     @Test
+    public void testLocateBetweenSplitsLineWhenMeasureLeavesRange() {
+        var line = linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(10, 0, 10), DSL.cM(20, 0, 0));
+        var expected = new MultiLineString<>(
+                linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(2, 0, 2)),
+                linestring(crsM, DSL.cM(18, 0, 2), DSL.cM(20, 0, 0)));
+
+        assertEquals(expected, measureOps.locateBetween(line, 0, 2));
+    }
+
+    @Test
+    public void testLocateBetweenKeepsSharedCoordinateOnReentry() {
+        var line = linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(10, 0, 10), DSL.cM(0, 0, 0));
+        var expected = new MultiLineString<>(
+                linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(2, 0, 2)),
+                linestring(crsM, DSL.cM(2, 0, 2), DSL.cM(0, 0, 0)));
+
+        assertEquals(expected, measureOps.locateBetween(line, 0, 2));
+    }
+
+    @Test
     public void testLocateBetweenReturnsEmptyPointWhenNoMeasureMatches() {
         LineString<C2DM> line = linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(1, 0, 1), DSL.cM(2, 0, 2));
         Geometry<C2DM> result = measureOps.locateBetween(line, 5, 6);
