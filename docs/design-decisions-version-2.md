@@ -126,3 +126,10 @@ non-empty box requires finite, ordered bounds on every axis. Two 3D points at th
 same XY and different heights therefore have equal envelopes and disjoint boxes.
 Keep both types and getters so callers choose the dimensions used for containment
 and intersection. Both types include their boundaries and retain the CRS when empty.
+
+## Interpolate measures at the closest XY location
+
+`measureAt` uses horizontal distance and includes points on the tolerance boundary.
+Interpolate M between the closest segment’s endpoints. When its endpoints coincide
+in XY, use the start measure, including when the two measures differ. Equally distant
+candidates retain the existing traversal rule: the last candidate supplies the measure.

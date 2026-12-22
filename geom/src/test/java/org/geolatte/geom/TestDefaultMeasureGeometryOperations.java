@@ -23,6 +23,9 @@ package org.geolatte.geom;
 
 
 import org.geolatte.geom.builder.DSL;
+import org.geolatte.geom.crs.CoordinateReferenceSystems;
+import org.geolatte.geom.crs.CrsId;
+import org.geolatte.geom.crs.LinearUnit;
 import org.junit.Test;
 
 import static org.geolatte.geom.builder.DSL.linestring;
@@ -41,6 +44,47 @@ public class TestDefaultMeasureGeometryOperations {
     DefaultMeasureGeometryOperations measureOps = new DefaultMeasureGeometryOperations();
 
     MeasuredTestCases tc = new MeasuredTestCases();
+
+    @Test
+    public void coincidentSegmentEndpointsUseTheStartMeasure() {
+        for (double endMeasure : new double[]{5, 9}) {
+            var line = linestring(crsM, DSL.cM(0, 0, 5), DSL.cM(0, 0, endMeasure));
+            assertEquals(5, measureOps.measureAt(line, DSL.c(0, 0), 0), 0);
+            assertEquals(5, measureOps.measureAt(line, DSL.c(0, 1), 1), 0);
+        }
+    }
+
+    @Test
+    public void longSegmentRetainsSmallPerpendicularDistance() {
+        var line = linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(100_000_000, 0, 10));
+        var query = DSL.c(50_000_000, 0.1);
+        assertThrows(IllegalArgumentException.class, () -> measureOps.measureAt(line, query, 0));
+        assertThrows(IllegalArgumentException.class, () -> measureOps.measureAt(line, query, Math.nextDown(0.1)));
+        assertEquals(5, measureOps.measureAt(line, query, 0.1), 0);
+        assertEquals(0, measureOps.measureAt(line, DSL.c(-1, 0), 1), 0);
+        assertEquals(10, measureOps.measureAt(line, DSL.c(100_000_001, 0), 1), 0);
+    }
+
+    @Test
+    public void extremeFiniteEndpointsStillInterpolateAtTheMidpoint() {
+        double max = Double.MAX_VALUE;
+        var line = linestring(crsM, DSL.cM(-max, 0, -max), DSL.cM(max, 0, max));
+        assertEquals(0, measureOps.measureAt(line, DSL.c(0, 0), 0), 0);
+    }
+
+    @Test
+    public void searchPositionMustUseTheGeometryHorizontalUnits() {
+        var feet = CoordinateReferenceSystems.mkProjected(new LinearUnit(CrsId.valueOf(9002), "foot", 0.3048));
+        var query = Positions.mkPosition(feet, 1, 0);
+        var line = linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(2, 0, 10));
+        assertThrows(IllegalArgumentException.class, () -> measureOps.measureAt(line, query, 0));
+    }
+
+    @Test
+    public void measureUsesThePerpendicularProjectionOntoAnObliqueSegment() {
+        var line = linestring(crsM, DSL.cM(0, 0, 0), DSL.cM(2, 1, 10));
+        assertEquals(6, measureOps.measureAt(line, DSL.c(1, 1), 0.5), 0);
+    }
 
     @Test(expected = IllegalArgumentException.class)
     public void testCreateMeasureOnLengthOpThrowsExceptionOnNullParameter() {

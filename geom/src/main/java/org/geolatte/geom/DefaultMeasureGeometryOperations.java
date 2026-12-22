@@ -21,8 +21,12 @@
 
 package org.geolatte.geom;
 
+import org.geolatte.geom.cga.exact.MinimumDistance;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.Unit;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
 
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.addLinearSystem;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.hasMeasureAxis;
@@ -66,7 +70,9 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
     public <P extends C2D & Measured> double measureAt(final Geometry<P> geometry, final C2D pos, double tolerance) {
         if (geometry == null || pos == null) throw new IllegalArgumentException("Parameters must not be NULL");
         if (geometry.isEmpty()) return Double.NaN;
-        InterpolatingVisitor<P> visitor = new InterpolatingVisitor<P>(pos, tolerance);
+        if (pos.isEmpty()) throw new IllegalArgumentException("Search position must have XY coordinates");
+        CoordinateDomain.of(geometry.getCoordinateReferenceSystem()).requireSameHorizontalUnits(pos.domain);
+        InterpolatingVisitor<P> visitor = new InterpolatingVisitor<>(pos, tolerance);
         geometry.accept(visitor);
         return visitor.m();
     }
@@ -142,8 +148,9 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
 
         final C2D searchPosition;
         final double tolerance;
-        double mValue = Double.NaN;
-        double distToSearchPoint = Double.MAX_VALUE;
+        P nearestStart;
+        P nearestEnd;
+        double distToSearchPoint = Double.POSITIVE_INFINITY;
 
         InterpolatingVisitor(C2D pnt, double tolerance) {
             if (pnt == null) throw new IllegalArgumentException("Null point is not allowed.");
@@ -152,8 +159,8 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
         }
 
         double m() {
-            if (distToSearchPoint <= tolerance) {
-                return mValue;
+            if (nearestStart != null && distToSearchPoint <= tolerance) {
+                return projectedMeasure(nearestStart, nearestEnd, searchPosition);
             }
             throw new IllegalArgumentException(String.format(OUTSIDE_TOL_MSG, distToSearchPoint, tolerance));
         }
@@ -162,33 +169,54 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
         public void visit(Point<P> point) {
             // Note that this is also used when visiting MultiPoints
             P pos = point.getPosition();
-            double dts = Math.hypot(pos.getX() - searchPosition.getX(), pos.getY() - searchPosition.getY());
-            if (dts <= distToSearchPoint) {
-                mValue = point.getPosition().getM();
-                distToSearchPoint = dts;
+            if (!pos.isEmpty()) {
+                consider(pos, pos, Math.hypot(pos.getX() - searchPosition.getX(), pos.getY() - searchPosition.getY()));
             }
         }
 
         @Override
         public void visit(LineString<P> lineString) {
-            LineSegments<P> lineSegments = new LineSegments<P>(lineString.getPositions());
-            for (LineSegment<P> segment : lineSegments) {
-                P p0 = segment.getStartPosition();
-                P p1 = segment.getEndPosition();
-                double[] dAndR = Vector.positionToSegment2D(p0, p1, searchPosition);
-                double d = Math.sqrt(dAndR[0]);
-                if (d <= distToSearchPoint ) {
-                    double r = dAndR[1];
-                    if (r <= 0) {
-                        mValue = p0.getM();
-                    } else if (r >= 1) {
-                        mValue = p1.getM();
-                    } else {
-                        mValue = p0.getM() + r * (p1.getM() - p0.getM());
-                    }
-                    distToSearchPoint = d;
-                }
+            for (var segment : new LineSegments<>(lineString.getPositions())) {
+                P start = segment.getStartPosition();
+                P end = segment.getEndPosition();
+                var distance = new MinimumDistance();
+                distance.addPointSegment(searchPosition.getX(), searchPosition.getY(),
+                        start.getX(), start.getY(), end.getX(), end.getY());
+                consider(start, end, distance.distance());
             }
+        }
+
+        private void consider(P start, P end, double distance) {
+            if (distance <= distToSearchPoint) {
+                nearestStart = start;
+                nearestEnd = end;
+                distToSearchPoint = distance;
+            }
+        }
+
+        /** Interpolate only the winning segment. Exact products avoid overflow and underflow in the projection. */
+        private static <P extends C2D & Measured> double projectedMeasure(P start, P end, C2D query) {
+            if (start.getX() == end.getX() && start.getY() == end.getY()) return start.getM();
+            var ax = new BigDecimal(start.getX());
+            var ay = new BigDecimal(start.getY());
+            var dx = new BigDecimal(end.getX()).subtract(ax);
+            var dy = new BigDecimal(end.getY()).subtract(ay);
+            var qx = new BigDecimal(query.getX()).subtract(ax);
+            var qy = new BigDecimal(query.getY()).subtract(ay);
+            var along = dx.multiply(qx).add(dy.multiply(qy));
+            if (along.signum() <= 0) return start.getM();
+            var lengthSquared = dx.multiply(dx).add(dy.multiply(dy));
+            if (along.compareTo(lengthSquared) >= 0) return end.getM();
+
+            double m0 = start.getM();
+            double m1 = end.getM();
+            if (Double.isFinite(m0) && Double.isFinite(m1)) {
+                var weighted = new BigDecimal(m0).multiply(lengthSquared.subtract(along))
+                        .add(new BigDecimal(m1).multiply(along));
+                return weighted.divide(lengthSquared, MathContext.DECIMAL128).doubleValue();
+            }
+            double fraction = along.divide(lengthSquared, MathContext.DECIMAL128).doubleValue();
+            return m0 + fraction * (m1 - m0);
         }
 
         @Override

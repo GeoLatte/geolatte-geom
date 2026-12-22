@@ -506,6 +506,12 @@ coordinates near (150000, 200000)). The results only change where the old ones w
 These methods are also used by the Oracle SDO encoder (to orient the rings of polygons) and by the linearization of
 circular arcs. Both now orient nearly degenerate rings and arcs correctly.
 
+## Measured segment projection
+
+The public `org.geolatte.geom.Vector` utility was removed. Use `MeasureGeometryOperations.measureAt`
+for measure interpolation on measured points and lines. The query must use the geometry’s horizontal
+units. A segment whose XY endpoints coincide contributes its start measure.
+
 ## `org.geolatte.geom.Circle` is removed
 
 The class `org.geolatte.geom.Circle` was not used by the library, and its API was built on the JTS `Coordinate` and

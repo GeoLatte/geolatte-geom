@@ -66,13 +66,17 @@ public interface MeasureGeometryOperations {
     public <P extends C2D & Measured> Geometry<P> locateAlong(final Geometry<P> geometry, final double mValue);
 
     /**
-     * Creates a <code>GeometryOperation</code> to calculate the measure value
-     * at the specified point
+     * Returns the measure at the closest point or segment in XY, interpolating linearly
+     * between segment endpoints. A segment with coincident XY endpoints contributes its
+     * start measure. Equally distant candidates are resolved in favour of the last visited.
      *
-     * @param geometry a linear <code>Geometry</code>
-     * @param pos      a <code>Position</code> within tolerance of the geometry
-     * @param tolerance the maximum value allowed for distance between pos and geometry.
-     * @return a <code>GeometryOperation</code> that returns the measure value at the specified point on the specified geometry
+     * @param geometry measured points, lines, or collections thereof
+     * @param pos search position in the horizontal units of the geometry
+     * @param tolerance maximum XY distance, inclusive (the absolute value is used)
+     * @return the measure, or NaN for an empty geometry
+     * @throws IllegalArgumentException if the closest candidate is outside tolerance, the geometry
+     *         contains a polygon, or the search position for a non-empty geometry is empty or uses
+     *         different horizontal units
      */
     public <P extends C2D & Measured> double measureAt(final Geometry<P> geometry, final C2D pos, double tolerance);
 
