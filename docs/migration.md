@@ -485,8 +485,10 @@ Version 1 had no operations for geometries in a geographic coordinate reference 
 to a projected system first. Version 2.0 adds `GeographicGeometryOperations` (from
 `GeometryOperations.geographicGeometryOperations()`), with the predicates, `relate`, `isSimple`, `isValid`,
 `boundary`, the set operations, `buffer`, `length`, `perimeter`, `area` and `distance` on the ellipsoid, in metres
-(see the [manual](manual.md#operations-on-geographic-geometries)). Nothing existing changes. If you replace queries
-on PostGIS `geography` with these operations, these are the differences:
+(see the [manual](manual.md#operations-on-geographic-geometries)). As for projected geometries, the set operations
+and `buffer` have overloads with a `Grid`, here a fixed grid in degrees such as `Grid.fixed("0.000001")`, and
+`reducePrecision` rounds a geometry to such a grid ([Fixed grids](manual.md#fixed-grids)). Nothing existing
+changes. If you replace queries on PostGIS `geography` with these operations, these are the differences:
 
 | | PostGIS `geography` | `GeographicGeometryOperations` |
 |---|---|---|
@@ -496,6 +498,7 @@ on PostGIS `geography` with these operations, these are the differences:
 | `ST_Length`, `ST_Perimeter`, `ST_Distance` of points | geodesic distances on the spheroid (or on the sphere with `use_spheroid = false`) | the same, with `EarthModel.SPHEROID` (default) or `SPHERE` |
 | `ST_Area` | with geodesic edges (GeographicLib) | with great elliptic edges |
 | `ST_Buffer`, `ST_Intersection`, `ST_Union`, `ST_Difference` | computed in a planar projection chosen for the input ("best SRID") | computed on the ellipsoid |
+| `ST_SnapToGrid`, `ST_ReducePrecision` | for `geometry` only: cast, and round longitude and latitude as planar coordinates; `ST_SnapToGrid` can return invalid geometries | `reducePrecision`, and the set operations and `buffer` with a `Grid` in degrees: valid results, rounded on the ellipsoid |
 
 **The orientation rule.** A ring that PostGIS reads as a small region can, when it is clockwise, mean the rest of
 the world here. Convert PostGIS data with `fromPostGisOrientation`, which orients each ring so that it bounds its
@@ -544,8 +547,9 @@ The following is new and does not change existing behaviour:
   `GeometryOperations.geographicGeometryOperations()`: operations on geographic geometries (see
   [above](#operations-on-geographic-geometries-are-new)).
 - `org.geolatte.geom.cga.geographic`: `GeographicRelate`, `GeographicValidity`, `GeographicSimplicity`,
-  `GeographicBoundary`, `GeographicOverlay`, `GeographicBuffer`, `GeographicArea`, `GeographicDistance`,
-  `GeodesicMeasures`, `GeodesicDensifier`, `PostGisOrientation` and `NVector`; and in
+  `GeographicBoundary`, `GeographicOverlay` (with `reducePrecision`), `GeographicBuffer`, `GeographicArea`,
+  `GeographicDistance`, `GeodesicMeasures`, `GeodesicDensifier`, `PostGisOrientation` and `NVector`, with the set
+  operations and the buffer also on fixed grids of longitudes and latitudes; and in
   `org.geolatte.geom.geodesic`, a modified copy of GeographicLib-Java 2.1, which keeps its MIT licence (see
   [Licensing](licensing.md)).
 - `org.geolatte.geom.index.PackedRTree`: a static R-tree over 2D bounding boxes (see the

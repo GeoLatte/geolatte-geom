@@ -1,8 +1,9 @@
 # Geographic operations: design and plan
 
 *Plan for operations on geometries in a geographic CRS (`G2D` and subtypes). Written 18 November 2026; the status
-columns track the implementation. All phases are done (3 December 2026); the research items R4 and R5 (§7) remain
-open. For users, the [manual](manual.md#operations-on-geographic-geometries) describes the operations.*
+columns track the implementation. All phases are done (3 December 2026), and research item R4, fixed grids, is
+done (22 December 2026); R5 (§7) remains open. For users, the [manual](manual.md#operations-on-geographic-geometries)
+describes the operations.*
 
 *Revised 21 December 2026, after a validation of the design notes against the implementation. It found
 counterexamples to several guarantees that this plan stated. The statements below are corrected, the fixes are
@@ -18,7 +19,8 @@ The goal is a `GeographicGeometryOperations` interface for `Geometry<P extends G
 `ProjectedGeometryOperations`:
 - **measures:** length, perimeter, area and distance, in metres and square metres on the CRS ellipsoid;
 - **predicates:** the spatial relations, `relate`, `isSimple`, `isValid` and `boundary`;
-- **constructions:** intersection, union, difference, symmetric difference, `unaryUnion` and buffer;
+- **constructions:** intersection, union, difference, symmetric difference, `unaryUnion` and buffer, also on fixed
+  grids of longitudes and latitudes (R4), and `reducePrecision`;
 - **utilities:** geodesic densification, and a helper for polygons that follow the PostGIS orientation convention.
 
 Heights and measures play no role in the operations. The overlay carries Z and M to its result
@@ -248,10 +250,11 @@ depend on G3 and G6 respectively.
   [`geographic-fixed-grid.md`](geographic-fixed-grid.md) (21 December 2026, revised 22 December for G12–G16): the
   snap rounding of arcs of G15, with every end of an arc rounded to a grid node and represented by its owner, and
   the covering radius as snap radius; the window is a single node, and termination does not depend on R11. Its
-  decisions are taken. The grid geometry (`FixedLonLatGrid`), the snap rounding of arcs on a grid, and the
-  overlay, `reducePrecision` and the buffer on a grid are implemented, with a floating point filter for the
-  heights and distances that a grid adds (overlays 1.2–1.7× the double grid); the documentation (phase F5 there)
-  is open.
+  decisions are taken. **Done** (22 December 2026): the grid geometry (`FixedLonLatGrid`), the snap rounding of
+  arcs on a grid, the overlay, `reducePrecision` and the buffer on a grid, with a floating point filter for the
+  heights and distances that a grid adds (overlays 1.2–1.7× the double grid), and the user documentation in the
+  [manual](manual.md#fixed-grids) and the [migration guide](migration.md#operations-on-geographic-geometries-are-new).
+  Still open there: the conditioning lemma of its §5 (c).
 - **R5: convex hull on the ellipsoid.** It is only defined for input within a hemisphere; the behaviour otherwise
   has to be decided.
 - **R6: `SPHERE` measures.** Resolved in G2: the mean radius (2a + b)/3 with geodetic latitudes, as PostGIS uses

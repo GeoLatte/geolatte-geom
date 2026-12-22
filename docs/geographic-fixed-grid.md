@@ -5,7 +5,7 @@ Revised 22 December 2026 for G12–G16: the overlay now selects its result on th
 selection (G16), with the snap rounding of arcs between junctions (G15). The decisions of §12 were taken on
 21 December 2026. Status: the grid geometry (`FixedLonLatGrid`), the snap rounding of arcs on a grid
 (`GeographicSnapRounder.snapArcs` with a `SnapGrid`), the overlay, `reducePrecision` and the buffer on a grid are
-implemented, 22 December 2026. The documentation (F5) and the conditioning lemma of §5 (c) are open (§13).*
+implemented and documented for users, 22 December 2026. The conditioning lemma of §5 (c) is open (§13, §14).*
 
 The planar overlay can snap round its result to a fixed grid with a decimal cell size, such as `Grid.fixed("0.001")`
 ([`exact-cga.md`](exact-cga.md), *Fixed grids*). This note does the same for geographic geometries: a grid of
@@ -501,7 +501,7 @@ the grid (§7).
 | F2 | `snapArcs` with a grid parameter: candidates and owners for vertex ends and points, the quarter cut for vertex ends that are not nodes, anchors as nodes with the check of §5 (c), the constants of §10; the double grid unchanged. **Done** (22 December 2026), except the conditioning lemma of §5 (c) |
 | F3 | Overlay on the grid: the reference distance, Z and M, the API overloads and `reducePrecision`. **Done** (22 December 2026) |
 | F4 | Buffer on the grid, through `reducePrecision`. **Done** (22 December 2026) |
-| F5 | Documentation: the manual, the migration guide, the status of R4 in the plan |
+| F5 | Documentation: the manual, the migration guide, the status of R4 in the plan. **Done** (22 December 2026) |
 
 F1 and F2 can be checked without the overlay, with the property checks of §11.
 

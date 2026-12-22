@@ -555,9 +555,9 @@ GeographicGeometryOperations ggo = GeometryOperations.geographicGeometryOperatio
 |----------------|---------------------------------------------------------------------------------------------|
 | Predicates     | `intersects`, `disjoint`, `touches`, `crosses`, `within`, `contains`, `overlaps`, `covers`, `coveredBy`, `equalsTopologically`, `relate` (the DE-9IM matrix), `relates` (with a pattern) |
 | Well-formedness | `isSimple`, `isValid`                                                                      |
-| Set operations | `intersection`, `union`, `difference`, `symmetricDifference`, `unaryUnion`                  |
+| Set operations | `intersection`, `union`, `difference`, `symmetricDifference`, `unaryUnion`, each also with a `Grid`; `reducePrecision` |
 | Measurements   | `length` (linear geometries), `area` and `perimeter` (polygonal geometries), `distance`; each also with an `EarthModel` |
-| Constructions  | `buffer` (also with `BufferParameters` and an `EarthModel`), `boundary`, `reverse`          |
+| Constructions  | `buffer` (also with `BufferParameters`, an `EarthModel` and a `Grid`), `boundary`, `reverse` |
 | Utilities      | `densifyGeodesic`, `fromPostGisOrientation`                                                 |
 
 #### The model
@@ -667,6 +667,50 @@ Polygon<G2D> south = ggo.reverse(arctic);              // everything south of th
 Note that the ring of `arctic` has edges of about 3,700 km. As great elliptic arcs, they bend away from the
 parallel of 66.5° towards the pole, to 72.9° in the middle; densify such edges (or use more vertices) if you
 mean the parallel.
+
+#### Fixed grids
+
+The set operations and `buffer` have overloads with a `Grid`, as for projected geometries, and `reducePrecision`
+rounds a single geometry to a grid and makes it valid. `Grid.DOUBLE` is the snap rounding described above, and
+the default. A fixed grid such as `Grid.fixed("0.000001")` rounds the result to longitudes and latitudes that are
+multiples of the cell size g, read in degrees (the doubles nearest to them, as for projected grids). The cell size
+must lie between 10⁻¹⁰ and 1 and divide 90, so that the poles and the antimeridian are nodes of the grid; other
+cell sizes throw an `IllegalArgumentException`.
+
+The operation is still decided exactly on the input, and only its result is rounded, now with a snap radius ρ of
+0.71 g degrees of arc: half the diagonal of a cell at the equator, and about the same distance on the ground at
+every latitude. For g = 10⁻⁶ it is 7.9 cm.
+- The result is valid, and every vertex is a node of the grid. At the poles the longitude is 0, and a longitude
+  of −180 becomes 180.
+- Each vertex of the exact result moves to its *owner*, the nearest vertex of the rounded result, at most ρ away.
+  That is usually the node of its own longitude and latitude, but not always: near the poles the cells narrow, and
+  another node can be nearer.
+- The boundary, lines and points of the result lie within 1.1 ρ (8.7 cm for g = 10⁻⁶) of those of the exact
+  result, and the other way round.
+- Parts of the result within ρ of each other can be joined, and parts thinner than about a cell are dropped.
+
+Rounding a result again can change it, as in the plane: an edge of the result can pass within ρ of a vertex. The
+rounding uses caps of radius ρ around the nodes instead of the cells of the grid, because a cell bounded by
+parallels is not convex on the ellipsoid; see [Geographic fixed grids](geographic-fixed-grid.md).
+
+`buffer` on a fixed grid is the buffer on the double grid, rounded as by `reducePrecision`. It can therefore reach
+up to 1.1 ρ beyond the distance, as the projected buffer on a fixed grid can. The rounding needs a position farther
+than 2.2 ρ from the input; on a coarse grid, input that covers the globe densely may leave none, and the operation
+throws an `IllegalArgumentException`.
+
+```java
+import org.geolatte.geom.cga.BufferParameters;
+import org.geolatte.geom.cga.Grid;
+
+Grid micro = Grid.fixed("0.000001");                   // 10⁻⁶ degrees: ρ is 7.9 cm
+Geometry<G2D> restOnGrid = ggo.difference(belgium, zone, micro);   // vertices with at most 6 decimals
+Geometry<G2D> p = ggo.reducePrecision(point(WGS84, g(4.3517103, 50.8466123)), micro);  // POINT(4.35171 50.846612)
+Geometry<G2D> pole = ggo.reducePrecision(point(WGS84, g(37.25, 89.9999996)), micro);  // POINT(0 90)
+Geometry<G2D> zoneOnGrid = ggo.buffer(brussels, 10_000, BufferParameters.DEFAULT, EarthModel.SPHEROID, micro);
+```
+
+On a fixed grid the set operations take up to 1.7 times as long as on the double grid, and `buffer` up to a
+quarter longer.
 
 The algorithms are also available directly, in `org.geolatte.geom.cga.geographic`: `GeographicRelate`,
 `GeographicValidity` (which tells why a geometry is invalid, and where), `GeographicSimplicity`,

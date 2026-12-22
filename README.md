@@ -16,8 +16,8 @@ A geometry model for Java with:
   rounded area, centroid, distance and length, and exact set operations (intersection, union, difference) and
   buffers with snap rounding to the double grid or a fixed precision grid
 * The same exact operations for geographic (longitude/latitude) geometries on the ellipsoid: predicates, validity,
-  set operations and buffers, and geodesic length, area and distance in metres, with polygons that may contain a pole,
-  cross the antimeridian or be larger than a hemisphere
+  set operations and buffers (on the double grid or a fixed grid in degrees), and geodesic length, area and distance
+  in metres, with polygons that may contain a pole, cross the antimeridian or be larger than a hemisphere
 * Coordinate reference system aware
 * space filling curves
 
