@@ -4,6 +4,7 @@ import org.geolatte.geom.*;
 import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
 import org.geolatte.geom.geodesic.Geodesic;
+import org.geolatte.geom.geodesic.GeodesicData;
 import org.geolatte.geom.geodesic.GeodesicMask;
 import org.junit.Test;
 
@@ -105,6 +106,16 @@ public class GeographicDistanceTest {
         assertEquals(reference, ours, Math.max(tolerance(reference), 1e-7 * reference));
     }
 
+    /** The end of the geodesic from p with the azimuth and the length. */
+    private static double[] direct(double[] p, double azimuth, double length) {
+        GeodesicData g = Geodesic.WGS84.Direct(p[1], p[0], azimuth, length);
+        return new double[]{g.lon2, g.lat2};
+    }
+
+    private static double azimuth(double[] p, double[] q) {
+        return Geodesic.WGS84.Inverse(p[1], p[0], q[1], q[0], GeodesicMask.AZIMUTH).azi1;
+    }
+
     // ---- tests ---------------------------------------------------------------------------------------------------
 
     @Test
@@ -177,6 +188,104 @@ public class GeographicDistanceTest {
         checkArcs(new double[]{10, -30}, new double[]{12, -29}, new double[]{10.1, -29.6}, new double[]{12.1, -28.62});
         // 10 m apart over 300 km
         checkArcs(new double[]{20, 10}, new double[]{22, 11}, new double[]{20, 10.00009}, new double[]{22, 11.00009});
+    }
+
+    @Test
+    public void longNearlyParallelArcsFarApart() {
+        // beyond the 40 km of the chord bound, so that the bounds from the gradient decide; the second arc is shifted
+        // along the first and turned a little, so the minimum lies inside one or both arcs
+        Random random = new Random(17);
+        for (int k = 0; k < 16; k++) {
+            double[] a0 = {random.nextDouble() * 360 - 180, random.nextDouble() * 140 - 70};
+            double length = Math.pow(10, 5 + 1.2 * random.nextDouble()), offset = Math.pow(10, 4.7 + 1.8 * random.nextDouble());
+            double[] a1 = direct(a0, random.nextDouble() * 360, length);
+            double side = azimuth(a0, a1) + (random.nextBoolean() ? 90 : -90);
+            double[] b0 = direct(direct(a0, side, offset), azimuth(a0, a1), length * (random.nextDouble() - 0.5));
+            double[] b1 = direct(b0, azimuth(b0, direct(a1, side, offset)) + 2 * (random.nextDouble() - 0.5), length);
+            checkArcs(a0, a1, b0, b1);
+        }
+    }
+
+    @Test
+    public void parallelCopies() {
+        // a line along a parallel or a meridian, and a copy with each vertex moved by the offset. Every vertex pair is
+        // at the offset, and the minimum lies along the whole length: along the parallel, the edges bulge 12 mm to
+        // the pole, so it is a little below the offset, a few metres from each vertex pair. All edge pairs (i, i)
+        // along the parallel are the same up to a rotation; the reference is the best of three around the middle.
+        int n = 300, k = n / 2;
+        for (double azimuth : new double[]{0, 90}) {
+            double[][] ps = new double[n][];
+            for (int i = 0; i < n; i++) {
+                ps[i] = azimuth == 0 ? new double[]{3.0 * i / (n - 1), 45} : new double[]{10, 40 + 3.0 * i / (n - 1)};
+            }
+            for (double offset : new double[]{20e3, 60e3, 300e3, 1000e3, 3000e3}) {
+                double[][] qs = new double[n][];
+                for (int i = 0; i < n; i++) qs[i] = direct(ps[i], azimuth, offset);
+                double ours = distance(line(ps), line(qs));
+                double reference = Math.min(brute(ps[k], ps[k + 1], qs[k], qs[k + 1]),
+                        Math.min(brute(ps[k], ps[k + 1], qs[k + 1], qs[k + 2]), brute(ps[k + 1], ps[k + 2], qs[k], qs[k + 1])));
+                String message = azimuth + " " + offset + ": ours " + ours + " reference " + reference;
+                assertTrue(message, ours <= reference + tolerance(reference));
+                assertEquals(message, reference, ours, Math.max(tolerance(reference), 1e-7 * reference));
+            }
+        }
+    }
+
+    @Test
+    public void wholeLinesAgainstTheirEdgePairs() {
+        // the bounds of tree nodes against the searches of single edge pairs, which have no pruning above the edges:
+        // meandering lines at all latitudes, 30 km to 3000 km apart, so that their nodes span different latitudes
+        Random random = new Random(29);
+        for (int k = 0; k < 12; k++) {
+            int n = 10;
+            double[][] as = new double[n][], bs = new double[n][];
+            as[0] = new double[]{random.nextDouble() * 360 - 180, random.nextDouble() * 170 - 85};
+            double heading = random.nextDouble() * 360, step = Math.pow(10, 4 + 1.7 * random.nextDouble());
+            for (int i = 1; i < n; i++) as[i] = direct(as[i - 1], heading += 40 * (random.nextDouble() - 0.5), step);
+            double side = random.nextDouble() * 360, offset = Math.pow(10, 4.5 + 2 * random.nextDouble());
+            bs[0] = direct(as[random.nextInt(n)], side, offset);
+            heading = random.nextBoolean() ? heading + 180 : random.nextDouble() * 360;
+            for (int i = 1; i < n; i++) bs[i] = direct(bs[i - 1], heading += 40 * (random.nextDouble() - 0.5), step);
+            double ours = distance(line(as), line(bs)), pairs = Double.POSITIVE_INFINITY;
+            for (int i = 0; i + 1 < n; i++) {
+                for (int j = 0; j + 1 < n; j++) pairs = Math.min(pairs, distance(line(as[i], as[i + 1]), line(bs[j], bs[j + 1])));
+            }
+            assertEquals("case " + k, pairs, ours, tolerance(pairs));
+        }
+    }
+
+    @Test
+    public void lowerBoundsOfTheSearchHold() {
+        // the cheap lower bounds against GeographicLib, on random pairs of points: the scale times the angle between
+        // the normals, and the bound from the chord and the curvature of geodesics, exact and polynomial
+        double a = 6378137, f = 1 / 298.257223563, b = a * (1 - f), e2 = f * (2 - f);
+        double kappa = a / (b * b), kappaMin = b / (a * a);
+        Random random = new Random(41);
+        for (int k = 0; k < 100_000; k++) {
+            double[] p = {random.nextDouble() * 360 - 180, Math.toDegrees(Math.asin(2 * random.nextDouble() - 1))};
+            double[] q = k % 3 == 0 ? new double[]{random.nextDouble() * 360 - 180, Math.toDegrees(Math.asin(2 * random.nextDouble() - 1))}
+                    : direct(p, random.nextDouble() * 360, Math.pow(10, 2 + 5.3 * random.nextDouble()));
+            double s = geodesic(p, q);
+            NVector np = NVector.of(p[0], p[1]), nq = NVector.of(q[0], q[1]);
+            double[] boxes = {np.getX(), np.getY(), np.getZ(), np.getX(), np.getY(), np.getZ(),
+                    nq.getX(), nq.getY(), nq.getZ(), nq.getX(), nq.getY(), nq.getZ()};
+            double dx = np.getX() - nq.getX(), dy = np.getY() - nq.getY(), dz = np.getZ() - nq.getZ();
+            double angle = 2 * Math.asin(Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / 2));
+            double scale = GeographicDistance.scale(boxes, 0, boxes, 6, b * b / a, e2);
+            assertTrue(k + ": " + s + " " + scale * angle, s >= scale * angle - 2e-8);
+            double[] x = ecef(p, a, e2), y = ecef(q, a, e2);
+            double chord = Math.sqrt(Math.pow(x[0] - y[0], 2) + Math.pow(x[1] - y[1], 2) + Math.pow(x[2] - y[2], 2));
+            double bound = GeographicDistance.fromChord(chord, s, kappa, kappaMin);
+            assertTrue(k + ": " + s + " " + bound, s >= bound - 2e-8);
+            double cheap = GeographicDistance.chordBound(chord, chord, kappa, kappaMin);
+            assertTrue(k + ": " + s + " " + cheap, s >= cheap - 2e-8);
+        }
+    }
+
+    private static double[] ecef(double[] p, double a, double e2) {
+        double lat = Math.toRadians(p[1]), lon = Math.toRadians(p[0]), sin = Math.sin(lat);
+        double n = a / Math.sqrt(1 - e2 * sin * sin);
+        return new double[]{n * Math.cos(lat) * Math.cos(lon), n * Math.cos(lat) * Math.sin(lon), n * (1 - e2) * sin};
     }
 
     @Test
