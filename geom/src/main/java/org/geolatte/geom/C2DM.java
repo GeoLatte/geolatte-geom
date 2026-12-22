@@ -9,8 +9,8 @@ package org.geolatte.geom;
 public class C2DM extends C2D implements Measured {
 
 
-    C2DM(CoordinateDomain units, double... coordinates) {
-        super(units, coordinates);
+    C2DM(CoordinateDomain units, double[] coordinates, int offset) {
+        super(units, coordinates, offset);
     }
 
     public C2DM() {

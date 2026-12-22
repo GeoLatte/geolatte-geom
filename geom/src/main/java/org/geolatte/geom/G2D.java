@@ -64,6 +64,10 @@ public class G2D extends Position {
         return getCoordinate(1);
     }
 
+    G2D(CoordinateDomain units, double[] coordinates, int offset) {
+        super(units, coordinates, offset);
+    }
+
     G2D(CoordinateDomain units, double... coordinates) {
         super(units, coordinates);
     }

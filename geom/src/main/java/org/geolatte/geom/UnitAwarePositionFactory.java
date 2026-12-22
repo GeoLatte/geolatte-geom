@@ -10,15 +10,7 @@ record UnitAwarePositionFactory<P extends Position>(PositionFactory<P> base, Coo
             throw new IllegalArgumentException("Too few ordinates for " + forClass().getSimpleName());
         }
         Class<P> type = forClass();
-        if (type == C2D.class) return type.cast(new C2D(units, coordinates));
-        if (type == C3D.class) return type.cast(new C3D(units, coordinates));
-        if (type == C2DM.class) return type.cast(new C2DM(units, coordinates));
-        if (type == C3DM.class) return type.cast(new C3DM(units, coordinates));
-        if (type == G2D.class) return type.cast(new G2D(units, coordinates));
-        if (type == G3D.class) return type.cast(new G3D(units, coordinates));
-        if (type == G2DM.class) return type.cast(new G2DM(units, coordinates));
-        if (type == G3DM.class) return type.cast(new G3DM(units, coordinates));
-        throw new IllegalArgumentException("Unsupported position type: " + type);
+        return type.cast(PositionType.forClass(type).create(units, coordinates, 0));
     }
 
     @Override

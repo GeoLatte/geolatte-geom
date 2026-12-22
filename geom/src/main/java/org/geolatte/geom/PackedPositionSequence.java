@@ -24,6 +24,7 @@ package org.geolatte.geom;
 import java.io.Serial;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.Objects;
 
 /**
  * @author Karel Maesen, Geovise BVBA, 2011
@@ -110,6 +111,15 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
             builder.add(coords);
         }
         return builder.toPositionSequence();
+    }
+
+    @Override
+    public P getPositionN(int index) {
+        if (getPositionFactory() instanceof PositionType.Factory<P> factory) {
+            Objects.checkIndex(index, size());
+            return factory.read(coordinates, index * getCoordinateDimension());
+        }
+        return super.getPositionN(index);
     }
 
     @Override

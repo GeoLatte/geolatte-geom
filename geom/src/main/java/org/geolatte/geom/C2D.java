@@ -10,8 +10,8 @@ package org.geolatte.geom;
  */
 public class C2D extends Position {
 
-    C2D(CoordinateDomain units, double... coordinates) {
-        super(units, coordinates);
+    C2D(CoordinateDomain units, double[] coordinates, int offset) {
+        super(units, coordinates, offset);
     }
 
     /**

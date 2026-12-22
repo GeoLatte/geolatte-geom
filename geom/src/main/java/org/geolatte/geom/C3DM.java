@@ -8,8 +8,8 @@ package org.geolatte.geom;
  */
 public class C3DM extends C3D implements Measured {
 
-    C3DM(CoordinateDomain units, double... coordinates) {
-        super(units, coordinates);
+    C3DM(CoordinateDomain units, double[] coordinates, int offset) {
+        super(units, coordinates, offset);
     }
 
     public C3DM() {

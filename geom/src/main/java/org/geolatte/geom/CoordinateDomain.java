@@ -22,13 +22,14 @@ record CoordinateDomain(double halfTurn, double pole, Unit xLinearUnit, Unit yLi
     static final CoordinateDomain DEGREES = new CoordinateDomain(180, 90, null, null);
 
     static CoordinateDomain of(PositionFactory<?> factory) {
+        if (factory instanceof PositionType.Factory<?> builtin) return builtin.domain();
         if (factory instanceof UnitAwarePositionFactory<?> factoryWithUnits) return factoryWithUnits.units();
         return G2D.class.isAssignableFrom(factory.forClass()) ? DEGREES : CARTESIAN;
     }
 
     static CoordinateDomain of(CoordinateReferenceSystem<?> crs) {
-        // An external sequence can supply its own factory for an unregistered position class.
-        if (!Positions.registeredFactoriesMap.containsKey(crs.getPositionClass())) return fromAxes(crs);
+        // An external sequence can supply its own factory for a position class outside the built-in layouts.
+        if (!PositionType.supports(crs.getPositionClass())) return fromAxes(crs);
         return of(crs.getPositionFactory());
     }
 

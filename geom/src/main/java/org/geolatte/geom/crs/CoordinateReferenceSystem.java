@@ -39,10 +39,7 @@ public abstract class CoordinateReferenceSystem<P extends Position> extends CrsI
     private static final long serialVersionUID = -7578540924668417470L;
 
     private final CoordinateSystem<P> coordinateSystem;
-    private transient volatile CachedFactory<P> cachedFactory;
-
-    // The class-level factory registry supports replacement after a CRS has been used.
-    private record CachedFactory<P extends Position>(PositionFactory<P> registered, PositionFactory<P> bound) {}
+    private transient volatile PositionFactory<P> positionFactory;
 
     /**
      * Constructs a <code>CoordinateReferenceSystem</code>.
@@ -72,16 +69,13 @@ public abstract class CoordinateReferenceSystem<P extends Position> extends CrsI
 
     /** Returns the shared position factory for this CRS and its axis units. */
     public final PositionFactory<P> getPositionFactory() {
-        var registered = Positions.getFactoryFor(getPositionClass());
-        var cached = cachedFactory;
-        if (cached != null && cached.registered() == registered) return cached.bound();
+        var factory = positionFactory;
+        if (factory != null) return factory;
         synchronized (this) {
-            cached = cachedFactory;
-            if (cached == null || cached.registered() != registered) {
-                cached = new CachedFactory<>(registered, registered.withUnitsOf(this));
-                cachedFactory = cached;
+            if (positionFactory == null) {
+                positionFactory = Positions.getFactoryFor(getPositionClass()).withUnitsOf(this);
             }
-            return cached.bound();
+            return positionFactory;
         }
     }
 

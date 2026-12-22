@@ -25,9 +25,6 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.Unit;
 
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * Factories for creating Positions.
@@ -37,24 +34,10 @@ import java.util.Map;
  */
 public class Positions {
 
-	public static Map<Class<?>, PositionFactory<?>> registeredFactoriesMap;
-
-	static {
-		registeredFactoriesMap = new HashMap<>();
-		registeredFactoriesMap.put(G2D.class, new CanMakeG2D());
-		registeredFactoriesMap.put(G2DM.class, new CanMakeG2DM());
-		registeredFactoriesMap.put(G3D.class, new CanMakeG3D());
-		registeredFactoriesMap.put(G3DM.class, new CanMakeG3DM());
-		registeredFactoriesMap.put(C2D.class, new CanMakeP2D());
-		registeredFactoriesMap.put(C2DM.class, new CanMakeP2DM());
-		registeredFactoriesMap.put(C3D.class, new CanMakeP3D());
-		registeredFactoriesMap.put(C3DM.class, new CanMakeP3DM());
-	}
-
 	/**
 	 * Creates a position by class. Cartesian X and Y are in metres. Geographic longitude and latitude are in degrees
 	 * and follow the ranges and normalization of {@link G2D}.
-	 *
+	 * <p/>
 	 * The coordinates array should be in normalized order. See
 	 * {@link Position}
 	 *
@@ -88,8 +71,20 @@ public class Positions {
         return inUnits(getFactoryFor((Class<P>) position.getClass()), position.domain);
     }
 
+    /**
+     * Adapts a position factory to interpret supplied ordinates in the requested axis units.
+     * Callers supply values already expressed in those units.
+     *
+     * @param factory the factory that defines the position type and coordinate layout
+     * @param units the coordinate domain to use when constructing positions
+     * @param <P> the position type
+     * @return the original factory if its domain already matches, or a factory for the same
+     *         position type and layout in the requested domain
+     */
     static <P extends Position> PositionFactory<P> inUnits(PositionFactory<P> factory, CoordinateDomain units) {
-        return units.equals(CoordinateDomain.of(factory)) ? factory : new UnitAwarePositionFactory<>(factory, units);
+        if (units.equals(CoordinateDomain.of(factory))) return factory;
+        if (factory instanceof PositionType.Factory<P> builtin) return builtin.inDomain(units);
+        return new UnitAwarePositionFactory<>(factory, units);
     }
 
 	/**
@@ -121,17 +116,8 @@ public class Positions {
 
 	@SuppressWarnings("unchecked")
 	public static <P extends Position> PositionFactory<P> getFactoryFor(Class<P> pClass) {
-		PositionFactory<P> pf = (PositionFactory<P>)registeredFactoriesMap.get(pClass);
-		if(pf != null) {
-			return pf;
-		}
-
-		throw new UnsupportedOperationException(
-				String.format(
-						"Position type %s unsupported",
-						pClass.getSimpleName()
-				)
-		);
+        // PositionType pairs each class token with a factory for precisely that class.
+        return (PositionFactory<P>) PositionType.forClass(pClass).getFactory();
 	}
 
 	/**
@@ -141,11 +127,8 @@ public class Positions {
 	 * If the target position class has a larger coordinate
 	 * dimensions then the source, the specified defaultValue is used for the missing coordinate values.</p>
 	 *
-	 * @param source
 	 * @param targetPosClass target type of {@code Position}
 	 * @param defaultValue default coordinate value
-	 * @param <P>
-	 *
 	 * @return a copy of the source positions
 	 */
 	public static <Q extends Position, P extends Position> PositionSequence<P> copy(
@@ -209,7 +192,7 @@ public class Positions {
 	 * If the target position class has a larger coordinate
 	 * dimensions then the source, Double.NaN is used for the missing coordinate values.</p>
 	 *
-	 * @param source
+	 * @param source the source PositionSequence
 	 * @param targetPosClass target type of {@code Position}
 	 * @param <P>
 	 *
@@ -220,284 +203,4 @@ public class Positions {
 			final Class<P> targetPosClass) {
 		return copy(source, targetPosClass, Double.NaN);
 	}
-
-	//Factories
-	public static class CanMakeP2D implements PositionFactory<C2D> {
-
-		@Override
-		public Class<C2D> forClass() {
-			return C2D.class;
-		}
-
-		@Override
-		public int getCoordinateDimension() {
-			return 2;
-		}
-
-		@Override
-		public C2D mkPosition(double... coordinates) {
-			return (coordinates.length == 0 ? new C2D() : new C2D( coordinates[0], coordinates[1] ));
-		}
-
-		@Override
-		public boolean hasZComponent() {
-			return false;
-		}
-
-		@Override
-		public boolean hasMComponent() {
-			return false;
-		}
-
-		@Override
-		public int getMComponentIndex() {
-			return -1;
-		}
-	}
-
-	public static class CanMakeP2DM implements PositionFactory<C2DM> {
-
-		@Override
-		public Class<C2DM> forClass() {
-			return C2DM.class;
-		}
-
-		@Override
-		public int getCoordinateDimension() {
-			return 3;
-		}
-
-		@Override
-		public C2DM mkPosition(double... coordinates) {
-			return coordinates.length == 0 ? new C2DM() : new C2DM( coordinates[0], coordinates[1], coordinates[2] );
-		}
-
-		@Override
-		public boolean hasZComponent() {
-			return false;
-		}
-
-		@Override
-		public boolean hasMComponent() {
-			return true;
-		}
-
-		@Override
-		public int getMComponentIndex() {
-			return 2;
-		}
-	}
-
-	public static class CanMakeP3D implements PositionFactory<C3D> {
-
-		@Override
-		public Class<C3D> forClass() {
-			return C3D.class;
-		}
-
-		@Override
-		public int getCoordinateDimension() {
-			return 3;
-		}
-
-		@Override
-		public C3D mkPosition(double... coordinates) {
-            /*
-             In some cases we do not have 3 coordinates here but
-			 * only two. in this case we are using 0.0 as z coordinate.
-			 */
-			return coordinates.length == 0 ? new C3D() : new C3D(
-					coordinates[0], coordinates[1],
-					coordinates.length > 2 ? coordinates[2] : 0.0
-			);
-		}
-
-		@Override
-		public boolean hasZComponent() {
-			return true;
-		}
-
-		@Override
-		public boolean hasMComponent() {
-			return false;
-		}
-
-		@Override
-		public int getMComponentIndex() {
-			return -1;
-		}
-	}
-
-	public static class CanMakeP3DM implements PositionFactory<C3DM> {
-
-		@Override
-		public Class<C3DM> forClass() {
-			return C3DM.class;
-		}
-
-		@Override
-		public int getCoordinateDimension() {
-			return 4;
-		}
-
-		@Override
-		public C3DM mkPosition(double... coordinates) {
-			return coordinates.length == 0 ? new C3DM() : new C3DM(
-					coordinates[0], coordinates[1], coordinates[2],
-					coordinates[3]
-			);
-		}
-
-		@Override
-		public boolean hasZComponent() {
-			return true;
-		}
-
-		@Override
-		public boolean hasMComponent() {
-			return true;
-		}
-
-		@Override
-		public int getMComponentIndex() {
-			return 3;
-		}
-	}
-
-	//Factories
-	public static class CanMakeG2D implements PositionFactory<G2D> {
-
-		@Override
-		public Class<G2D> forClass() {
-			return G2D.class;
-		}
-
-		@Override
-		public int getCoordinateDimension() {
-			return 2;
-		}
-
-		@Override
-		public G2D mkPosition(double... coordinates) {
-			return (coordinates.length == 0 ? new G2D() : new G2D( coordinates[0], coordinates[1] ));
-		}
-
-		@Override
-		public boolean hasZComponent() {
-			return false;
-		}
-
-		@Override
-		public boolean hasMComponent() {
-			return false;
-		}
-
-		@Override
-		public int getMComponentIndex() {
-			return -1;
-		}
-	}
-
-	public static class CanMakeG2DM implements PositionFactory<G2DM> {
-
-		@Override
-		public Class<G2DM> forClass() {
-			return G2DM.class;
-		}
-
-		@Override
-		public int getCoordinateDimension() {
-			return 3;
-		}
-
-		@Override
-		public G2DM mkPosition(double... coordinates) {
-			return coordinates.length == 0 ? new G2DM() : new G2DM( coordinates[0], coordinates[1], coordinates[2] );
-		}
-
-		@Override
-		public boolean hasZComponent() {
-			return false;
-		}
-
-		@Override
-		public boolean hasMComponent() {
-			return true;
-		}
-
-		@Override
-		public int getMComponentIndex() {
-			return 2;
-		}
-	}
-
-	public static class CanMakeG3D implements PositionFactory<G3D> {
-
-		@Override
-		public Class<G3D> forClass() {
-			return G3D.class;
-		}
-
-		@Override
-		public int getCoordinateDimension() {
-			return 3;
-		}
-
-		@Override
-		public G3D mkPosition(double... coordinates) {
-			return coordinates.length == 0 ? new G3D() : new G3D( coordinates[0], coordinates[1], coordinates[2] );
-		}
-
-		@Override
-		public boolean hasZComponent() {
-			return true;
-		}
-
-		@Override
-		public boolean hasMComponent() {
-			return false;
-		}
-
-		@Override
-		public int getMComponentIndex() {
-			return -1;
-		}
-	}
-
-	public static class CanMakeG3DM implements PositionFactory<G3DM> {
-
-		@Override
-		public Class<G3DM> forClass() {
-			return G3DM.class;
-		}
-
-		@Override
-		public int getCoordinateDimension() {
-			return 4;
-		}
-
-		@Override
-		public G3DM mkPosition(double... coordinates) {
-			return coordinates.length == 0 ? new G3DM() : new G3DM(
-					coordinates[0], coordinates[1], coordinates[2],
-					coordinates[3]
-			);
-		}
-
-		@Override
-		public boolean hasZComponent() {
-			return true;
-		}
-
-		@Override
-		public boolean hasMComponent() {
-			return true;
-		}
-
-		@Override
-		public int getMComponentIndex() {
-			return 3;
-		}
-	}
-
 }

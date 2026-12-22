@@ -45,6 +45,13 @@ keeps working without changes, but some results differ, and two interfaces have 
     Non-empty positions and sequences also distinguish the units of every axis, including Z and M. Class-only Z and M ordinates use metres.
     Cartesian constructors default to metres. For axes in feet or other units, construct
     positions and sequences with their CRS.
+    Replace direct construction of a `Positions.CanMakeXxx` factory with
+    `Positions.getFactoryFor(C3DM.class)` (substituting the desired class).
+    `PositionType.C3DM.read(data, offset)` reads a complete tuple at an ordinate offset
+    in the default units. Use a CRS-aware factory for other units. Class lookup supports
+    the eight built-in layouts. The public mutable factory registry has been removed.
+    Older Java object streams that contain a `Positions.CanMakeXxx` factory, including
+    directly serialized position sequences, now fail to read with `ClassNotFoundException`.
 14. Empty geometries compare equal only when their geometry type and CRS match. Exact coordinate
     equality follows `Double.compare`, so positive and negative zero are distinct and NaN equals
     NaN. This lets two geometries with the same missing measure compare equal.

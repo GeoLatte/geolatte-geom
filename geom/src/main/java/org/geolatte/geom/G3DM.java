@@ -17,8 +17,8 @@ public class G3DM extends G3D implements Measured {
         super(lon, lat, alt, m);
     }
 
-    G3DM(CoordinateDomain units, double... coordinates) {
-        super(units, coordinates);
+    G3DM(CoordinateDomain units, double[] coordinates, int offset) {
+        super(units, coordinates, offset);
     }
 
     @Override

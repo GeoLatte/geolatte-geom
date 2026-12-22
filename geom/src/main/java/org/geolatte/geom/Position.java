@@ -40,8 +40,12 @@ abstract public class Position{
     }
 
     Position(CoordinateDomain domain, double... coords) {
+        this(domain, coords, 0);
+    }
+
+    Position(CoordinateDomain domain, double[] coords, int offset) {
         this.domain = domain;
-        this.coords = coords.length == 0 ? EMPTY_COORDINATES : Arrays.copyOf(coords, getCoordinateDimension());
+        this.coords = coords.length == 0 ? EMPTY_COORDINATES : Arrays.copyOfRange(coords, offset, offset + getCoordinateDimension());
         if (this.coords.length >= 2) {
             if (coords.length < 2) throw new IllegalArgumentException("Both horizontal ordinates are required");
             this.coords[0] = domain.normalizeX(this.coords[0], this.coords[1]);

@@ -8,6 +8,6 @@ record GeographicPositionFactory<P extends Position>(PositionFactory<P> base, Co
         implements Serializable {
     @Serial
     private Object readResolve() {
-        return new UnitAwarePositionFactory<>(base, units);
+        return Positions.inUnits(base, units);
     }
 }
