@@ -61,7 +61,7 @@ import java.util.Objects;
  *   counterclockwise. Data that follows the PostGIS convention (the smaller region, whatever the orientation) can be
  *   converted with {@link #fromPostGisOrientation(Geometry)}.</li>
  *   <li><b>Topological operations</b> (the predicates, {@code relate}, {@code isSimple}, {@code isValid},
- *   {@code boundary}, the overlay operations, {@code convexHull}, and the distance between geometries other than two points) require a CRS whose unit is the degree: converting another angular unit is not exact, and
+ *   {@code boundary}, the overlay operations, {@code convexHull}, {@code pointOnSurface}, and the distance between geometries other than two points) require a CRS whose unit is the degree: converting another angular unit is not exact, and
  *   would move the vertices. Two positions are the same if their surface normals have the same direction: the poles
  *   at any longitude, and the longitudes &minus;180 and 180. Consecutive positions must not be antipodal (the edge
  *   between them is not defined); an {@code IllegalArgumentException} is thrown otherwise. The predicates have union
@@ -396,6 +396,21 @@ public interface GeographicGeometryOperations {
      *                                  lie within an open hemisphere, so that its hull is the whole ellipsoid
      */
     <P extends G2D> Geometry<P> convexHull(final Geometry<P> geometry);
+
+    /**
+     * Calculates a point that is guaranteed to lie in the interior of the specified {@code Geometry}
+     * ({@code ST_PointOnSurface}; see {@link org.geolatte.geom.cga.geographic.GeographicPointOnSurface}). It is
+     * found near the middle of a polygon, on a great ellipse through it, and whether it lies in the interior is
+     * decided exactly. This also holds for polygons that contain a pole, cross the antimeridian or are larger than a
+     * hemisphere. Only for an extremely thin polygon, where no interior point is found, it returns a vertex. The
+     * point has the coordinate reference system of the geometry, with NaN for the coordinates other than the
+     * longitude and latitude.
+     *
+     * @param geometry the Geometry
+     * @return a point in the interior of the specified Geometry, or an empty point if it is empty
+     * @throws IllegalArgumentException if the CRS is not in degrees, or a coordinate is invalid
+     */
+    <P extends G2D, G extends Geometry<P> & Polygonal<P>> Point<P> pointOnSurface(final G geometry);
 
     /**
      * Returns the {@code Geometry} with its positions in reverse order. Note that, by the orientation rule, the

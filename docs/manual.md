@@ -557,7 +557,7 @@ GeographicGeometryOperations ggo = GeometryOperations.geographicGeometryOperatio
 | Well-formedness | `isSimple`, `isValid`                                                                      |
 | Set operations | `intersection`, `union`, `difference`, `symmetricDifference`, `unaryUnion`, `complement`, each also with a `Grid`; `reducePrecision` |
 | Measurements   | `length` (linear geometries), `area` and `perimeter` (polygonal geometries), `distance`; each also with an `EarthModel` |
-| Constructions  | `buffer` (also with `BufferParameters`, an `EarthModel` and a `Grid`), `convexHull`, `boundary`, `reverse` |
+| Constructions  | `buffer` (also with `BufferParameters`, an `EarthModel` and a `Grid`), `convexHull`, `pointOnSurface` (polygonal geometries), `boundary`, `reverse` |
 | Utilities      | `densifyGeodesic`, `fromPostGisOrientation`                                                 |
 
 #### The model
@@ -594,8 +594,8 @@ normal of the ellipsoid to within 5·10⁻¹⁶ rad (3 nm). The decisions are ex
 
 **The CRS.** `length`, `perimeter`, `area` and the `distance` between points convert other angular units to
 degrees. The topological operations (the predicates,
-`isSimple`, `isValid`, `boundary`, the set operations, `buffer`, `convexHull`, and `distance` between geometries
-other than two points) require a CRS in degrees, because converting another unit would move the vertices. Operations on two
+`isSimple`, `isValid`, `boundary`, the set operations, `buffer`, `convexHull`, `pointOnSurface`, and `distance`
+between geometries other than two points) require a CRS in degrees, because converting another unit would move the vertices. Operations on two
 geometries with different CRSs throw an `IllegalArgumentException`.
 
 **Earth models.** The measures and `buffer` take an optional `EarthModel`. `SPHEROID`, the default, uses the
@@ -658,6 +658,10 @@ positions, positions spread around the globe, or a polygon larger than a hemisph
 contains it is the whole ellipsoid, which a polygon cannot represent, and `convexHull` throws an
 `IllegalArgumentException`.
 
+`pointOnSurface` returns a point in the interior of a polygonal geometry, decided exactly as in the plane, also
+for a polygon that contains a pole, crosses the antimeridian or is larger than a hemisphere (an empty point if the
+geometry is empty).
+
 ```java
 import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
 
@@ -685,6 +689,7 @@ Geometry<G2D> water = ggo.complement(island);          // a MultiPolygon of two 
 
 // the triangle of three cities; the hull of south would be the whole ellipsoid, and throws
 Geometry<G2D> hull = ggo.convexHull(multipoint(WGS84, g(4.35, 50.85), g(2.35, 48.86), g(6.13, 49.61)));
+Point<G2D> label = ggo.pointOnSurface(south);           // a point south of the ring
 ```
 
 Note that the ring of `arctic` has edges of about 3,700 km. As great elliptic arcs, they bend away from the
