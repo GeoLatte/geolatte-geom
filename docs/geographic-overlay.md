@@ -65,7 +65,7 @@ operation holds.
   however close they are, and a difference does not lose what the other operand merely passes close to.
 - **Only E is rounded.** The boundary arcs, lines and points of E are snap rounded together. Geometry of the
   operands that is not part of E has no influence on the result: it adds no vertex to it, does not bend it, and
-  cannot join parts of it (snap note §14.3; one step of that claim, about anchors, is not proven).
+  cannot join parts of it (snap note §14.3).
 - **Vertices.** Every vertex of the result is one of:
   - a vertex or point of an operand that lies on E, which does not move;
   - the site of a point where parts of E meet in the interior of an edge, within ρ = 10⁻¹⁵ rad of that point;
@@ -88,10 +88,11 @@ operation holds.
 - A difference is closed: the difference of the line (0 0, 30 0) and the point (15 0) is the whole line. This is
   the semantics, and holds without any rounding.
 
-**What is not proven.** Termination of the snap rounding depends on the accuracy of the anchor construction, which
-is not certified (snap note §7, R11). The grid search of `LonLatGrid.snap` verifies each position it returns, but
-its window is not proven sufficient for all input (`geographic-snap-bound.md`). Both fail with an exception, not
-with a wrong result, and the output of the snap rounding is checked exactly on every call.
+**What rests on assumptions.** The snap rounding terminates (snap note §7; the anchor construction is certified
+since 22 December 2026, R11). The window search of `LonLatGrid.snap` is proven to find a position within its radius
+for every vector it receives, under assumptions A1–A3 on the accuracy of `StrictMath`
+(`geographic-snap-bound.md` §2, §3). It verifies each position it returns exactly, so if they failed it would throw,
+not give a wrong result, and the output of the snap rounding is checked exactly on every call.
 
 **Conventions.**
 - Every result ring has the result on its left (D3).

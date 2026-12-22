@@ -445,20 +445,56 @@ the great ellipse of a–b as `quarterVector`, (a × b) × p. Two predicates tak
   filters in doubles.
 - `dotSign(u, v)` is the sign of u·v.
 
-**The anchor point** of the snap rounding, `EllipsoidConstructions.bisector(a, d, b, c)`, is the point of the edge
-a–d equidistant from b and c: ±n × (b̂ − ĉ). For nearby b and c, b̂ − ĉ cancels to the size of their distance, so
-it is computed with `BigDecimal` at 80 digits (anchors are rare), normalised, and rounded to doubles once.
+**The anchor point** of the snap rounding, `EllipsoidConstructions.bisector(a, d, b, c)`, is the point β of the
+edge a–d equidistant from b and c: ±v/|v| with
 
-**The accuracy of the anchor point is not certified.** `BISECTOR_ERROR` = 1.12·10⁻¹⁶ is the error of the final
-rounding. It bounds the result only when 80 digits resolve b̂ − ĉ, and no fixed precision does that for all
-doubles:
+  v = n × (b|c| − c|b|) = |c| p − |b| q,  n = a × d, p = n × b, q = n × c,
+
+and the sign that puts it on the edge. For nearby b and c, b|c| − c|b| cancels to the size of their distance, and
+for some pairs to far less, so **no fixed precision suffices**:
 - Take the equator from (−45, 0) to (45, 0), b = (0, 10⁻⁶⁰) and c = (10⁻¹²², 0), with vectors (1, 0, z) and
   (1, y, 0). The equidistant longitude β satisfies tan β = (√(1 + y²)/√(1 + z²) − 1)/y ≈ −z²/2y, so
-  β ≈ −0.7175 rad. At 80 digits both lengths round to 1, and the construction returns longitude 0.
-- This pair is not known to occur as an anchor: anchors are requested for chain sites about ρ apart, for which
-  80 digits are ample. A bound on the conditioning for the pairs that the snap rounding requests, or a
-  precision that is raised until the error is certified, is open (R11 of the plan). The termination proof of the
-  snap rounding depends on it (`geographic-snap-rounding.md` §7).
+  β ≈ −0.7175 rad. At 80 digits both lengths round to 1, and a construction at that precision returns longitude 0.
+- Such pairs have b − c almost perpendicular to the edge: the circle of points equidistant from them meets the
+  edge at a shallow angle, far from both. In a random family of them, with offsets from 0.1° down to 10⁻¹⁵¹°,
+  80 digits were wrong in 789 of 2,565 cases, by up to 0.6 rad.
+
+**The construction is certified** (R11 of the plan). Everything except the square roots |b| and |c| is exact, in
+`BigDecimal`:
+- **Degenerate cases, exactly.** v = 0 iff |c| p_i = |b| q_i for each i, and v lies on the edge iff
+  v·(n × a) ≥ 0 and v·(d × n) ≥ 0 (−v iff both are ≤ 0). Each is the sign of x√C − y√B with B = |b|²,
+  C = |c|² and exact x, y: decided by the signs of x and y, or else by x²C − y²B. So the sign of the result is
+  exact, and the construction throws only if b and c are equidistant from all points of the great ellipse, or β is
+  not on the edge.
+- **The precision is raised until the error is certified.** With square roots ℓ_b, ℓ_c to k digits, each within
+  one ulp, so with relative error below e = 2·10^(1−k), the computed ṽ = ℓ_c p − ℓ_b q differs from v by at most
+  e|c||p| + e|b||q| ≤ 2e|n||b||c|. The construction accepts ṽ when 4e²|n|²BC ≤ 10⁻⁴² |ṽ|², an exact comparison;
+  then ∠(ṽ, v) ≤ asin(10⁻²¹). Otherwise it doubles k, from 80. As v ≠ 0 the test passes for k large enough, so the
+  loop ends. Sites about ρ apart need about 40 digits; the pair above needs 160, and pairs near 10⁻³⁰⁰ rad about
+  640.
+- **Rounding.** Each component of ṽ/|ṽ| is correctly rounded to a double. A quotient to 40 digits, within
+  1.1·10⁻³⁹ of the exact one, decides unless it lies that close to a midpoint between doubles; then the sign of
+  ṽ_i − m|ṽ| decides for each midpoint m, exactly, as above. This moves the unit vector by at most u + √3·2⁻¹⁰⁷⁵.
+  In all,
+
+  ∠(result, β) ≤ u + 10⁻²¹ + √3·2⁻¹⁰⁷⁵ < `BISECTOR_ERROR` = 1.12·10⁻¹⁶,
+
+  and the result, a unit vector, has its largest component in [1/√3, 1], the range of the window theorem
+  (`geographic-snap-bound.md` §3).
+
+So Lemma 6 of the snap rounding, and with it termination, holds for every input (`geographic-snap-rounding.md`
+§7).
+
+**A function of the great ellipse.** Another edge a′–d′ of the same great ellipse, in either direction, has the
+normal n′ = λn with λ ≠ 0. Then p′ = λp, q′ = λq, ṽ′ = λṽ, and both sides of the certification test scale by λ²,
+so every decision and the precision are the same, and ṽ′/|ṽ′| = ±ṽ/|ṽ| exactly, with the sign that the side
+decision removes. Correct rounding then gives the same doubles. This is the step that the claim of
+`geographic-snap-rounding.md` §14.3, that geometry outside the result has no influence on it, needed.
+
+Cost: about 27 µs per anchor, against 23 µs at a fixed 80 digits; anchors are rare. `EllipsoidConstructionsTest`
+checks the pair above, near mirror images (b|c| − c|b| of 10⁻⁶⁰⁰), the shallow family and pairs at all scales
+against a reference that normalises b and c first, at 3,000 digits, and that sub-edges of the equator and of
+meridians, and reversed edges, give the same doubles.
 
 The rounding uses BigInteger arithmetic. That is simple and provably correct, but not fast. A first rough timing
 (a plain loop, no JMH, one machine) gives 2.2 µs per crossing and 0.4 µs more for snapping it, against 3 ns for an

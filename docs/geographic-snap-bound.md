@@ -2,7 +2,8 @@
 
 *Research note for the geographic operations, 17 November 2026; section 1.1 added 18 November 2026. Implemented in
 G3 (`NVector`, `LonLatGrid`). Corrected 21 December 2026: the theorem is restricted to scaled vectors and has a
-subnormal case (§3, §4.3), and the constants are rounded outward.*
+subnormal case (§3, §4.3), and the constants are rounded outward. 22 December 2026: every vector that
+`LonLatGrid.snap` receives is in the range of the theorem (§3), and the subnormal latitude is spelled out (§4.3).*
 
 ## 1. Context
 
@@ -130,6 +131,12 @@ The constants are upper bounds, rounded up in the last digit shown.
 latitude is 45°, but both squares in toLatLon underflow and it returns 90°. Vectors made by `NVector.of`, and
 constructed vectors, whose largest component is ±1, are in the range.
 
+**Every input of `snap` is in the range.** `LonLatGrid.snap` returns a vector that carries a lon/lat unchanged,
+and every `NVector` that does not carry one is made by its public constructor, which throws unless the largest
+magnitude of the components is in [1/4, 2]. The vectors that the snap rounding constructs are in it by
+construction: crossing points and quarter points have a largest component of ±1 or in [1, 2), and anchors are
+unit vectors (`geographic-kernel.md` §4). So under A1–A3 the theorem holds for every call, and `snap` never throws.
+
 Measured maxima, for comparison: 3.18·10⁻¹⁶ for the window search, and 4.71·10⁻¹⁶ for the plain conversion with
 no search (section 7).
 
@@ -252,8 +259,10 @@ So k_λ = ⌊ρ_a + 1⌋ = **6** and k_φ = ⌊ρ_a + 3⌋ = **8**.
   conversion to degrees multiplies the gap count by 180/π. For p = (2, 2⁻¹⁰⁷⁴, 0) the exact longitude is
   28.65·2⁻¹⁰⁷⁴°, `atan2` returns 0, and the nearest double is 29 doubles from λ̂ = 0, outside the window. The
   theorem holds all the same, with λ̂ in place of λₙ in the proof: when the exact reduced angle is below 2⁻¹⁰²⁰°,
-  the computed one is too, so |λ̂ − λ\*| < 2⁻¹⁰¹⁹° < h_λ/2, and §4.1 only uses that bound. The same holds for a
-  subnormal latitude. A1 is assumed in absolute terms there: an error of at most a few units of 2⁻¹⁰⁷⁴.
+  the computed one is too, so |λ̂ − λ\*| < 2⁻¹⁰¹⁹° < h_λ/2, and §4.1 only uses that bound. For a subnormal
+  latitude, φ̂ replaces φₙ in the same way: |φ̂ − φ\*| < 2⁻¹⁰¹⁹°, which exceeds h_φ/2, but in the haversine bound
+  of §4.1 it adds at most a relative 2⁻¹⁹⁴⁷ to c, less than the rounding up of c. A1 is assumed in absolute terms
+  there: an error of at most a few units of 2⁻¹⁰⁷⁴.
 - At φ = ±90°, sincosd gives cos φ = 0 exactly, so every longitude gives the same V = (0, 0, ±1). The longitude
   window does not matter there.
 - λ = 180 and λ = −180 give the same V, so they count as one value.

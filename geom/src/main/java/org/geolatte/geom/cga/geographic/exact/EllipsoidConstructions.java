@@ -25,6 +25,7 @@ import org.geolatte.geom.cga.geographic.NVector;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.math.RoundingMode;
 
 /**
  * Constructions on positions of the ellipsoid with exactly rounded results, and the normal of an edge in floating
@@ -42,12 +43,17 @@ public final class EllipsoidConstructions {
     public static final double CROSSING_ERROR = 1.1103e-16;
 
     /**
-     * The largest angle between a result of {@link #bisector} and the exact point: 1.12&middot;10<sup>&minus;16</sup>
-     * (a unit vector computed to 80 digits, rounded componentwise to doubles).
+     * The largest angle between a result of {@link #bisector} and the exact point: 1.12&middot;10<sup>&minus;16</sup>.
+     * The direction is certified within 10<sup>&minus;21</sup> rad, and the components of its unit vector are
+     * correctly rounded to doubles, which adds at most u (1 + 10<sup>&minus;15</sup>) with u = 2<sup>&minus;53</sup>.
      */
     public static final double BISECTOR_ERROR = 1.12e-16;
 
-    private static final MathContext MC = new MathContext(80);
+    // the first precision of the square roots in the bisector, in decimal digits; enough for sites about rho apart
+    private static final int BISECTOR_DIGITS = 80;
+    private static final MathContext UNIT = new MathContext(40, RoundingMode.HALF_EVEN);
+    private static final BigDecimal SIXTEEN = BigDecimal.valueOf(16);
+    private static final BigDecimal HALF = new BigDecimal("0.5");
 
     private static final double U = 0x1p-53;
     // covers the rounding of the bounds themselves
@@ -245,54 +251,124 @@ public final class EllipsoidConstructions {
      * Returns the point of the edge a-d that is equidistant from the positions b and c, as a unit vector within
      * {@link #BISECTOR_ERROR} of it.
      *
-     * <p>The points of the great ellipse of the edge that are equidistant from b and c are &plusmn;n &times;
-     * (b&#770; &minus; c&#770;), with n = a &times; d; the result is the one on the edge. For nearby b and c, the
-     * difference of the unit vectors cancels to a size comparable to their distance, so it is computed in
-     * {@code BigDecimal} with 80 digits and the result is rounded to doubles once.</p>
+     * <p>The points of the great ellipse of the edge that are equidistant from b and c are &plusmn;v with v = n
+     * &times; (b|c| &minus; c|b|) and n = a &times; d; the result is the one on the edge. For nearby b and c, the
+     * difference b|c| &minus; c|b| cancels to a size comparable to their distance, and for some pairs to far less,
+     * so no fixed precision suffices. Everything but the square roots |b| and |c| is computed exactly: the sign of
+     * v, and whether v is zero, are decided exactly, and the precision of the square roots is raised until the
+     * error of v is certified below 10<sup>&minus;21</sup> rad. The components of the unit vector are then correctly
+     * rounded to doubles ({@code docs/geographic-kernel.md}, &sect;4).</p>
+     *
+     * <p>The result depends on the edge only through its great ellipse: another edge of it, in either direction,
+     * gives a normal &lambda;n, and with it the same decisions and the vector &lambda;v exactly, whose unit vector
+     * rounds to the same doubles.</p>
      *
      * @return the equidistant point; it carries no longitude and latitude
-     * @throws IllegalArgumentException if a and d coincide or are antipodal, b and c have the same unit vector, or
+     * @throws IllegalArgumentException if a and d coincide or are antipodal, b and c are equidistant from all points
+     *                                  of the great ellipse of the edge (as when they have the same unit vector), or
      *                                  no point of the edge is equidistant from b and c
      */
     public static NVector bisector(NVector a, NVector d, NVector b, NVector c) {
         EllipsoidPredicates.checkEdge(a, d);
-        BigDecimal[] av = big(a), dv = big(d), bv = big(b), cv = big(c);
+        BigDecimal[] av = exact(a), dv = exact(d), bv = exact(b), cv = exact(c);
         BigDecimal[] n = cross(av, dv);
-        BigDecimal lb = dot(bv, bv).sqrt(MC), lc = dot(cv, cv).sqrt(MC);
-        BigDecimal[] w = new BigDecimal[3];
-        for (int i = 0; i < 3; i++) w[i] = bv[i].multiply(lc, MC).subtract(cv[i].multiply(lb, MC), MC);
-        BigDecimal[] v = cross(n, w);
-        BigDecimal len = dot(v, v).sqrt(MC);
-        if (len.signum() == 0) throw new IllegalArgumentException("b and c are equidistant from all points of the edge");
-        // v lies on the edge iff (a x v).n >= 0 and (v x d).n >= 0
+        BigDecimal bb = dot(bv, bv), cc = dot(cv, cv);
+        // v = |c| p - |b| q, with p = n x b and q = n x c
+        BigDecimal[] p = cross(n, bv), q = cross(n, cv);
+        if (difference(p[0], q[0], bb, cc) == 0 && difference(p[1], q[1], bb, cc) == 0
+                && difference(p[2], q[2], bb, cc) == 0) {
+            throw new IllegalArgumentException("b and c are equidistant from all points of the edge");
+        }
+        // v lies on the edge iff (a x v).n = v.(n x a) >= 0 and (v x d).n = v.(d x n) >= 0; -v iff both are <= 0
+        BigDecimal[] na = cross(n, av), dn = cross(dv, n);
+        int sa = difference(dot(p, na), dot(q, na), bb, cc), sd = difference(dot(p, dn), dot(q, dn), bb, cc);
         int s;
-        if (dot(cross(av, v), n).signum() >= 0 && dot(cross(v, dv), n).signum() >= 0) {
+        if (sa >= 0 && sd >= 0) {
             s = 1;
-        } else if (dot(cross(av, v), n).signum() <= 0 && dot(cross(v, dv), n).signum() <= 0) {
+        } else if (sa <= 0 && sd <= 0) {
             s = -1;
         } else {
             throw new IllegalArgumentException("No point of the edge is equidistant from b and c");
         }
-        double[] r = new double[3];
-        for (int i = 0; i < 3; i++) r[i] = s * v[i].divide(len, MC).doubleValue();
-        return new NVector(r[0], r[1], r[2]);
+        // with square roots of relative error e, the computed v differs from v by at most 2 e |n| |b| |c|: certify
+        // that this is at most 10^-21 |computed v|, comparing squares exactly. v is not zero, so this ends
+        BigDecimal nbc = dot(n, n).multiply(bb).multiply(cc);
+        for (int digits = BISECTOR_DIGITS; ; digits *= 2) {
+            MathContext mc = new MathContext(digits, RoundingMode.HALF_EVEN);
+            // within one ulp: a relative error below 10^(1 - digits) (1 + 10^(1 - digits)) <= e = 2 10^(1 - digits)
+            BigDecimal lb = bb.sqrt(mc), lc = cc.sqrt(mc);
+            BigDecimal[] v = new BigDecimal[3];
+            for (int i = 0; i < 3; i++) v[i] = p[i].multiply(lc).subtract(q[i].multiply(lb));
+            BigDecimal vv = dot(v, v);
+            // (2 e)^2 |n|^2 |b|^2 |c|^2 <= 10^-42 |v|^2, with (2 e)^2 = 16 10^(2 - 2 digits)
+            BigDecimal error2 = nbc.multiply(SIXTEEN).scaleByPowerOfTen(2 - 2 * digits);
+            if (error2.compareTo(vv.scaleByPowerOfTen(-42)) > 0) continue;
+            // the components of the unit vector, correctly rounded: a function of the direction of v alone
+            BigDecimal length = vv.sqrt(UNIT);
+            double[] r = new double[3];
+            for (int i = 0; i < 3; i++) r[i] = s * roundRatio(v[i], vv, length);
+            return new NVector(r[0], r[1], r[2]);
+        }
     }
 
-    private static BigDecimal[] big(NVector v) {
-        // the exact components
+    /**
+     * @param length the square root of vv to 40 digits
+     * @return x / sqrt(vv), correctly rounded (to nearest, ties to even), for vv positive
+     */
+    private static double roundRatio(BigDecimal x, BigDecimal vv, BigDecimal length) {
+        if (x.signum() == 0) return 0;
+        // y has a relative error of at most 1.1e-39, so r is the rounding of x / sqrt(vv) unless y lies that close to
+        // a midpoint between doubles
+        BigDecimal y = x.divide(length, UNIT);
+        double r = y.doubleValue();
+        BigDecimal margin = y.abs().scaleByPowerOfTen(-38);
+        if (y.subtract(midpoint(r, Math.nextDown(r))).compareTo(margin) > 0
+                && midpoint(r, Math.nextUp(r)).subtract(y).compareTo(margin) > 0) {
+            return r;
+        }
+        // decided exactly: the sign of x / sqrt(vv) - m is that of x - m sqrt(vv)
+        while (true) {
+            int below = difference(x, midpoint(r, Math.nextDown(r)), vv, BigDecimal.ONE);
+            int above = difference(x, midpoint(r, Math.nextUp(r)), vv, BigDecimal.ONE);
+            boolean even = (Double.doubleToRawLongBits(r) & 1) == 0;
+            if (below < 0 || (below == 0 && !even)) {
+                r = Math.nextDown(r);
+            } else if (above > 0 || (above == 0 && !even)) {
+                r = Math.nextUp(r);
+            } else {
+                return r;
+            }
+        }
+    }
+
+    private static BigDecimal midpoint(double p, double q) {
+        return new BigDecimal(p).add(new BigDecimal(q)).multiply(HALF);
+    }
+
+    // the sign of x sqrt(cc) - y sqrt(bb), with bb and cc positive
+    private static int difference(BigDecimal x, BigDecimal y, BigDecimal bb, BigDecimal cc) {
+        int sx = x.signum(), sy = y.signum();
+        if (sx == 0) return -sy;
+        if (sy == 0 || sx != sy) return sx;
+        return sx * x.multiply(x).multiply(cc).compareTo(y.multiply(y).multiply(bb));
+    }
+
+    private static BigDecimal[] exact(NVector v) {
         BigDecimal r = new BigDecimal(v.getR());
         return new BigDecimal[]{r.multiply(new BigDecimal(v.getC())), r.multiply(new BigDecimal(v.getS())),
                 new BigDecimal(v.getZ())};
     }
 
+    // exact
     private static BigDecimal dot(BigDecimal[] u, BigDecimal[] v) {
-        return u[0].multiply(v[0], MC).add(u[1].multiply(v[1], MC), MC).add(u[2].multiply(v[2], MC), MC);
+        return u[0].multiply(v[0]).add(u[1].multiply(v[1])).add(u[2].multiply(v[2]));
     }
 
+    // exact
     private static BigDecimal[] cross(BigDecimal[] u, BigDecimal[] v) {
         return new BigDecimal[]{
-                u[1].multiply(v[2], MC).subtract(u[2].multiply(v[1], MC), MC),
-                u[2].multiply(v[0], MC).subtract(u[0].multiply(v[2], MC), MC),
-                u[0].multiply(v[1], MC).subtract(u[1].multiply(v[0], MC), MC)};
+                u[1].multiply(v[2]).subtract(u[2].multiply(v[1])),
+                u[2].multiply(v[0]).subtract(u[0].multiply(v[2])),
+                u[0].multiply(v[1]).subtract(u[1].multiply(v[0]))};
     }
 }

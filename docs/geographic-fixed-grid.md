@@ -5,7 +5,9 @@ Revised 22 December 2026 for G12–G16: the overlay now selects its result on th
 selection (G16), with the snap rounding of arcs between junctions (G15). The decisions of §12 were taken on
 21 December 2026. Status: the grid geometry (`FixedLonLatGrid`), the snap rounding of arcs on a grid
 (`GeographicSnapRounder.snapArcs` with a `SnapGrid`), the overlay, `reducePrecision` and the buffer on a grid are
-implemented and documented for users, 22 December 2026. The conditioning lemma of §5 (c) is open (§13, §14).*
+implemented and documented for users, 22 December 2026. The conditioning lemma that §5 (c) asked for is not
+needed: the bisector point is certified for every input since 22 December 2026 (R11), so the check of §5 (c)
+cannot fire.*
 
 The planar overlay can snap round its result to a fixed grid with a decimal cell size, such as `Grid.fixed("0.001")`
 ([`exact-cga.md`](exact-cga.md), *Fixed grids*). This note does the same for geographic geometries: a grid of
@@ -94,10 +96,10 @@ r_C ≥ r_G (below), as `LonLatGrid.snap` checks its radius. The theorem shows t
 would throw.
 
 **The window bound of R4.** On the double grid the conversion error of `toLatLon` is as large as the cell, so
-`LonLatGrid.snap` needs a window of 13 × 17 candidates, which is not proven sufficient for every input (R11). On a
-decimal grid with g ≥ 10⁻¹⁰° the conversion error is at least 400 times smaller than the cell, and Theorem 1
-absorbs it into r_G. **The window is a single node**: no search is needed, and the rounded node is not required to
-be the nearest one. So the open step of the window theorem does not affect fixed grids.
+`LonLatGrid.snap` needs a window of 13 × 17 candidates, proven sufficient under the assumptions A1–A3 about
+`StrictMath` (`geographic-snap-bound.md` §3). On a decimal grid with g ≥ 10⁻¹⁰° the conversion error is at least
+400 times smaller than the cell, and Theorem 1 absorbs it into r_G. **The window is a single node**: no search is
+needed, and the rounded node is not required to be the nearest one.
 
 **Radii.** With e_X = `CROSSING_ERROR` = 1.1103·10⁻¹⁶ and e_β the error of the bisector point:
 - r_X = r_G + e_X: from a junction or quarter point to its candidate;
@@ -189,25 +191,23 @@ Otherwise p and o(p) are on the same side of Γ, and o(p), a site that Γ′ doe
 Then the owner changes, and the chains of all arcs at that end are computed again, as for junctions in snap §14.2
 (g). The theorem applies to the final set of sites, with the owners for that set.
 
-**(c) Termination.** On the double grid, termination depends on the separation of anchors (snap §7), and so on a
-certified accuracy e_β of the bisector point, which is open (R11). On a fixed grid it does not:
+**(c) Termination.** On the double grid, termination follows from the separation of anchors (snap §7), and so
+from the certified accuracy e_β of the bisector point. On a fixed grid it does not even need that:
 - Each anchor is a node. Before it is added, it is checked exactly not to be a site already; if it is, the
   procedure throws.
 - So each round adds a node that is not yet a site, or throws. There are finitely many nodes, so the procedure
   ends.
 
-What still depends on e_β is only whether the check can fire. By Lemma 6 of the snap note it cannot if
-e_β < 10⁻³ r_G, a margin at least ten times the 1.12·10⁻¹⁶ that holds when 80 digits resolve b̂ − ĉ
-([`geographic-kernel.md`](geographic-kernel.md) §4). The known failure of 80 digits needs a site such as
-(0, 10⁻⁶⁰), with components far below any node of a grid with g ≥ 10⁻¹⁰°. A lower bound on the separation of
-nodes, and on their nonzero components, should therefore bound the conditioning of the bisector for chain sites on a
-fixed grid. Proving that is part of F2; it would close the anchor part of R11 for fixed grids.
+What depends on e_β is only whether the check can fire. By Lemma 6 of the snap note it cannot if
+e_β < 10⁻³ r_G, which is at least 1.2·10⁻¹⁵. The construction of the bisector point is certified with
+e_β ≤ 1.12·10⁻¹⁶ for every input ([`geographic-kernel.md`](geographic-kernel.md) §4), so the check cannot fire.
+(Until then this asked for a lemma on the conditioning of the bisector for chain sites on a grid, since a fixed
+80 digits fail for sites such as (0, 10⁻⁶⁰); that lemma is no longer needed.)
 
 **(d) Only the selection counts.** The claim of snap §14.3 carries over: the node of an end is a function of its
 position (§3), the owner a function of the sites, and the quarter point a function of the start and the great
-ellipse. Anchors keep the caveat of snap §14.3: the bisector point is computed from the edge, and an anchor can
-depend on it if β is within about 10⁻⁷⁸ of a rounding boundary. On a fixed grid that boundary is a cell boundary
-instead of the boundary between two doubles; the caveat is the same.
+ellipse. So is an anchor: the bisector point is a function of the great ellipse and the two sites (snap §14.3),
+and its node a function of that point.
 
 **Identity.** A selection whose vertices are all nodes, without junctions, and with no vertex within ρ of an arc that
 does not end at it, is returned unchanged: every end is its own owner, and every chain is (a, d).
@@ -418,8 +418,8 @@ compared with the vertex itself.
   - the arcs at a crossing on a 10⁻⁷ grid, which end at the owner of the junction;
   - random polylines and rings, split at their crossings, and random points, on grids of 1°, 0.25°, 10⁻³, 10⁻⁷
     and 10⁻¹⁰, in regions of 2 to 40 cells; the same input on the double grid as a control.
-- **Not tested:** an anchor whose node is already a site (the check of §5 (c)). Forcing it needs a perturbed
-  bisector.
+- **Not tested:** an anchor whose node is already a site (the check of §5 (c)). It cannot occur (§5 (c)), and
+  forcing it needs a perturbed bisector.
 - **Overlay** (`GeographicOverlayGridTest`, F3). Each of the four operations on random star polygons (grids of
   0.25°, 10⁻², 10⁻⁴, 10⁻⁷ and 10⁻¹⁰) and on a polygon with lines and points (0.25°, 10⁻³, 10⁻⁷) is compared with
   the result on the double grid, which lies within 1.1·10⁻¹⁵ rad of the exact result. Every result:
@@ -498,7 +498,7 @@ the grid (§7).
 | Phase | Content |
 |---|---|
 | F1 | Grid geometry: the rounding of §2 and §3, the radii with directed rounding, the Theorem 1 test. **Done** (22 December 2026) |
-| F2 | `snapArcs` with a grid parameter: candidates and owners for vertex ends and points, the quarter cut for vertex ends that are not nodes, anchors as nodes with the check of §5 (c), the constants of §10; the double grid unchanged. **Done** (22 December 2026), except the conditioning lemma of §5 (c) |
+| F2 | `snapArcs` with a grid parameter: candidates and owners for vertex ends and points, the quarter cut for vertex ends that are not nodes, anchors as nodes with the check of §5 (c), the constants of §10; the double grid unchanged. **Done** (22 December 2026); the conditioning lemma of §5 (c) is not needed since the bisector is certified |
 | F3 | Overlay on the grid: the reference distance, Z and M, the API overloads and `reducePrecision`. **Done** (22 December 2026) |
 | F4 | Buffer on the grid, through `reducePrecision`. **Done** (22 December 2026) |
 | F5 | Documentation: the manual, the migration guide, the status of R4 in the plan. **Done** (22 December 2026) |
@@ -507,8 +507,7 @@ F1 and F2 can be checked without the overlay, with the property checks of §11.
 
 ## 14. Open steps
 
-- **Anchor accuracy (R11).** On a fixed grid it no longer affects termination, only whether the check of §5 (c)
-  can fire. The conditioning lemma that would exclude that is open.
-- **Anchors as a function of the great ellipse** (snap §14.3): unchanged by the grid.
+- **Anchor accuracy (R11).** Done: the bisector point is certified, so the check of §5 (c) cannot fire.
+- **Anchors as a function of the great ellipse** (snap §14.3): done, on every grid.
 - **The exact check of the output** (snap §13) stays in place on the grid. It verifies that rounded arcs meet only
   at shared sites, on every result.

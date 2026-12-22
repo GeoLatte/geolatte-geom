@@ -2,13 +2,13 @@
 
 *Plan for operations on geometries in a geographic CRS (`G2D` and subtypes). Written 18 November 2026; the status
 columns track the implementation. All phases are done (3 December 2026), and research items R4, fixed grids, R7
-and R8, the measures for edges close to a half-turn and on the sphere, are done (22 December 2026), as is G17,
-`complement`; R5 (§7) remains open. For users, the [manual](manual.md#operations-on-geographic-geometries)
+and R8, the measures for edges close to a half-turn and on the sphere, are done (22 December 2026), as are G17,
+`complement`, and R11, the proofs of the snap rounding; R5 and R9 (§7) remain open. For users, the [manual](manual.md#operations-on-geographic-geometries)
 describes the operations.*
 
 *Revised 21 December 2026, after a validation of the design notes against the implementation. It found
 counterexamples to several guarantees that this plan stated. The statements below are corrected, the fixes are
-phases G10–G16 (§6), and what is still open is listed in §7 (R7–R11; R7 and R8 are done since).*
+phases G10–G16 (§6), and what is still open is listed in §7 (R7–R11; R7, R8 and R11 are done since).*
 
 Related documents:
 - [`geographic-snap-bound.md`](geographic-snap-bound.md): the edge model (section 1.1) and the snap bound.
@@ -256,7 +256,7 @@ depend on G3 and G6 respectively.
   arcs on a grid, the overlay, `reducePrecision` and the buffer on a grid, with a floating point filter for the
   heights and distances that a grid adds (overlays 1.2–1.7× the double grid), and the user documentation in the
   [manual](manual.md#fixed-grids) and the [migration guide](migration.md#operations-on-geographic-geometries-are-new).
-  Still open there: the conditioning lemma of its §5 (c).
+  The conditioning lemma that its §5 (c) asked for is not needed since R11.
 - **R5: convex hull on the ellipsoid.** It is only defined for input within a hemisphere; the behaviour otherwise
   has to be decided.
 - **R6: `SPHERE` measures.** Resolved in G2: the mean radius (2a + b)/3 with geodetic latitudes, as PostGIS uses
@@ -277,12 +277,19 @@ depend on G3 and G6 respectively.
   higher precision (`geographic-area-distance.md` §3.2).
 - **R9: the buffer lemma.** The proof that the pieces lie inside the buffer has open steps: the assumption
   h ≤ d, the absence of interior maxima, and the length of the spokes (`geographic-buffer.md` §2).
-- **R10: the result of an overlay relative to the exact Boolean result** (§3.4): done in G14–G16, and `complement`
-  in G17. What remains of it is one step of the claim that geometry outside the result has no influence: the
-  anchor construction as a function of the great ellipse (`geographic-snap-rounding.md` §14.3).
-- **R11: the proofs of the snap rounding.** The accuracy of the anchor construction is not certified, so
-  termination is conditional (`geographic-snap-rounding.md` §7, §9); the window theorem of the snap bound needs
-  scaled vectors and a subnormal case (`geographic-snap-bound.md` §3).
+- **R10: the result of an overlay relative to the exact Boolean result** (§3.4): done in G14–G16, `complement`
+  in G17, and the last step of the claim that geometry outside the result has no influence, the anchor
+  construction as a function of the great ellipse, with R11 (`geographic-snap-rounding.md` §14.3).
+- **R11: the proofs of the snap rounding.** **Done** (22 December 2026):
+  - The anchor construction is certified for every input: exact apart from two square roots, whose precision is
+    raised until an exact test bounds the error of the direction by 10⁻²¹ rad, so e_β ≤ 1.12·10⁻¹⁶. A fixed 80
+    digits were wrong by up to 0.7 rad for some pairs. Termination of the snap rounding is unconditional
+    (`geographic-kernel.md` §4, `geographic-snap-rounding.md` §7).
+  - The window theorem of the snap bound covers every vector `LonLatGrid.snap` receives, since the `NVector`
+    constructor enforces its range; the subnormal latitude is spelled out (`geographic-snap-bound.md` §3, §4.3).
+    It rests on the assumptions A1–A3 about `StrictMath`, as before.
+  - Tests: `EllipsoidConstructionsTest` (sites far below the grid, near mirror images, shallow crossings, all
+    scales).
 
 ## 8. References
 

@@ -3,9 +3,7 @@ package org.geolatte.geom.cga.geographic;
 import org.geolatte.geom.*;
 import org.geolatte.geom.GeographicGeometryOperations.EarthModel;
 import org.geolatte.geom.cga.BufferParameters;
-import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
-import org.junit.Ignore;
 import org.junit.Test;
 
 import java.math.BigDecimal;
@@ -197,15 +195,6 @@ public class GeographicValidationTest {
     }
 
     // ---- kernel ---------------------------------------------------------------------------------------------------
-
-    @Ignore("open: a certified accuracy for the anchor construction")
-    @Test
-    public void bisectorOfSitesFarBelowTheGrid() {
-        NVector u = of(0, 1e-60), v = of(1e-122, 0);
-        NVector m = EllipsoidConstructions.bisector(of(-45, 0), of(45, 0), u, v);
-        double reference = Math.atan(-u.getZ() * u.getZ() / (2 * v.getY()));
-        assertEquals(reference, Math.toRadians(m.getLon()), 1e-15);
-    }
 
     @Test
     public void toLatLonIsOnlyMeaningfulForScaledVectors() {

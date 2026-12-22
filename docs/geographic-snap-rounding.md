@@ -3,7 +3,8 @@
 *Design note for phase G5 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Status:
 implemented in `GeographicSnapRounder` (§13). Corrected 21 December 2026: several proof steps are completed, and
 termination is stated as conditional on the accuracy of the anchor construction, which is not certified (§7).
-Extended 21 December 2026 (G15) to arcs that end at points that are not sites (§14); the overlay uses that form.*
+Extended 21 December 2026 (G15) to arcs that end at points that are not sites (§14); the overlay uses that form.
+Since 22 December 2026 the anchor construction is certified, and termination is unconditional (§7, R11).*
 
 The overlay (G6) computes crossing points of great elliptic arcs. These have to become lon/lat doubles (*sites*),
 and the edges have to be rerouted through them without changing the topology. This note defines such a snap
@@ -27,7 +28,7 @@ properties:
      within ρ of each other may come to share pieces.
 4. **Edge deviation.** Every point of a snapped edge lies within κρ of its input edge, and the other way round,
    with κ = 1.1. This bound is fixed in advance.
-5. **Termination.** The procedure ends, provided the anchor construction has its stated accuracy (§7).
+5. **Termination.** The procedure ends (§7).
 6. **Identity.** Input without crossings, in which no vertex lies within ρ of an edge of which it is not an
    endpoint, is returned unchanged. A vertex inside an edge of another chain (a T-junction) is inserted into that
    edge, even at distance 0.
@@ -244,7 +245,8 @@ ES and the deviation bound are enforced by adding sites. A chord bc of e **trigg
 - compare it with s_κ ≥ sin²(κρ), a double.
 
 **The anchor** for a triggered chord is m = `LonLatGrid.snap`(β̃). Here β = u(β) of Lemma 1 is the point of e
-equidistant from b and c, and β̃ is a double vector within e_β of it. Then d(m, β) ≤ ρ_F.
+equidistant from b and c, and β̃ is a double vector within e_β = 1.12·10⁻¹⁶ of it (§9). Then
+d(m, β) ≤ ρ_F = e_β + r, with r the radius that `snap` checks.
 
 ### Lemma 5 (the anchor point is not hot)
 
@@ -277,12 +279,13 @@ which the theorem applies once no chord triggers. Crossings stay hot, because D 
   finitely many.
 - Each round adds an anchor, so the procedure ends.
 
-**The condition.** Lemma 6 needs d(m, β) ≤ ρ_F < ρ, that is, a construction of β with a certified error e_β. The
-implemented construction has a fixed precision of 80 digits, and its error is not bounded for all doubles
-(`geographic-kernel.md` §4 gives a pair of sites for which it is 0.7 rad). For the pairs b, c that trigger, which
-are consecutive chain sites of one edge, no failure is known, but a bound on their conditioning has not been
-proven. Until then termination is conditional (R11 of the plan). Guarantees 1–4 are not affected: they hold for
-the final set of sites, and the output is checked exactly.
+**The construction of β.** Lemma 6 needs d(m, β) ≤ ρ_F < ρ, that is, a construction of β with a certified error
+e_β. No fixed precision gives one: for some pairs of doubles 80 digits are off by 0.7 rad (`geographic-kernel.md`
+§4). The construction therefore raises its precision until an exact test certifies the direction within
+10⁻²¹ rad, which ends because β exists (Lemma 1: b and c are not mirror images), and then rounds once, so
+e_β ≤ u + 10⁻²¹ < 1.12·10⁻¹⁶ for every input. Its input to `snap` is a unit vector, which the window theorem
+covers (`geographic-snap-bound.md` §3), so `snap` returns a site within r. Termination is therefore unconditional
+(R11 of the plan, done). The separation check of Lemma 6 stays in place as a guard.
 
 The bound this gives is finite but astronomically large. In practice, anchors only arise for sites between ρ and κρ
 from long chords, and are rare.
@@ -321,10 +324,11 @@ A sum of three terms α√X + β√Y + γ√Z reduces to this form by squaring o
     [n s u]² ≥ c·(X + √(SU)·Y), with S = |s|², U = |u|², c = 1 − sin²ρ,
     X = 2|n|²SU − U(n·s)² − S(n·u)² and Y = 2(n·s)(n·u) − 2|n|²(s·u). The degree is 8; 16 after squaring.
 - **ES test** (Lemma 4) and **bulge test** (§6): polynomial, of degrees 7 and 8.
-- **Anchor construction:** β ∥ ±n × (b|c| − c|b|), with the sign that puts it on e. It is computed in `BigDecimal`
-  (anchors are rare) and rounded to a double vector. The rounding error is at most 2⁻⁵³·(1 + 10⁻²⁰) in angle, so
-  e_β ≤ 1.12·10⁻¹⁶ when the 80 digits resolve b|c| − c|b| (§7). Doubles do not suffice: for nearby b and c,
-  b|c| − c|b| cancels to size ≈ ρ.
+- **Anchor construction:** β ∥ ±n × (b|c| − c|b|), with the sign that puts it on e, decided exactly. It is
+  computed in `BigDecimal` (anchors are rare), exact apart from the square roots |b| and |c|, whose precision is
+  raised from 80 digits until the error of the direction is certified below 10⁻²¹ rad, and rounded to a double
+  vector once: e_β ≤ 1.12·10⁻¹⁶ (`geographic-kernel.md` §4). Doubles do not suffice: for nearby b and c,
+  b|c| − c|b| cancels to size ≈ ρ, and for some pairs to far less.
 
 The radii are defined by their thresholds: sin²ρ and s_κ are doubles, rounded in the safe direction, and are used
 as exact rationals. c = 1 − sin²ρ is not a double (it would round to 1); it is formed exactly, as an interval and
@@ -359,7 +363,7 @@ Without crossings or near-coincidences, every chain is {a, d}, nothing triggers,
   that edge; §5 describes the order flip that fixed regions rule out by construction.
 - **Input vertices never move.** S2Builder merges sites that are closer than the snap radius.
 - **Extra sites** are placed only at points that are not hot (bisector points in gaps). This gives separation, and
-  therefore a termination proof (§7, conditional on the accuracy of the construction). It also covers the spherical chord bulge exactly, with no margins.
+  therefore a termination proof (§7). It also covers the spherical chord bulge exactly, with no margins.
 - **Every decision is exact**, including the Voronoi decisions, which need square roots of |s|².
 - **The deviation bound** κ = 1.1 is enforced by trigger (ii), not assumed.
 
@@ -559,7 +563,7 @@ again, and the chains of all arcs at that junction are computed again. The theor
 sites, with the owners for that set.
 
 **(h) Termination.** Candidates are added once, before the procedure starts: one per junction, and at most one
-more per arc (§14.4). Anchors are separated as in §7, with the same condition on e_β. An anchor causes finitely
+more per arc (§14.4). Anchors are separated as in §7, with the certified e_β. An anchor causes finitely
 many arcs to be computed again.
 
 ### 14.3 Only the selection counts
@@ -576,10 +580,11 @@ beyond the ends of an arc.
 - **Order.** Arcs are processed in the order of the list, lowest index first, whenever several are waiting. The
   box tree that finds the arcs near a site is built on the whole edges, and its order of reporting does not
   matter.
-- **Anchors** are the one step that is not proven to be such a function. `bisector` computes β from a and d with
-  80 digits and rounds once. Two edges on the same great ellipse give normals that differ by a positive factor,
-  and the computed digits can differ in the last places. The rounded result differs only if β is within about
-  10⁻⁷⁸ of a rounding boundary. This is not excluded.
+- **Anchors** are a function of the great ellipse and of the two sites. Another edge of the same great ellipse,
+  in either direction, has the normal λn, so `bisector` makes the same exact decisions, at the same precision, on
+  the vector λṽ exactly, and the correctly rounded components of its unit vector are the same doubles
+  (`geographic-kernel.md` §4). (Until 22 December 2026 the construction used a fixed 80 digits, whose last places
+  could differ between such edges, and this step was open.)
 
 So discarded geometry cannot join components of the result, add vertices to it, or bend it. The price is that the
 proofs of §1 to §10 had to be extended as in §14.2.
@@ -626,11 +631,13 @@ candidate is the only site within reach, and it is the owner without any exact a
 
 ### 14.6 Open steps
 
-- **Anchor accuracy,** and with it termination, as in §7 (R11).
-- **Anchors as a function of the great ellipse** (§14.3).
-- **The grid search** of `LonLatGrid.snap`: the window is not proven to contain a position within the radius for
-  every input (`geographic-snap-bound.md`). `snap` verifies the position that it returns exactly, and throws
-  otherwise, so a candidate that is used is within r_X.
+- **Anchor accuracy,** and with it termination: done (§7, R11).
+- **Anchors as a function of the great ellipse:** done (§14.3).
+- **The grid search** of `LonLatGrid.snap`: done. The window theorem covers every vector `snap` receives: it
+  carries a lon/lat, and is returned unchanged, or passed the range check of the `NVector` constructor
+  (`geographic-snap-bound.md` §3). It rests on the assumptions A1–A3 about `StrictMath`; `snap` verifies the
+  position that it returns exactly, and throws otherwise, so a candidate that is used is within r_X whatever
+  they are.
 - The exact check of the output (§13) stays in place. It verifies guarantee 2 on every result.
 
 ### 14.7 Verification
