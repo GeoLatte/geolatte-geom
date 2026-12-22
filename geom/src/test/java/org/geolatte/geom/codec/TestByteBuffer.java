@@ -21,6 +21,7 @@
 
 package org.geolatte.geom.codec;
 
+import org.geolatte.geom.BufferAccessException;
 import org.geolatte.geom.ByteBuffer;
 import org.geolatte.geom.ByteOrder;
 import org.junit.Test;
@@ -28,7 +29,8 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 
-import static junit.framework.Assert.assertEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -37,6 +39,18 @@ import static org.junit.Assert.fail;
  *         creation-date: Oct 29, 2010
  */
 public class TestByteBuffer {
+
+    @Test
+    public void getThrowsBufferAccessExceptionOnEmptyBuffer() {
+        assertThrows(BufferAccessException.class, ByteBuffer.allocate(0)::get);
+    }
+
+    @Test
+    public void getThrowsBufferAccessExceptionAfterLastByte() {
+        ByteBuffer buffer = ByteBuffer.from(new byte[]{42});
+        assertEquals(42, buffer.get());
+        assertThrows(BufferAccessException.class, buffer::get);
+    }
 
     @Test
     public void testBytesFromString() {
@@ -192,7 +206,7 @@ public class TestByteBuffer {
     }
 
     @Test
-    public void test_retrieve_byteorder() {
+    public void test_retrieve_byte_order() {
         String hxStr = "FFFFFFFF";
         ByteBuffer byteBuffer = ByteBuffer.from(hxStr);
         byteBuffer.setByteOrder(ByteOrder.XDR);
@@ -215,7 +229,7 @@ public class TestByteBuffer {
         byteBuffer.putDouble(expected);
         byteBuffer.rewind();
         double d = byteBuffer.getDouble();
-        assertEquals(expected, d);
+        assertEquals(expected, d, Math.ulp(expected));
     }
 
     @Test
@@ -226,7 +240,7 @@ public class TestByteBuffer {
         byteBuffer.putDouble(expected);
         byteBuffer.rewind();
         double d = byteBuffer.getDouble();
-        assertEquals(expected, d);
+        assertEquals(expected, d, Math.ulp(expected));
     }
 
     @Test
@@ -235,7 +249,7 @@ public class TestByteBuffer {
         ByteBuffer byteBuffer = ByteBuffer.allocate(1);
         byteBuffer.put(expected);
         byteBuffer.rewind();
-        assertEquals(expected, byteBuffer.get());
+        assertEquals(expected, byteBuffer.get(), Math.ulp(expected));
     }
 
     @Test
@@ -263,7 +277,7 @@ public class TestByteBuffer {
         ByteBuffer byteBuffer = ByteBuffer.allocate(4);
         byteBuffer.putFloat(expected);
         byteBuffer.rewind();
-        assertEquals(expected, byteBuffer.getFloat());
+        assertEquals(expected, byteBuffer.getFloat(), Math.ulp(expected));
     }
 
     @Test

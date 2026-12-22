@@ -136,7 +136,6 @@ public class ByteBuffer {
 
     /**
      * Wraps a byte array into a <code>ByteBuffer</code>.
-     *
      * The new buffer will be backed by the given byte array; that is, modifications to the buffer will cause the array
      * to be modified and vice versa. The new buffer's capacity and limit will be bytes.length.
      *
@@ -168,7 +167,6 @@ public class ByteBuffer {
 
     /**
      * Allocates a new <code>ByteBuffer</code> of the specified capacity.
-     *
      * The new buffer's position will be zero, its limit will be its capacity and each of its elements will be
      * initialized to zero.
      *
@@ -188,7 +186,7 @@ public class ByteBuffer {
     public byte get() {
         try {
             return buffer.get();
-        } catch (BufferOverflowException e) {
+        } catch (BufferUnderflowException e) {
             throw new BufferAccessException(e.getMessage());
         }
     }
@@ -429,9 +427,8 @@ public class ByteBuffer {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         ByteBuffer that = (ByteBuffer) o;
-        if (buffer != null ? !buffer.equals(that.buffer) : that.buffer != null) return false;
-        return true;
-    }
+		return Objects.equals( buffer, that.buffer );
+	}
 
     @Override
     public int hashCode() {

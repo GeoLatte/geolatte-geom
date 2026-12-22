@@ -36,7 +36,7 @@ Section 1 tracks defects across the library and its tests. B1–B10 come from th
 | B6 | `ExactPositionEquality`, via `Geometry.equals` | A geometry with a NaN coordinate is not equal to an identical copy, because `NaN == NaN` is false. This affects every `forceToCrs` to a larger dimension, which fills in NaN: `forceToCrs(p, 2DM).equals(forceToCrs(p, 2DM))` is false. | fixed |
 | B7 | `Envelope.java:293,308` | Two empty envelopes are equal but hash differently: `new Envelope(crs)` stores empty positions, `intersect` returns positions with NaN coordinates. | fixed |
 | B8 | `Box.java:119` | `intersect` with an empty box returns `this` instead of an empty box. | fixed |
-| B9 | `ByteBuffer.java:191` | `get()` catches `BufferOverflowException`, but a read throws `BufferUnderflowException`, so the NIO exception reaches the caller instead of `BufferAccessException`. | open |
+| B9 | `ByteBuffer.java:191` | `get()` catches `BufferOverflowException`, but a read throws `BufferUnderflowException`, so the NIO exception reaches the caller instead of `BufferAccessException`. | fixed |
 | B10 | `Geometry.java:142` | A polygon or collection built from zero elements (e.g. `new Polygon<C3D>()`) silently gets an EPSG:-1 **2D** CRS, so a `Polygon<C3D>` can have a `C2D` CRS. | open |
 | B11 | `codec.db.db2.Db2ClobEncoder.accepts` | Always returns false. For the same point, `accepts(p)` returned false and `encode(p)` produced `SRID=0;POINT(1 2)`. A caller using the acceptance check skips a working encoder. | open |
 | B12 | `curve.MortonContext` constructor | Depth −1 produces zero subdivisions per axis. Depth 31 produces 2,147,483,647 instead of 2,147,483,648. Both constructors succeed with a unit-square extent. | open |
