@@ -2,12 +2,52 @@ package org.geolatte.geom;
 
 import org.junit.Test;
 
-import static org.junit.Assert.assertEquals;
+import java.util.HashSet;
+
+import static org.geolatte.geom.builder.DSL.*;
+import static org.geolatte.geom.crs.CoordinateReferenceSystems.PROJECTED_2D_METER;
+import static org.geolatte.geom.crs.CoordinateReferenceSystems.WGS84;
+import static org.junit.Assert.*;
 
 /**
  * Created by Karel Maesen, Geovise BVBA on 06/02/16.
  */
 public class NestedPositionSequenceTest {
+
+    @Test
+    public void equalityIgnoresStorageAndChildBoundaries() {
+        var crs = PROJECTED_2D_METER;
+        var a = point(crs, c(-0.0, Double.NaN));
+        var b = point(crs, c(3, 4));
+        var line = linestring(crs, a.getPosition(), b.getPosition());
+        var packed = line.getPositions();
+        var nested = multipoint(a, b).getPositions();
+        var repartitioned = geometrycollection(point(crs), geometrycollection(line), point(crs)).getPositions();
+
+        assertEquals(packed, nested);
+        assertEquals(nested, packed);
+        assertEquals(nested, repartitioned);
+        assertEquals(repartitioned, packed);
+        assertEquals(packed.hashCode(), nested.hashCode());
+        assertEquals(packed.hashCode(), repartitioned.hashCode());
+        var keys = new HashSet<PositionSequence<C2D>>();
+        keys.add(repartitioned);
+        assertTrue(keys.contains(packed));
+        assertNotEquals(nested, multipoint(b, a).getPositions());
+        assertNotEquals(nested, a.getPositions());
+        assertNotEquals(nested, linestring(crs, c(+0.0, Double.NaN), b.getPosition()).getPositions());
+        assertNotEquals(nested, linestring(WGS84, g(-0.0, Double.NaN), g(3, 4)).getPositions());
+    }
+
+    @Test
+    public void emptySequencesRetainTheirPositionClass() {
+        var packed = point(PROJECTED_2D_METER).getPositions();
+        var nested = multipoint(point(PROJECTED_2D_METER), point(PROJECTED_2D_METER)).getPositions();
+        assertEquals(packed, nested);
+        assertEquals(nested, packed);
+        assertEquals(packed.hashCode(), nested.hashCode());
+        assertNotEquals(nested, point(WGS84).getPositions());
+    }
 
     @Test
     public void testReverse() {
@@ -16,14 +56,16 @@ public class NestedPositionSequenceTest {
         PositionSequenceBuilder<C2D> builder2 = PositionSequenceBuilders.fixedSized(3, C2D.class);
         PositionSequence<C2D> p2 = builder2.add(5,6).add(7,8).add(10,11).toPositionSequence();
 
-        NestedPositionSequence nps = new NestedPositionSequence(new PositionSequence[]{p, p2});
+        var nps = multilinestring(new LineString<>(p, PROJECTED_2D_METER),
+                new LineString<>(p2, PROJECTED_2D_METER)).getPositions();
 
         PositionSequenceBuilder<C2D> builder3 = PositionSequenceBuilders.fixedSized(2, C2D.class);
         PositionSequence<C2D> rp = builder3.add(2, 3).add(1, 0).toPositionSequence();
         PositionSequenceBuilder<C2D> builder4 = PositionSequenceBuilders.fixedSized(3, C2D.class);
         PositionSequence<C2D> rp2 = builder4.add(10,11).add(7,8).add(5,6).toPositionSequence();
 
-        NestedPositionSequence rnps = new NestedPositionSequence(new PositionSequence[]{rp2, rp});
+        var rnps = multilinestring(new LineString<>(rp2, PROJECTED_2D_METER),
+                new LineString<>(rp, PROJECTED_2D_METER)).getPositions();
 
         assertEquals(rnps, nps.reverse());
     }

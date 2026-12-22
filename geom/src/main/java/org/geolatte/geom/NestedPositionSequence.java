@@ -29,6 +29,8 @@ import java.util.Iterator;
  */
 class NestedPositionSequence<P extends Position> extends AbstractPositionSequence<P> {
 
+    private static final long serialVersionUID = 284517647682708148L;
+
     protected final PositionSequence<P>[] children;
     private final int size;
 
@@ -163,25 +165,6 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
             arr[i] = arr[arr.length - 1 -i];
             arr[arr.length - 1 -i] = h;
         }
-    }
-
-    @SuppressWarnings("rawtypes")
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-
-        NestedPositionSequence that = (NestedPositionSequence) o;
-
-        if (size != that.size) return false;
-        return Arrays.equals(children, that.children);
-    }
-
-    @Override
-    public int hashCode() {
-        int result = children != null ? Arrays.hashCode(children) : 0;
-        result = 31 * result + size;
-        return result;
     }
 
     @Override

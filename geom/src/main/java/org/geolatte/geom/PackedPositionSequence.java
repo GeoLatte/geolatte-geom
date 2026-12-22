@@ -29,6 +29,8 @@ import java.util.Iterator;
  */
 class PackedPositionSequence<P extends Position> extends AbstractPositionSequence<P> {
 
+    private static final long serialVersionUID = -3107915550483462414L;
+
     private final double[] coordinates;
 
 
@@ -121,22 +123,8 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
 
 
     @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || !(o.getClass().equals(this.getClass()))) return false;
-
-        PackedPositionSequence that = (PackedPositionSequence) o;
-
-        if (!getPositionClass().equals(that.getPositionClass())) return false;
-        return new PositionSequencePositionEquality().equals(this, that);
-    }
-
-
-    @Override
-    public int hashCode() {
-        int result = Arrays.hashCode(coordinates);
-        result = 31 * result + getPositionClass().hashCode();
-        return result;
+    int coordinateHash() {
+        return Arrays.hashCode(coordinates);
     }
 
     @Override

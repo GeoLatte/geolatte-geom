@@ -35,6 +35,10 @@ import java.util.stream.StreamSupport;
  * curve (a 1-dimensional geometric primitive), with the subtype of the curve specifying the form of interpolation between
  * consecutive <code>Position</code>s. (E.g.a <code>LineString</code> uses linear interpolation between <code>Position</code>s.)</p>
  *
+ * <p>The built-in packed and nested sequences compare by position class and ordered coordinates.
+ * Child boundaries have no effect on equality or hashing. Coordinates follow
+ * {@link Double#compare(double, double)} semantics, including for NaN and signed zero.</p>
+ *
  * @author Karel Maesen, Geovise BVBA, 2011
  */
 public interface PositionSequence<P extends Position> extends Iterable<P> {

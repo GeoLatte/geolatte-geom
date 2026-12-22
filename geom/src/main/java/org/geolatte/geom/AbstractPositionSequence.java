@@ -21,13 +21,19 @@
 
 package org.geolatte.geom;
 
+import java.io.Serial;
 import java.io.Serializable;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.Iterator;
 
 /**
  * @author Karel Maesen, Geovise BVBA, 2011
  */
 abstract class AbstractPositionSequence<P extends Position> implements PositionSequence<P>, Serializable {
 
+    @Serial
     private static final long serialVersionUID = 6884205871950410216L;
 
     private final PositionFactory<P> factory;
@@ -36,7 +42,6 @@ abstract class AbstractPositionSequence<P extends Position> implements PositionS
         this.factory = factory;
     }
 
-    @SuppressWarnings("unchecked")
     public Class<P> getPositionClass() {
         return factory.forClass();
     }
@@ -56,6 +61,67 @@ abstract class AbstractPositionSequence<P extends Position> implements PositionS
     @Override
     public int getCoordinateDimension() {
         return this.factory.getCoordinateDimension();
+    }
+
+    @Override
+    public final boolean equals(Object obj) {
+        if (this == obj) return true;
+        if (!(obj instanceof AbstractPositionSequence<?> other) || size() != other.size()) return false;
+        if (factory == null || other.factory == null) return factory == other.factory;
+        if (getPositionClass() != other.getPositionClass()) return false;
+        if (isEmpty()) return true;
+
+        var left = new CoordinateCursor(this);
+        var right = new CoordinateCursor(other);
+        for (int i = 0; i < size(); i++) {
+            if (!Arrays.equals(left.next(), right.next())) return false;
+        }
+        return true;
+    }
+
+    @Override
+    public final int hashCode() {
+        return 31 * coordinateHash() + (factory == null ? 0 : getPositionClass().hashCode());
+    }
+
+    int coordinateHash() {
+        int hash = 1;
+        if (!isEmpty()) {
+            var cursor = new CoordinateCursor(this);
+            for (int i = 0; i < size(); i++) {
+                for (double coordinate : cursor.next()) {
+                    hash = 31 * hash + Double.hashCode(coordinate);
+                }
+            }
+        }
+        return hash;
+    }
+
+    /** Reads each leaf in order, reusing one coordinate buffer across child boundaries. */
+    private static final class CoordinateCursor {
+        private final Deque<Iterator<? extends PositionSequence<?>>> parents = new ArrayDeque<>();
+        private final double[] coordinates;
+        private PositionSequence<?> current;
+        private int index;
+
+        CoordinateCursor(PositionSequence<?> sequence) {
+            current = sequence;
+            coordinates = new double[sequence.getCoordinateDimension()];
+        }
+
+        double[] next() {
+            while (current instanceof NestedPositionSequence<?> || index == current.size()) {
+                if (current instanceof NestedPositionSequence<?> nested) {
+                    parents.push(Arrays.asList(nested.children).iterator());
+                }
+                // The caller knows from the total size that another position exists.
+                while (!parents.peek().hasNext()) parents.pop();
+                current = parents.peek().next();
+                index = 0;
+            }
+            current.getCoordinates(index++, coordinates);
+            return coordinates;
+        }
     }
 
     @Override

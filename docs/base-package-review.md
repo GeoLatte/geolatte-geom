@@ -54,7 +54,8 @@ Section 1 tracks defects across the library and its tests. B1–B10 come from th
 **Other source findings.** The following behaviours also affect the redesign. Their intended contracts need a decision before treating them as correctness failures.
 
 - **Resolved:** `Polygon.accept` calls `visit(Polygon)` once. The WKB writer encodes the rings inside that callback, and the transform visitor uses them to build one transformed polygon. The visitor API documents that callers can iterate the polygon to access its rings.
-- Packed and nested sequences compare and hash by representation. Section 5 proposes content-based equality across representations. `Position.toArray(dest)` allocates an empty array for an empty position even when the caller provides storage.
+- **Resolved:** Built-in packed and nested sequences compare and hash by position class and ordered coordinates, independently of child boundaries.
+- `Position.toArray(dest)` allocates an empty array for an empty position even when the caller provides storage.
 - `SegmentIntersectionResult.point()` and `overlap()` use `Optional` for absence. Invalid collection inputs currently raise the documented `IllegalStateException`. Sections 2–4 discuss API alternatives.
 - `MultiLineString` implements raw `Linear`. Its varargs constructor and that of `MultiPolygon` have commented-out `@SafeVarargs` annotations, so callers get unchecked warnings.
 - Section 11 records the live-list behaviour of `Choice` and the precedence of conflicting projection metadata. Both need an explicit input contract.
@@ -203,9 +204,8 @@ decision to raise the library's minimum Java version.
 - **Equality semantics.** Define `Geometry.equals` once: same geometry type, same CRS and the same coordinates,
   compared with `Double.compare` so that it agrees with `hashCode` for NaN and −0.0 (B5, B6). Empty geometries are
   equal only when they have the same type and CRS. Positions of different classes
-  are never equal (B4), which records give by default. Equality must
-  not depend on the representation of the sequence: a packed and a nested sequence with the same content currently
-  differ in both `equals` and `hashCode`.
+  are never equal (B4), which records give by default. Packed and nested position sequences now compare and hash by position class
+  and ordered coordinates across storage representations.
 - **`NestedPositionSequence`.** Every random access walks the children linearly. Prefix sums of the child sizes plus a
   binary search make it O(log k); internal code should not copy the children array.
 - **`Linear`.** `MultiLineString` has `getStartPosition` and `getEndPosition`, but SQL/MM `ST_MultiCurve` has no start
