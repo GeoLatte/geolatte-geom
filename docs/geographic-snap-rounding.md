@@ -404,7 +404,8 @@ set of sites, whatever their origin, so the guarantees of §1 hold for points as
 anchor construction is `EllipsoidConstructions.bisector`.
 
 **Constants.** sin²ρ = 10⁻³⁰, sin²(κρ) = 1.21·10⁻³⁰, and a separation check at sin² = 2.1·10⁻³²
-(1.449·10⁻¹⁶ < ρ − ρ_F).
+(1.449·10⁻¹⁶ < ρ − ρ_F). Arcs (§14) can also be rounded to a fixed grid of longitudes and latitudes, with the
+radii of that grid ([`geographic-fixed-grid.md`](geographic-fixed-grid.md), §10).
 
 **Details beyond §10:**
 - **Known contacts.** The two edges of a crossing, and the endpoints of an edge, are registered as within ρ

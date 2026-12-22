@@ -22,6 +22,7 @@ package org.geolatte.geom.cga.geographic;
 import org.geolatte.geom.SegmentIntersection;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidConstructions;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
+import org.geolatte.geom.cga.geographic.exact.FixedLonLatGrid;
 import org.geolatte.geom.cga.geographic.exact.LonLatGrid;
 import org.geolatte.geom.cga.geographic.exact.SnapPredicates;
 import org.geolatte.geom.cga.exact.Summation;
@@ -56,6 +57,11 @@ import java.util.*;
  * that nothing else is rounded. The guarantees are the same, with the arc in the place of the input edge and the
  * owner of a junction, the site nearest to it, in the place of an end
  * ({@code docs/geographic-snap-rounding.md}, &sect;14).</p>
+ *
+ * <p>Arcs can also be rounded to a fixed grid of longitudes and latitudes ({@link SnapGrid#fixed}). The sites are
+ * then nodes of the grid, and the snap radius is about its covering radius. A vertex or point that is not a node
+ * moves to its owner, as a junction does. The guarantees are the same, with every vertex of the output a node
+ * ({@code docs/geographic-fixed-grid.md}, &sect;4 to &sect;6).</p>
  */
 final class GeographicSnapRounder {
 
@@ -76,6 +82,91 @@ final class GeographicSnapRounder {
     // the squared sine of 1.449e-16, less than rho - (BISECTOR_ERROR + SNAP_RADIUS): the distance from a new anchor
     // to every existing site exceeds it (Lemma 6), which proves termination
     private static final double SIN2_SEPARATION = 2.1e-32;
+
+    /**
+     * The grid that the arcs are rounded to, with its radii: the double grid ({@link #DOUBLE}), with the constants
+     * above, or a fixed grid of longitudes and latitudes ({@link #fixed}).
+     *
+     * <p>On the double grid every vertex is a site. On a fixed grid a vertex or point is a site only if it is a node;
+     * otherwise it is an end like a junction: it gets its node as candidate, and is represented by its owner
+     * ({@code docs/geographic-fixed-grid.md}, &sect;4). Anchors are nodes.</p>
+     */
+    static final class SnapGrid {
+
+        /**
+         * The double grid
+         */
+        static final SnapGrid DOUBLE = new SnapGrid(null, SIN2_RHO, SIN2_DEVIATION, SIN2_SEPARATION, 2.4e-15,
+                JUNCTION_REACH, CELL, CELL_PAD, 0);
+
+        private final FixedLonLatGrid fixed;
+        final double sin2Rho, sin2Deviation, sin2Separation;
+        // the bound on the sine of the deviation in the floating point filter farFromGreatCircle, with its margin
+        final double farDeviation;
+        // a chord: a site farther than this from the unit vector of a junction is farther than rho from it
+        final double junctionReach;
+        // the cells of the junctions: 1 / junctionCell is at least junctionPad, which is at least junctionReach
+        final double junctionCell, junctionPad;
+        // added to the box of a site, beyond the padding of BoxTree, so that it meets the boxes of all edges that
+        // are within rho + kappa rho of it
+        final double boxPad;
+
+        private SnapGrid(FixedLonLatGrid fixed, double sin2Rho, double sin2Deviation, double sin2Separation,
+                         double farDeviation, double junctionReach, double junctionCell, double junctionPad,
+                         double boxPad) {
+            this.fixed = fixed;
+            this.sin2Rho = sin2Rho;
+            this.sin2Deviation = sin2Deviation;
+            this.sin2Separation = sin2Separation;
+            this.farDeviation = farDeviation;
+            this.junctionReach = junctionReach;
+            this.junctionCell = junctionCell;
+            this.junctionPad = junctionPad;
+            this.boxPad = boxPad;
+        }
+
+        /**
+         * The fixed grid. Its radii are those of {@link FixedLonLatGrid}:
+         * <ul>
+         *   <li>the filter of farFromGreatCircle compares with the upper bound on &kappa;&rho; plus the same
+         *   1.3&middot;10<sup>&minus;15</sup> for the errors of the computed sine as on the double grid;</li>
+         *   <li>the reach of a junction is &rho;(1 + 10<sup>&minus;9</sup>) + 10<sup>&minus;15</sup>: the unit
+         *   vectors are within 3&middot;10<sup>&minus;16</sup> of their directions, the rounded vector of a
+         *   crossing point within {@link EllipsoidConstructions#CROSSING_ERROR} of it, and a chord is shorter than
+         *   its angle;</li>
+         *   <li>the cells of the junctions are powers of two no smaller than the reach, and at most 2<sup>20</sup>
+         *   per unit;</li>
+         *   <li>sites are attached to the edges within &rho; + &kappa;&rho;: the owners at the ends of an arc lie
+         *   within &rho; of them.</li>
+         * </ul>
+         */
+        static SnapGrid fixed(FixedLonLatGrid grid) {
+            double reach = grid.rho() * (1 + 1e-9) + 1e-15;
+            int cells = Math.min(20, -(Math.getExponent(reach) + 1));
+            return new SnapGrid(grid, grid.sin2Rho(), grid.sin2Deviation(), grid.sin2Separation(),
+                    grid.deviation() + 1.3e-15, reach, Math.scalb(1.0, cells), reach,
+                    grid.rho() + grid.deviation() + 1e-15);
+        }
+
+        boolean isFixed() {
+            return fixed != null;
+        }
+
+        // the grid position of a constructed vector, or the node of a vertex
+        NVector snap(NVector p) {
+            return fixed == null ? LonLatGrid.snap(p) : fixed.snap(p);
+        }
+
+        // whether a vertex is a site: on the double grid always
+        boolean isNode(NVector vertex) {
+            return fixed == null || fixed.isNode(vertex);
+        }
+
+        @Override
+        public String toString() {
+            return fixed == null ? "SnapGrid[double]" : "SnapGrid[" + fixed.cellSize().toPlainString() + "]";
+        }
+    }
 
     /**
      * A snapped chain: its vertices, and for each vertex the index of the input edge it lies on (the edge that
@@ -120,6 +211,8 @@ final class GeographicSnapRounder {
      */
     static final class Junction {
         final Summation[] x;
+        // on a fixed grid: the vertex or point that is not a node, which this junction represents; else null
+        private final NVector vertex;
         private double[] unit;        // of the rounded vector, within CROSSING_ERROR of the position
         private int candidate = -1;   // the site constructed for it
         private int owner = -1;       // -1 when it has to be determined again
@@ -131,6 +224,13 @@ final class GeographicSnapRounder {
          */
         Junction(Summation[] x) {
             this.x = x;
+            this.vertex = null;
+        }
+
+        // a vertex or point that is not a node of a fixed grid
+        private Junction(NVector vertex) {
+            this.x = vertex.exact();
+            this.vertex = vertex;
         }
 
         // forgets the sites of an earlier run
@@ -159,21 +259,25 @@ final class GeographicSnapRounder {
 
     /**
      * The result of snapping arcs: per arc the indices of the sites of its chain (a single one if the arc has
-     * collapsed), the site of each point and of each junction that is a point, and the sites
+     * collapsed), the site of each point and of each junction that is a point, the sites, and the number of anchors
+     * among them
      */
     static final class SnappedArcs {
         final int[][] chains;
         final int[] pointSites, junctionSites;
         final List<NVector> sites;
+        final int anchors;
 
-        SnappedArcs(int[][] chains, int[] pointSites, int[] junctionSites, List<NVector> sites) {
+        SnappedArcs(int[][] chains, int[] pointSites, int[] junctionSites, List<NVector> sites, int anchors) {
             this.chains = chains;
             this.pointSites = pointSites;
             this.junctionSites = junctionSites;
             this.sites = sites;
+            this.anchors = anchors;
         }
     }
 
+    private final SnapGrid grid;
     private final List<NVector[]> chains;
     private final List<NVector> points;
     // for arcs: the junction at which each edge starts and ends (null where it is its vertex); null for chains
@@ -197,11 +301,12 @@ final class GeographicSnapRounder {
     private int anchors = 0;
 
     private GeographicSnapRounder(List<NVector[]> chains, List<NVector> points) {
-        this(chains, points, null, null);
+        this(chains, points, null, null, SnapGrid.DOUBLE);
     }
 
     private GeographicSnapRounder(List<NVector[]> chains, List<NVector> points, Junction[] startJunction,
-                                  Junction[] endJunction) {
+                                  Junction[] endJunction, SnapGrid grid) {
+        this.grid = grid;
         this.chains = chains;
         this.points = points;
         this.startJunction = startJunction;
@@ -272,6 +377,21 @@ final class GeographicSnapRounder {
      * @throws IllegalStateException if the output check fails, which the proof excludes
      */
     static SnappedArcs snapArcs(List<Arc> arcs, List<NVector> points, List<Junction> junctionPoints) {
+        return snapArcs(arcs, points, junctionPoints, SnapGrid.DOUBLE);
+    }
+
+    /**
+     * Snap rounds arcs as {@link #snapArcs(List, List, List)}, to the given grid.
+     *
+     * <p>On a fixed grid, an end of an arc that is a vertex but not a node is treated like a junction: its candidate
+     * is its node, and the chains of all arcs at that position end at its owner, the site nearest to it. So is an
+     * isolated point that is not a node: it moves to its owner. An arc of a quarter turn or more with such an end is
+     * cut, as an arc with a junction. Every site is a node. See {@code docs/geographic-fixed-grid.md}, &sect;4.</p>
+     *
+     * @throws IllegalStateException if the output check fails, or an anchor is a node that is already a site, which
+     *                               the proof excludes
+     */
+    static SnappedArcs snapArcs(List<Arc> arcs, List<NVector> points, List<Junction> junctionPoints, SnapGrid grid) {
         // the pieces: an arc, or its two parts
         List<NVector[]> pairs = new ArrayList<>(arcs.size());
         List<Junction> starts = new ArrayList<>(arcs.size()), ends = new ArrayList<>(arcs.size());
@@ -281,8 +401,22 @@ final class GeographicSnapRounder {
             if (arc.end != null) arc.end.reset();
         }
         for (Junction j : junctionPoints) j.reset();
+        // on a fixed grid: one junction per position of a vertex or point that is not a node
+        Map<VertexKey, Junction> vertexJunctions = new HashMap<>();
+        List<NVector> sitePoints = points;
+        Junction[] pointJunctions = null;
+        if (grid.isFixed()) {
+            sitePoints = new ArrayList<>(points.size());
+            pointJunctions = new Junction[points.size()];
+            for (int i = 0; i < points.size(); i++) {
+                NVector p = points.get(i);
+                if (grid.isNode(p)) sitePoints.add(p);
+                else pointJunctions[i] = vertexJunction(p, vertexJunctions);
+            }
+        }
         for (int i = 0; i < arcs.size(); i++) {
             Arc arc = arcs.get(i);
+            if (grid.isFixed()) arc = withVertexEnds(arc, grid, vertexJunctions);
             firstPiece[i] = pairs.size();
             NVector[] pair = {arc.a, arc.d};
             Junction middle = quarter(arc);
@@ -296,9 +430,12 @@ final class GeographicSnapRounder {
             ends.add(arc.end);
         }
         firstPiece[arcs.size()] = pairs.size();
-        GeographicSnapRounder rounder = new GeographicSnapRounder(pairs, points, starts.toArray(new Junction[0]),
-                ends.toArray(new Junction[0]));
+        GeographicSnapRounder rounder = new GeographicSnapRounder(pairs, sitePoints, starts.toArray(new Junction[0]),
+                ends.toArray(new Junction[0]), grid);
         for (Junction j : junctionPoints) rounder.register(j);
+        if (pointJunctions != null) {
+            for (Junction j : pointJunctions) if (j != null) rounder.register(j);
+        }
         rounder.run();
         int[][] chains = new int[arcs.size()][];
         for (int i = 0; i < arcs.size(); i++) {
@@ -313,10 +450,59 @@ final class GeographicSnapRounder {
             chains[i] = chain;
         }
         int[] pointSites = new int[points.size()];
-        for (int i = 0; i < pointSites.length; i++) pointSites[i] = rounder.site(points.get(i));
+        for (int i = 0; i < pointSites.length; i++) {
+            pointSites[i] = pointJunctions != null && pointJunctions[i] != null ? rounder.owner(pointJunctions[i])
+                    : rounder.site(points.get(i));
+        }
         int[] junctionSites = new int[junctionPoints.size()];
         for (int i = 0; i < junctionSites.length; i++) junctionSites[i] = rounder.owner(junctionPoints.get(i));
-        return new SnappedArcs(chains, pointSites, junctionSites, rounder.sites);
+        return new SnappedArcs(chains, pointSites, junctionSites, rounder.sites, rounder.anchors);
+    }
+
+    // the arc with a junction at each end that is a vertex but not a node
+    private static Arc withVertexEnds(Arc arc, SnapGrid grid, Map<VertexKey, Junction> vertexJunctions) {
+        Junction start = arc.start, end = arc.end;
+        if (start == null && !grid.isNode(arc.a)) start = vertexJunction(arc.a, vertexJunctions);
+        if (end == null && !grid.isNode(arc.d)) end = vertexJunction(arc.d, vertexJunctions);
+        return start == arc.start && end == arc.end ? arc : new Arc(arc.a, arc.d, start, end);
+    }
+
+    // the junction of a vertex or point, shared by all ends and points at its position
+    private static Junction vertexJunction(NVector v, Map<VertexKey, Junction> vertexJunctions) {
+        return vertexJunctions.computeIfAbsent(new VertexKey(v), k -> new Junction(v));
+    }
+
+    /**
+     * A position given by the factors of its vector, as a key. The representations of one position by
+     * {@link NVector#of} differ only in the sign of zeros, and at the poles, where the longitude is arbitrary; these
+     * are made equal. Two keys that differ can still be the same position, and get two junctions. They have the
+     * same candidate and the same owner, so this only costs time.
+     */
+    private static final class VertexKey {
+        private final double r, c, s, z;
+
+        VertexKey(NVector v) {
+            boolean pole = v.isPole();
+            this.r = pole ? 0 : v.getR() + 0.0;
+            this.c = pole ? 0 : v.getC() + 0.0;
+            this.s = pole ? 0 : v.getS() + 0.0;
+            this.z = v.getZ() + 0.0;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof VertexKey)) return false;
+            VertexKey k = (VertexKey) o;
+            return r == k.r && c == k.c && s == k.s && z == k.z;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = Double.hashCode(r);
+            h = 31 * h + Double.hashCode(c);
+            h = 31 * h + Double.hashCode(s);
+            return 31 * h + Double.hashCode(z);
+        }
     }
 
     // The junction a quarter turn from the start of the arc, if the arc has a junction at an end and is a quarter
@@ -339,19 +525,22 @@ final class GeographicSnapRounder {
     // gives the junction its candidate site, and indexes it
     private void register(Junction j) {
         if (j.candidate >= 0) return;
-        NVector rounded = EllipsoidConstructions.round(j.x);
+        // a vertex is rounded from the longitude and latitude it carries
+        NVector rounded = j.vertex != null ? j.vertex : EllipsoidConstructions.round(j.x);
         j.unit = BoxTree.unit(rounded);
-        // the candidate lies within CROSSING_ERROR + SNAP_RADIUS < rho of the junction
-        j.candidate = site(LonLatGrid.snap(rounded));
+        // the candidate lies within rho of the junction: within CROSSING_ERROR plus the radius that snap checks
+        // (LonLatGrid.SNAP_RADIUS, or the covering radius of a fixed grid)
+        j.candidate = site(grid.snap(rounded));
         junctions.add(j);
-        long key = cellKey((int) Math.floor(j.unit[0] * CELL), (int) Math.floor(j.unit[1] * CELL),
-                (int) Math.floor(j.unit[2] * CELL));
+        double cell = grid.junctionCell;
+        long key = cellKey((int) Math.floor(j.unit[0] * cell), (int) Math.floor(j.unit[1] * cell),
+                (int) Math.floor(j.unit[2] * cell));
         junctionCells.computeIfAbsent(key, k -> new ArrayList<>(1)).add(j);
     }
 
-    // a site farther than this (as a chord between the computed unit vectors) from the rounded vector of a junction
-    // is farther than rho from the junction: the unit vectors are within 3e-16 of their directions, and the rounded
-    // vector within CROSSING_ERROR of the junction
+    // on the double grid: a site farther than this (as a chord between the computed unit vectors) from the rounded
+    // vector of a junction is farther than rho from the junction: the unit vectors are within 3e-16 of their
+    // directions, and the rounded vector within CROSSING_ERROR of the junction
     private static final double JUNCTION_REACH = 4e-15;
 
     /**
@@ -394,7 +583,7 @@ final class GeographicSnapRounder {
         if (!arcs) contacts.find((a, i, b, j, kind) -> {
             if (kind == SegmentIntersection.CROSSING) {
                 NVector[] ca = chains.get(a), cb = chains.get(b);
-                int s = site(LonLatGrid.snap(EllipsoidConstructions.crossing(ca[i], ca[i + 1], cb[j], cb[j + 1])));
+                int s = site(grid.snap(EllipsoidConstructions.crossing(ca[i], ca[i + 1], cb[j], cb[j + 1])));
                 // a crossing site lies within CROSSING_ERROR + SNAP_RADIUS < rho of both edges
                 addNear(offsets[a] + i, s, true);
                 addNear(offsets[b] + j, s, true);
@@ -476,6 +665,10 @@ final class GeographicSnapRounder {
         NVector p = sites.get(s);
         double[] box = new double[6];
         BoxTree.pointBox(p, box, 0);
+        for (int i = 0; grid.boxPad > 0 && i < 3; i++) {
+            box[i] -= grid.boxPad;
+            box[3 + i] += grid.boxPad;
+        }
         if (!junctions.isEmpty()) attachToJunctions(s, BoxTree.unit(p), queued, work);
         contacts.query(box, (k, i) -> {
             int e = offsets[k] + i;
@@ -487,16 +680,16 @@ final class GeographicSnapRounder {
             }
             NVector[] vs = chains.get(k);
             NVector a = vs[i], d = vs[i + 1];
-            if (farFromGreatCircle(p, a, d)) return;
+            if (farFromGreatCircle(p, a, d, grid.farDeviation)) return;
             boolean hot;
             if (isClipped(e)) {
                 // the owners of the junctions can lie beyond the ends, so the distance to the great ellipse
                 // counts; process selects by azimuth
-                if (SnapPredicates.compareHeight(a, d, p, SIN2_DEVIATION) > 0) return;
-                hot = SnapPredicates.compareHeight(a, d, p, SIN2_RHO) <= 0;
+                if (SnapPredicates.compareHeight(a, d, p, grid.sin2Deviation) > 0) return;
+                hot = SnapPredicates.compareHeight(a, d, p, grid.sin2Rho) <= 0;
             } else {
-                if (EllipsoidPredicates.compareEdgeDistance(p, a, d, SIN2_DEVIATION) > 0) return;
-                hot = EllipsoidPredicates.compareEdgeDistance(p, a, d, SIN2_RHO) <= 0;
+                if (EllipsoidPredicates.compareEdgeDistance(p, a, d, grid.sin2Deviation) > 0) return;
+                hot = EllipsoidPredicates.compareEdgeDistance(p, a, d, grid.sin2Rho) <= 0;
             }
             addNear(e, s, hot);
             if (queued != null && !queued[e]) {
@@ -509,9 +702,10 @@ final class GeographicSnapRounder {
     // adds site s to the junctions it can own; their owners are determined again, and their arcs are queued
     private void attachToJunctions(int s, double[] u, boolean[] queued, Queue<Integer> work) {
         int[] lo = new int[3], hi = new int[3];
+        double scale = grid.junctionCell, pad = grid.junctionPad, reach = grid.junctionReach;
         for (int i = 0; i < 3; i++) {
-            lo[i] = (int) Math.floor((u[i] - CELL_PAD) * CELL);
-            hi[i] = (int) Math.floor((u[i] + CELL_PAD) * CELL);
+            lo[i] = (int) Math.floor((u[i] - pad) * scale);
+            hi[i] = (int) Math.floor((u[i] + pad) * scale);
         }
         for (int x = lo[0]; x <= hi[0]; x++) {
             for (int y = lo[1]; y <= hi[1]; y++) {
@@ -520,7 +714,7 @@ final class GeographicSnapRounder {
                     if (cell == null) continue;
                     for (Junction j : cell) {
                         double dx = u[0] - j.unit[0], dy = u[1] - j.unit[1], dz = u[2] - j.unit[2];
-                        if (dx * dx + dy * dy + dz * dz > JUNCTION_REACH * JUNCTION_REACH) continue;
+                        if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
                         j.near.add(s);
                         j.owner = -1;
                         for (int k = 0; queued != null && k < j.arcs.size; k++) {
@@ -542,10 +736,12 @@ final class GeographicSnapRounder {
      * the exact one, so each vector is within &radic;3 u of its position. The computed normal n = a &times; d has an
      * error below (2&radic;2 + 2&radic;3) u |a| |d|, which tilts its plane by at most &tau; =
      * 10<sup>&minus;15</sup> |a| |d| / |n|; the sine of the distance is computed within
-     * 6&middot;10<sup>&minus;16</sup> + &tau;. A sine above &tau; + 2.4&middot;10<sup>&minus;15</sup> thus exceeds
-     * &kappa;&rho; = 1.1&middot;10<sup>&minus;15</sup>.
+     * 6&middot;10<sup>&minus;16</sup> + &tau;, plus a relative error of a few u that the factor 1 + 10<sup>&minus;9</sup>
+     * covers. A sine above &tau; + 2.4&middot;10<sup>&minus;15</sup> thus exceeds &kappa;&rho; =
+     * 1.1&middot;10<sup>&minus;15</sup>. On a fixed grid, {@code deviation} is an upper bound on &kappa;&rho; plus the
+     * same 1.3&middot;10<sup>&minus;15</sup>.
      */
-    private static boolean farFromGreatCircle(NVector p, NVector a, NVector d) {
+    private static boolean farFromGreatCircle(NVector p, NVector a, NVector d, double deviation) {
         double ax = a.getX(), ay = a.getY(), az = a.getZ(), dx = d.getX(), dy = d.getY(), dz = d.getZ();
         double nx = ay * dz - az * dy, ny = az * dx - ax * dz, nz = ax * dy - ay * dx;
         double nn = nx * nx + ny * ny + nz * nz;
@@ -553,7 +749,7 @@ final class GeographicSnapRounder {
         double aa = ax * ax + ay * ay + az * az, dd = dx * dx + dy * dy + dz * dz;
         double px = p.getX(), py = p.getY(), pz = p.getZ();
         double pn = px * nx + py * ny + pz * nz, pp = px * px + py * py + pz * pz;
-        double threshold = 1e-15 * Math.sqrt(aa * dd / nn) + 2.4e-15;
+        double threshold = 1e-15 * Math.sqrt(aa * dd / nn) + deviation;
         return pn * pn > threshold * threshold * pp * nn * (1 + 1e-9);
     }
 
@@ -653,7 +849,7 @@ final class GeographicSnapRounder {
         for (int j = 0; (clipped || size > 2) && j + 1 < size; j++) {
             int from = chain[j], to = chain[j + 1];
             NVector b = site(ids, from), c = site(ids, to);
-            boolean trigger = SnapPredicates.chordExceeds(a, d, b, c, SIN2_DEVIATION);
+            boolean trigger = SnapPredicates.chordExceeds(a, d, b, c, grid.sin2Deviation);
             for (int q = from + 1; !trigger && q < to; q++) {
                 trigger = SnapPredicates.belowChord(a, d, b, c, site(ids, q));
             }
@@ -694,26 +890,28 @@ final class GeographicSnapRounder {
         int fu = SnapPredicates.compareFootDistances(a, d, ps, pu);
         if (ft < 0 && fu < 0) {
             // the foot of s lies inside its interval
-            return SnapPredicates.compareHeight(a, d, ps, SIN2_RHO) <= 0;
+            return SnapPredicates.compareHeight(a, d, ps, grid.sin2Rho) <= 0;
         }
         if (ft >= 0 && fu >= 0) {
             // the interval is a single point, which belongs to s by the tie order (see the scan)
-            return SnapPredicates.compareBisectorDistance(a, d, pt, ps, SIN2_RHO) <= 0;
+            return SnapPredicates.compareBisectorDistance(a, d, pt, ps, grid.sin2Rho) <= 0;
         }
         // the closest point of the interval is the end on the side of the foot
         int r = ft >= 0
-                ? SnapPredicates.compareBisectorDistance(a, d, pt, ps, SIN2_RHO)
-                : SnapPredicates.compareBisectorDistance(a, d, ps, pu, SIN2_RHO);
+                ? SnapPredicates.compareBisectorDistance(a, d, pt, ps, grid.sin2Rho)
+                : SnapPredicates.compareBisectorDistance(a, d, ps, pu, grid.sin2Rho);
         return r < 0 || (r == 0 && precedes(ids[s], ids[ft >= 0 ? t : u]));
     }
 
-    // the anchor for the chord b-c of the edge a-d: the snapped point of the edge equidistant from b and c
+    // the anchor for the chord b-c of the edge a-d: the snapped point of the edge equidistant from b and c; on a
+    // fixed grid, its node
     private NVector anchor(NVector a, NVector d, NVector b, NVector c, IntList nearby) {
-        NVector m = LonLatGrid.snap(EllipsoidConstructions.bisector(a, d, b, c));
+        NVector m = grid.snap(EllipsoidConstructions.bisector(a, d, b, c));
         // the proof of termination: the anchor lies farther than rho - rho_F from all sites; those that could be
-        // closer lie within kappa rho of the edge
+        // closer lie within kappa rho of the edge. On a fixed grid termination follows from the check in run that
+        // the anchor is not yet a site
         for (int j = 0; j < nearby.size; j++) {
-            if (EllipsoidPredicates.compareDistance(m, sites.get(nearby.values[j] >> 1), SIN2_SEPARATION) <= 0) {
+            if (EllipsoidPredicates.compareDistance(m, sites.get(nearby.values[j] >> 1), grid.sin2Separation) <= 0) {
                 throw new IllegalStateException("An anchor lies too close to a site: " + m);
             }
         }
