@@ -141,7 +141,7 @@ public class PointOnSurfaceTest {
             rings = java.util.Arrays.copyOf(rings, 2);
             rings[1] = new LinearRing<>(star(random, cx, cy, 0.1 * r, 0.3 * r, 3 + random.nextInt(6)), crs);
         }
-        return new Polygon<>(rings);
+        return Geometries.mkPolygon(rings);
     }
 
     private static PositionSequence<C2D> star(Random random, double cx, double cy, double rMin, double rMax, int n) {

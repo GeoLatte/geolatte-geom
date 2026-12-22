@@ -21,6 +21,7 @@
 
 package org.geolatte.geom.codec.db.sqlserver;
 
+import org.geolatte.geom.Geometries;
 import org.geolatte.geom.LinearRing;
 import org.geolatte.geom.Polygon;
 import org.geolatte.geom.PositionSequence;
@@ -64,8 +65,7 @@ class PolygonSqlServerDecoder extends AbstractSqlServerDecoder {
                 rings.add(0, toLinearRing(nativeGeom, pntIndexRange));
             }
         }
-        LinearRing<?>[] ringArr = (LinearRing<?>[]) new LinearRing[rings.size()];
-        return new Polygon(rings.toArray(ringArr));
+        return Geometries.mkPolygon(rings.toArray(new LinearRing[0]));
     }
 
     private LinearRing<?> toLinearRing(SqlServerGeometry nativeGeom, IndexRange range) {

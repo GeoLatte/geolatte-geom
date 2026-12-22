@@ -27,6 +27,7 @@ public class PolygonSdoDecoder extends AbstractSDODecoder {
     @SuppressWarnings({"rawtypes", "unchecked"})
     @Override
     protected <P extends Position> Geometry<P> decode(SDOGType gtype, List<Element> elements, CoordinateReferenceSystem<P> crs) {
+        if (elements.isEmpty()) return new Polygon<>(crs);
         LinearRing[] rings = new LinearRing[elements.size()];
 
         int idx = 1;
@@ -43,6 +44,6 @@ public class PolygonSdoDecoder extends AbstractSDODecoder {
             //only possible when number of exterior rings != 1.
             throw new IllegalStateException("Invalid null ring found when attempting to construct polygon");
         }
-        return new Polygon(rings);
+        return Geometries.mkPolygon(rings);
     }
 }

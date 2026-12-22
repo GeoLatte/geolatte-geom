@@ -26,6 +26,7 @@ public class GeometryCollectionSdoDecoder extends AbstractSDODecoder {
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
     <P extends Position> Geometry<P> decode(SDOGType parentType, List<Element> elements, CoordinateReferenceSystem<P> crs) {
+        if (elements.isEmpty()) return new GeometryCollection<>(crs);
         final List<Geometry> geometries = new ArrayList<>();
         int i = 0;
         while (i < elements.size()) {

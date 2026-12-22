@@ -36,7 +36,7 @@ import static org.junit.Assert.*;
  */
 public class PolygonTest {
 
-    private static CoordinateReferenceSystem<C2D> crs = CoordinateReferenceSystems.PROJECTED_2D_METER;
+    private static final CoordinateReferenceSystem<C2D> crs = CoordinateReferenceSystems.PROJECTED_2D_METER;
 
 
     PositionSequence<C2D> shellPoints = variableSized(C2D.class).add(0, 0).add(10, 0).add(10, 10).add( 0, 10).add( 0, 0).toPositionSequence();
@@ -51,44 +51,42 @@ public class PolygonTest {
     @Test
     public void testEmptyRingsThrowIllegalArgumentException(){
         try {
-            LinearRing<C2D> shell = new LinearRing<C2D>(crs);
-            new Polygon<C2D>(new LinearRing[]{shell});
+            LinearRing<C2D> shell = new LinearRing<>( crs );
+            new Polygon<>(shell);
             fail("Polygon with empty shell should throw IllegalArgumentException.");
-        } catch(IllegalArgumentException e){}
+        } catch(IllegalArgumentException _){}
 
         try {
-            LinearRing<C2D> shell = new LinearRing<C2D>(shellPoints, crs);
-            LinearRing<C2D> emptyInner = new LinearRing<C2D>(crs);
-            new Polygon<C2D>(new LinearRing[]{shell, emptyInner});
+            LinearRing<C2D> shell = new LinearRing<>( shellPoints, crs );
+            LinearRing<C2D> emptyInner = new LinearRing<>( crs );
+            new Polygon<>(shell, emptyInner);
             fail("Polygon with empty inner ring should throw IllegalArgumentException.");
-        } catch(IllegalArgumentException e){}
+        } catch(IllegalArgumentException _){}
     }
 
     @Test
     public void testPolygonEquality() {
-        LinearRing<C2D> shell = new LinearRing<C2D>(shellPoints, crs);
-        LinearRing<C2D> inner = new LinearRing<C2D>(innerPoints, crs);
-        Polygon<C2D> polygon1 = new Polygon<C2D>(new LinearRing[]{shell, inner});
+        LinearRing<C2D> shell = new LinearRing<>( shellPoints, crs );
+        LinearRing<C2D> inner = new LinearRing<>( innerPoints, crs );
+        Polygon<C2D> polygon1 = new Polygon<>(shell, inner);
 
-        shell = new LinearRing<C2D>(shellPoints2, crs);
-        inner = new LinearRing<C2D>(innerPoints2, crs);
-        Polygon<C2D> polygon2 = new Polygon<C2D>(new LinearRing[]{shell, inner});
+        shell = new LinearRing<>( shellPoints2, crs );
+        inner = new LinearRing<>( innerPoints2, crs );
+        Polygon<C2D> polygon2 = new Polygon<>(shell, inner);
 
-        shell = new LinearRing(shellPoints3, crs);
-        Polygon<C2D> polygon3 = new Polygon<C2D>(new LinearRing[]{shell, inner});
+        shell = new LinearRing<>( shellPoints3, crs);
+        Polygon<C2D> polygon3 = new Polygon<>(shell, inner);
 
-
-        assertTrue(polygon1.equals(polygon1));
         assertTrue(new GeometryPositionEquality().equals(null, null));
-        assertFalse(polygon1.equals(null));
+		assertNotEquals( null, polygon1 );
 
-        assertTrue(polygon1.equals(polygon2));
-        assertTrue(polygon2.equals(polygon1));
+		assertEquals( polygon1, polygon2 );
+		assertEquals( polygon2, polygon1 );
 
-        assertFalse(polygon1.equals(polygon3));
-        assertFalse(polygon3.equals(polygon1));
+		assertNotEquals( polygon1, polygon3 );
+		assertNotEquals( polygon3, polygon1 );
 
-        assertFalse(polygon1.equals(point(crs, DSL.c(1, 2))));
+		assertNotEquals( polygon1, point( crs, DSL.c( 1, 2 ) ) );
 
     }
 

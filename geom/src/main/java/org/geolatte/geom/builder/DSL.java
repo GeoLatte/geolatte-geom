@@ -24,8 +24,9 @@ package org.geolatte.geom.builder;
 import org.geolatte.geom.*;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
-import java.lang.reflect.Array;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Contains a Domain Specific Language for constructing Geometries.
@@ -38,11 +39,8 @@ import java.util.Arrays;
  * <ul>
  *     <li>g(lon, lat), g(lon,lat,height), gM(lon,lat, measure), and g(lon,lat,height, measure) for resp. {@code G2D}, {@code G3D}, {@code G2DM} and
  *     {@code G3DM} {@code Position} instances</li>
- *     <li>c(x,y), p(x,y,z), cM(x,y,measure), c(x,y,z,m) for resp. {@code P2D}, {@code P3D}, {@code P2DM} and {@code P3DM} {@code Position} instances</li>
+ *     <li>c(x,y), c(x,y,z), cM(x,y,measure), c(x,y,z,m) for resp. {@code C2D}, {@code C3D}, {@code C2DM} and {@code C3DM} {@code Position} instances</li>
  * </ul>
- * <p>
- * The methods for creating geometries are named for the geometry the create.
- * </p>
  * <p>
  * {@code GeometryToken}s are intermediate representations that are handy when creating a {@code Geometry} that is composed of {@code Geometry}s. It allows the
  * DSL user to specify the coordinate reference system only once.
@@ -54,9 +52,8 @@ import java.util.Arrays;
  * import static org.geolatte.geom.builder.DSL.*;
  *
  *
- * public Polygon createPolygon() {
- *     CoordinateReferenceSystem crs = ...
- *     return polygon(crs, ring(p(0, 0), p(0, 1), p(1, 1), p(1, 0), p(0, 0)));
+ * public Polygon<C2D> createPolygon(CoordinateReferenceSystem<C2D> crs) {
+ *     return polygon(crs, ring(c(0, 0), c(0, 1), c(1, 1), c(1, 0), c(0, 0)));
  * }
  *
  * }
@@ -111,7 +108,7 @@ public class DSL {
      *
      * @param x x or easting
      * @param y y or northing
-     * @param z z or heightitude
+     * @param z z or height
      * @param m measure value
      * @return a projected 3DM PosToken
      */
@@ -197,11 +194,11 @@ public class DSL {
      * @return a {@code PointToken} having the specified {@code Position}
      */
     public static <P extends Position> PointToken<P> point(P position) {
-        return new PointToken<P>(position);
+        return new PointToken<>(position);
     }
 
     public static <P extends Position> EmptyPointToken<P> emptyPoint() {
-        return new EmptyPointToken<P>();
+        return new EmptyPointToken<>();
     }
 
     /**
@@ -212,8 +209,10 @@ public class DSL {
      * @param <P> the {@code Position} type
      * @return a {@code LineString} having the specified {@code Position}s and {@code CoordinateReferenceSystem}
      */
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> LineString<P> linestring(CoordinateReferenceSystem<P> crs, P... positions) {
-        return new LineString<P>(toSeq(crs, positions), crs);
+        return new LineString<>(toSeq(crs, positions), crs);
     }
 
     /**
@@ -223,8 +222,10 @@ public class DSL {
      * @param <P> the {@code Position} type
      * @return a {@code LineStringToken} having the specified {@code Position}s
      */
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> LineStringToken<P> linestring(P... positions) {
-        return new LineStringToken<P>(positions);
+        return new LineStringToken<>(positions);
     }
 
     /**
@@ -235,8 +236,10 @@ public class DSL {
      * @param <P> the {@code Position} type
      * @return a {@code LinearRing} having the specified {@code Position}s and {@code CoordinateReferenceSystem}
      */
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> LinearRing<P> ring(CoordinateReferenceSystem<P> crs, P... positions) {
-        return new LinearRing<P>(toSeq(crs, positions), crs);
+        return new LinearRing<>(toSeq(crs, positions), crs);
     }
 
     /**
@@ -247,17 +250,16 @@ public class DSL {
      * @return a {@code LinearRingToken} having the specified {@code Position}s
      */
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> LinearRingToken<P> ring(P... positions) {
-        return new LinearRingToken<P>(positions);
+        return new LinearRingToken<>(positions);
     }
 
-    @SuppressWarnings("unchecked")
-    @SafeVarargs
-    protected static <P extends Position, G extends Geometry<P>> G[] combine(Class<G> resultType, G geometry, G... geometries) {
-        Object[] allGeometries = (Object[]) Array.newInstance(resultType, geometries.length + 1);
-        allGeometries[0] = geometry;
-        System.arraycopy(geometries, 0, allGeometries, 1, geometries.length);
-        return (G[]) allGeometries;
+    private static <G> List<G> withFirst(G first, G[] rest) {
+        List<G> members = new ArrayList<>(1 + rest.length);
+        members.add(first);
+        Collections.addAll(members, rest);
+        return members;
     }
 
     /**
@@ -267,10 +269,10 @@ public class DSL {
      * @param <P> the {@code Position} type
      * @return the {@code GeometryCollection} of the specified constituent {@code Geometry}s.
      */
-    @SuppressWarnings("unchecked")
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> GeometryCollection<P> geometrycollection(Geometry<P> geometry, Geometry<P>... geometries) {
-        return new GeometryCollection<>(combine(Geometry.class, geometry, geometries));
+        return Geometries.mkGeometryCollection(withFirst(geometry, geometries));
     }
 
     /**
@@ -281,16 +283,14 @@ public class DSL {
      * @param <P> the {@code Position} type
      * @return the {@code GeometryCollection} of the specified constituent {@code Geometry}s and {@code CoordinateReferenceSystem}
      */
-    @SuppressWarnings("unchecked")
     @SafeVarargs
     public static <P extends Position> GeometryCollection<P> geometrycollection(CoordinateReferenceSystem<P> crs, GeometryToken<P>... tokens) {
-        if (tokens.length == 0) return new GeometryCollection<P>(crs);
-        Geometry<P>[] parts = new Geometry[tokens.length];
-        int idx = 0;
-        for (GeometryToken t : tokens) {
-            parts[idx++] = t.toGeometry(crs);
+        if (tokens.length == 0) return new GeometryCollection<>(crs);
+        List<Geometry<P>> parts = new ArrayList<>(tokens.length);
+        for (GeometryToken<P> token : tokens) {
+            parts.add(token.toGeometry(crs));
         }
-        return new GeometryCollection<P>(parts);
+        return Geometries.mkGeometryCollection(parts);
     }
 
     /**
@@ -301,8 +301,9 @@ public class DSL {
      * @return the {@code GeometryCollectionToken} of the specified constituent {@code GeometryToken}s
      */
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> GeometryCollectionToken<P> geometrycollection(GeometryToken<P>... tokens) {
-        return new GeometryCollectionToken<P>(tokens);
+        return new GeometryCollectionToken<>(tokens);
     }
 
     /**
@@ -313,11 +314,10 @@ public class DSL {
      * @param <P> the {@code Position} type
      * @return the {@code Polygon} defined by the specified outer and inner rings.
      */
-    @SuppressWarnings("unchecked")
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> Polygon<P> polygon(LinearRing<P> hull, LinearRing<P>... rings) {
-        LinearRing<P>[] combined = combine(LinearRing.class, hull, rings);
-        return new Polygon<P>(combined);
+        return new Polygon<>(hull, rings);
     }
 
     /**
@@ -328,111 +328,102 @@ public class DSL {
      * @param <P> the {@code Position} type
      * @return the {@code Polygon} defined by the specified coordinate reference system and ring tokens
      */
-    @SuppressWarnings("unchecked")
     @SafeVarargs
     public static <P extends Position> Polygon<P> polygon(CoordinateReferenceSystem<P> crs, LinearRingToken<P>... tokens) {
         if (tokens.length == 0) {
-            return new Polygon<P>(crs);
+            return new Polygon<>(crs);
         }
-        LinearRing<P>[] rings = new LinearRing[tokens.length];
-        int idx = 0;
-        for (LinearRingToken t : tokens) {
-            rings[idx++] = t.toGeometry(crs);
+        List<LinearRing<P>> rings = new ArrayList<>(tokens.length);
+        for (LinearRingToken<P> token : tokens) {
+            rings.add(token.toGeometry(crs));
         }
-        return new Polygon<P>(rings);
+        return Geometries.mkPolygon(rings);
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> PolygonToken<P> polygon(LinearRingToken<P>... tokens) {
-        return new PolygonToken<P>(tokens);
+        return new PolygonToken<>(tokens);
     }
 
     @SafeVarargs
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiPoint<P> multipoint(Point<P> point, Point<P>... points) {
-        return new MultiPoint<P>(combine(Point.class, point, points));
+        return Geometries.mkMultiPoint(withFirst(point, points));
     }
 
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiPointToken<P> multipoint(PointToken<P>... tokens) {
-        return new MultiPointToken<P>(tokens);
+        return new MultiPointToken<>(tokens);
     }
 
     public static <P extends Position> MultiPoint<P> multipoint(CoordinateReferenceSystem<P> crs) {
         return Geometries.mkEmptyMultiPoint(crs);
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiPoint<P> multipoint(CoordinateReferenceSystem<P> crs, P... positions) {
         PositionSequence<P> ps = Positions.collect(crs.getPositionClass(), positions);
         return Geometries.mkMultiPoint(ps, crs);
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
     public static <P extends Position> MultiPoint<P> multipoint(CoordinateReferenceSystem<P> crs, PointToken<P>... tokens) {
 
-        if (tokens.length == 0) return new MultiPoint<P>(crs);
+        if (tokens.length == 0) return new MultiPoint<>(crs);
 
-        Point<P>[] points = new Point[tokens.length];
-        int idx = 0;
-        for (PointToken t : tokens) {
-            points[idx++] = t.toGeometry(crs);
+        List<Point<P>> points = new ArrayList<>(tokens.length);
+        for (PointToken<P> token : tokens) {
+            points.add(token.toGeometry(crs));
         }
-        return new MultiPoint<P>(points);
-
+        return Geometries.mkMultiPoint(points);
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
-    public static <P extends Position> MultiLineString<P> multilinestring(LineString<P> linestring, LineString<P>... linestrings) {
-        return new MultiLineString<P>(combine(LineString.class, linestring, linestrings));
+    @SuppressWarnings("varargs")
+    public static <P extends Position> MultiLineString<P> multilinestring(LineString<P> linestring, LineString<P>... lineStrings) {
+        return Geometries.mkMultiLineString(withFirst(linestring, lineStrings));
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiLineStringToken<P> multilinestring(LineStringToken<P>... tokens) {
-        return new MultiLineStringToken<P>(tokens);
+        return new MultiLineStringToken<>(tokens);
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
     public static <P extends Position> MultiLineString<P> multilinestring(CoordinateReferenceSystem<P> crs, LineStringToken<P>... tokens) {
-        if (tokens.length == 0) return new MultiLineString<P>(crs);
-        LineString<P>[] linestrings = new LineString[tokens.length];
-        int idx = 0;
-        for (LineStringToken t : tokens) {
-            linestrings[idx++] = t.toGeometry(crs);
+        if (tokens.length == 0) return new MultiLineString<>(crs);
+        List<LineString<P>> lineStrings = new ArrayList<>(tokens.length);
+        for (LineStringToken<P> token : tokens) {
+            lineStrings.add(token.toGeometry(crs));
         }
-        return new MultiLineString<P>(linestrings);
+        return Geometries.mkMultiLineString(lineStrings);
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiPolygon<P> multipolygon(Polygon<P> polygon, Polygon<P>... polygons) {
-        return new MultiPolygon<P>(combine(Polygon.class, polygon, polygons));
+        return Geometries.mkMultiPolygon(withFirst(polygon, polygons));
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiPolygonToken<P> multipolygon(PolygonToken<P>... tokens) {
-        return new MultiPolygonToken<P>(tokens);
+        return new MultiPolygonToken<>(tokens);
     }
 
-    @SuppressWarnings("unchecked")
     @SafeVarargs
     public static <P extends Position> MultiPolygon<P> multipolygon(CoordinateReferenceSystem<P> crs, PolygonToken<P>... tokens) {
 
-        if (tokens.length == 0) return new MultiPolygon<P>(crs);
-        Polygon<P>[] polygons = new Polygon[tokens.length];
-        int idx = 0;
-        for (PolygonToken t : tokens) {
-            polygons[idx++] = t.toGeometry(crs);
+        if (tokens.length == 0) return new MultiPolygon<>(crs);
+        List<Polygon<P>> polygons = new ArrayList<>(tokens.length);
+        for (PolygonToken<P> token : tokens) {
+            polygons.add(token.toGeometry(crs));
         }
-        return new MultiPolygon<P>(polygons);
-
+        return Geometries.mkMultiPolygon(polygons);
     }
 
 
@@ -452,7 +443,7 @@ public class DSL {
     }
 
     public static class PointToken<P extends Position> extends GeometryToken<P> {
-        private P p;
+        private final P p;
 
         PointToken(P p) {
             this.p = p;
@@ -460,7 +451,7 @@ public class DSL {
 
         @Override
         Point<P> toGeometry(CoordinateReferenceSystem<P> crs) {
-            return new Point<P>(p, crs);
+            return new Point<>(p, crs);
         }
     }
 
@@ -472,137 +463,108 @@ public class DSL {
 
         @Override
         Point<P> toGeometry(CoordinateReferenceSystem<P> crs) {
-            return new Point(crs);
+            return new Point<>(crs);
         }
     }
 
 
     public static class LineStringToken<P extends Position> extends GeometryToken<P> {
-        private P[] positions;
+        private final P[] positions;
 
 
-        LineStringToken(P... positions) {
-            this.positions = Arrays.copyOf(positions, positions.length);
+        LineStringToken(P[] positions) {
+            this.positions = positions.clone();
         }
 
         @Override
         LineString<P> toGeometry(CoordinateReferenceSystem<P> crs) {
-            return new LineString<P>(toSeq(crs, positions), crs);
+            return new LineString<>(toSeq(crs, positions), crs);
         }
     }
 
     public static class LinearRingToken<P extends Position> extends GeometryToken<P> {
-        private P[] positions;
+        private final P[] positions;
 
 
-        LinearRingToken(P... positions) {
-            this.positions = Arrays.copyOf(positions, positions.length);
+        LinearRingToken(P[] positions) {
+            this.positions = positions.clone();
         }
 
         @Override
         LinearRing<P> toGeometry(CoordinateReferenceSystem<P> crs) {
-            return new LinearRing<P>(toSeq(crs, positions), crs);
+            return new LinearRing<>(toSeq(crs, positions), crs);
         }
     }
 
 
     public static class PolygonToken<P extends Position> extends GeometryToken<P> {
-        private LinearRingToken[] ringTokens;
+        private final LinearRingToken<P>[] ringTokens;
 
-        PolygonToken(LinearRingToken<P>... ringTokens) {
-            this.ringTokens = Arrays.copyOf(ringTokens, ringTokens.length);
+        PolygonToken(LinearRingToken<P>[] ringTokens) {
+            this.ringTokens = ringTokens.clone();
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         Polygon<P> toGeometry(CoordinateReferenceSystem<P> crs) {
-            LinearRing<P>[] rings = new LinearRing[ringTokens.length];
-
-            for (int i = 0; i < rings.length; i++) {
-                rings[i] = ringTokens[i].toGeometry(crs);
-            }
-            return new Polygon(rings);
+            return polygon(crs, ringTokens);
         }
+
     }
 
     public static class GeometryCollectionToken<P extends Position> extends GeometryToken<P> {
-        private GeometryToken[] tokens;
+        private final GeometryToken<P>[] tokens;
 
 
-        GeometryCollectionToken(GeometryToken<P>... tokens) {
-            this.tokens = Arrays.copyOf(tokens, tokens.length);
+        GeometryCollectionToken(GeometryToken<P>[] tokens) {
+            this.tokens = tokens.clone();
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         AbstractGeometryCollection<P, Geometry<P>> toGeometry(CoordinateReferenceSystem<P> crs) {
-            Geometry<P>[] parts = new Geometry[tokens.length];
-
-            for (int i = 0; i < tokens.length; i++) {
-                parts[i] = tokens[i].toGeometry(crs);
-            }
-            return new GeometryCollection<>(parts);
+            return geometrycollection(crs, tokens);
         }
 
     }
 
     public static class MultiPointToken<P extends Position> extends GeometryToken<P> {
-        private PointToken[] tokens;
+        private final PointToken<P>[] tokens;
 
-        MultiPointToken(PointToken<P>... tokens) {
-            this.tokens = Arrays.copyOf(tokens, tokens.length);
+        MultiPointToken(PointToken<P>[] tokens) {
+            this.tokens = tokens.clone();
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         MultiPoint<P> toGeometry(CoordinateReferenceSystem<P> crs) {
-            Point<P>[] parts = new Point[tokens.length];
-
-            for (int i = 0; i < tokens.length; i++) {
-                parts[i] = tokens[i].toGeometry(crs);
-            }
-            return new MultiPoint<P>(parts);
+            return multipoint(crs, tokens);
         }
 
     }
 
 
     public static class MultiLineStringToken<P extends Position> extends GeometryToken<P> {
-        private LineStringToken[] tokens;
+        private final LineStringToken<P>[] tokens;
 
-        MultiLineStringToken(LineStringToken... tokens) {
-            this.tokens = Arrays.copyOf(tokens, tokens.length);
+        MultiLineStringToken(LineStringToken<P>[] tokens) {
+            this.tokens = tokens.clone();
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         MultiLineString<P> toGeometry(CoordinateReferenceSystem<P> crs) {
-            LineString<P>[] parts = new LineString[tokens.length];
-
-            for (int i = 0; i < tokens.length; i++) {
-                parts[i] = tokens[i].toGeometry(crs);
-            }
-            return new MultiLineString<P>(parts);
+            return multilinestring(crs, tokens);
         }
 
     }
 
     public static class MultiPolygonToken<P extends Position> extends GeometryToken<P> {
-        private PolygonToken[] tokens;
+        private final PolygonToken<P>[] tokens;
 
-        MultiPolygonToken(PolygonToken... tokens) {
-            this.tokens = Arrays.copyOf(tokens, tokens.length);
+        MultiPolygonToken(PolygonToken<P>[] tokens) {
+            this.tokens = tokens.clone();
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         MultiPolygon<P> toGeometry(CoordinateReferenceSystem<P> crs) {
-            Polygon<P>[] parts = new Polygon[tokens.length];
-
-            for (int i = 0; i < tokens.length; i++) {
-                parts[i] = tokens[i].toGeometry(crs);
-            }
-            return new MultiPolygon<P>(parts);
+            return multipolygon(crs, tokens);
         }
 
     }

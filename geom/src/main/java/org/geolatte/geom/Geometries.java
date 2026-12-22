@@ -24,6 +24,7 @@ package org.geolatte.geom;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -44,7 +45,7 @@ public class Geometries {
      * @return an empty {@code Point} with the specified coordinate reference system
      */
     public static <P extends Position> Point<P> mkEmptyPoint(CoordinateReferenceSystem<P> crs) {
-        return new Point<P>(crs);
+        return new Point<>(crs);
     }
 
 
@@ -68,7 +69,7 @@ public class Geometries {
      * @return an empty {@code Polygon} with the specified coordinate reference system
      */
     public static <P extends Position> Polygon<P> mkEmptyPolygon(CoordinateReferenceSystem<P> crs) {
-        return new Polygon<P>(crs);
+        return new Polygon<>(crs);
     }
 
     /**
@@ -121,27 +122,19 @@ public class Geometries {
      * @param gtype the type to create
      * @param crs the coordinate reference system
      * @param <P> the type of {@code Position}
-     * @return an empty {@Geometry} of the specified type and coordinate reference system
+     * @return an empty {@code Geometry}  of the specified type and coordinate reference system
      */
     public static <P extends Position> Geometry<P> mkEmptyGeometry(GeometryType gtype, CoordinateReferenceSystem<P> crs) {
-        switch(gtype) {
-            case POINT:
-                return mkEmptyPoint(crs);
-            case LINESTRING:
-                return mkEmptyLineString(crs);
-            case POLYGON:
-                return mkEmptyPolygon(crs);
-            case MULTIPOINT:
-                return mkEmptyMultiPoint(crs);
-            case MULTILINESTRING:
-                return mkEmptyMultiLineString(crs);
-            case MULTIPOLYGON:
-                return mkEmptyMultiPolygon(crs);
-            case GEOMETRYCOLLECTION:
-                return mkEmptyGeometryCollection(crs);
-            default:
-                throw new IllegalArgumentException("Can't create empty geometry for type: " + gtype);
-        }
+		return switch ( gtype ) {
+		    case POINT -> mkEmptyPoint( crs );
+		    case LINESTRING -> mkEmptyLineString( crs );
+		    case POLYGON -> mkEmptyPolygon( crs );
+		    case MULTIPOINT -> mkEmptyMultiPoint( crs );
+		    case MULTILINESTRING -> mkEmptyMultiLineString( crs );
+		    case MULTIPOLYGON -> mkEmptyMultiPolygon( crs );
+		    case GEOMETRYCOLLECTION -> mkEmptyGeometryCollection( crs );
+		    default -> throw new IllegalArgumentException( "Can't create empty geometry for type: " + gtype );
+		};
     }
 
     /**
@@ -153,7 +146,7 @@ public class Geometries {
      * @return a {@code Point} with the specified position and coordinate reference system
      */
     public static <P extends Position> Point<P> mkPoint(P pos, CoordinateReferenceSystem<P> crs) {
-        return new Point<P>(pos, crs);
+        return new Point<>(pos, crs);
     }
 
     /**
@@ -165,7 +158,7 @@ public class Geometries {
      * @return a {@code LineString} with the specified positions and coordinate reference system
      */
     public static <P extends Position> LineString<P> mkLineString(PositionSequence<P> seq, CoordinateReferenceSystem<P> crs) {
-        return new LineString<P>(seq, crs);
+        return new LineString<>(seq, crs);
     }
 
     /**
@@ -177,63 +170,74 @@ public class Geometries {
      * @return a {@code LinearRing} with the specified positions and coordinate reference system
      */
     public static <P extends Position> LinearRing<P> mkLinearRing(PositionSequence<P> seq, CoordinateReferenceSystem<P> crs) {
-        return new LinearRing<P>(seq, crs);
+        return new LinearRing<>(seq, crs);
     }
 
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> Polygon<P> mkPolygon(LinearRing<P>... rings) {
-        return new Polygon<P>(rings);
+        if (rings == null || rings.length == 0) {
+            throw new IllegalArgumentException("An explicit CRS is required when there are no rings");
+        }
+        return new Polygon<>(rings[0], Arrays.copyOfRange(rings, 1, rings.length));
     }
 
     public static <P extends Position> Polygon<P> mkPolygon(List<LinearRing<P>> rings) {
-        LinearRing<P>[] ringArr = (LinearRing<P>[]) new LinearRing[rings.size()];
-        return new Polygon<P>(rings.toArray(ringArr));
+        return mkPolygon(rings.toArray(Geometries::ringArray));
     }
 
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> GeometryCollection<P> mkGeometryCollection(Geometry<P>... geometries) {
         return new GeometryCollection<>(geometries);
     }
 
     public static <P extends Position> GeometryCollection<P> mkGeometryCollection(List<Geometry<P>> geometries) {
-        Geometry<P>[] geomArr = (Geometry<P>[]) new Geometry[geometries.size()];
-        return new GeometryCollection<>(geometries.toArray(geomArr));
+        // Every list element is a Geometry<P>. The JVM array component type is Geometry.
+        @SuppressWarnings("unchecked")
+        Geometry<P>[] parts = (Geometry<P>[]) geometries.toArray(Geometry<?>[]::new);
+        return mkGeometryCollection(parts);
     }
 
 
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiPoint<P> mkMultiPoint(Point<P>... points) {
-        return new MultiPoint<P>(points);
+        return new MultiPoint<>(points);
     }
 
     public static <P extends Position> MultiPoint<P> mkMultiPoint(List<Point<P>> points) {
-        Point<P>[] pointArr = new Point[points.size()];
-        return new MultiPoint<P>(points.toArray(pointArr));
+        return mkMultiPoint(points.toArray(Geometries::pointArray));
     }
 
     public static <P extends Position> MultiPoint<P> mkMultiPoint(PositionSequence<P> positions, CoordinateReferenceSystem<P> crs) {
+        if (positions.isEmpty()) return mkEmptyMultiPoint(crs);
         final List<Point<P>> points = new ArrayList<>(positions.size());
-        positions.forEach(p -> points.add( mkPoint(p, crs)) );
+        positions.forEach(p -> points.add(mkPoint(p, crs)));
         return mkMultiPoint(points);
     }
 
     public static <P extends Position> MultiLineString<P> mkMultiLineString(List<LineString<P>> lineStrings) {
-        LineString<P>[] lsArr = new LineString[lineStrings.size()];
-        return new MultiLineString<P>(lineStrings.toArray(lsArr));
+        return mkMultiLineString(lineStrings.toArray(Geometries::lineArray));
     }
 
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiLineString<P> mkMultiLineString(LineString<P>... linestrings) {
-        return new MultiLineString<P>(linestrings);
+        return new MultiLineString<>(linestrings);
     }
 
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> MultiPolygon<P> mkMultiPolygon(Polygon<P>... polygons) {
-        return new MultiPolygon<P>(polygons);
+        return new MultiPolygon<>(polygons);
     }
 
     public static <P extends Position> MultiPolygon<P> mkMultiPolygon(List<Polygon<P>> polygons) {
-        Polygon<P>[] pArr = new Polygon[polygons.size()];
-        return new MultiPolygon<P>(polygons.toArray(pArr));
+        return mkMultiPolygon(polygons.toArray(Geometries::polygonArray));
     }
 
 
-    @SuppressWarnings("unchecked")
     public static <P extends Position> Geometry<P> mkGeometry(Class<?> geometryClass,
                                                               PositionSequence<P> positions,
                                                               CoordinateReferenceSystem<P> crs) {
@@ -242,102 +246,90 @@ public class Geometries {
             throw new IllegalArgumentException("Null argument not allowed");
         }
         if (Point.class.isAssignableFrom(geometryClass)) {
-            return new Point<P>(positions, crs);
+            return new Point<>(positions, crs);
         }
 
         if (LinearRing.class.isAssignableFrom(geometryClass)) {
-            return new LinearRing<P>(positions, crs);
+            return new LinearRing<>(positions, crs);
         }
 
         if (LineString.class.isAssignableFrom(geometryClass)) {
-            return new LineString<P>(positions, crs);
+            return new LineString<>(positions, crs);
         }
 
         throw new IllegalStateException("Unknown Geometry class");
     }
 
-    @SuppressWarnings("unchecked")
+    @SafeVarargs
+    @SuppressWarnings("varargs")
     public static <P extends Position> Geometry<P> mkGeometry(Class<?> geometryClass, Geometry<P>... parts) {
-        if (Polygon.class.isAssignableFrom(geometryClass)) {
-            return new Polygon((LinearRing<P>[]) parts);
+        if (parts == null || parts.length == 0) {
+            throw new IllegalArgumentException("An explicit CRS is required when there are no geometry members");
         }
-        if (MultiLineString.class.isAssignableFrom(geometryClass)) {
-            return new MultiLineString<>((LineString<P>[]) parts);
-        }
-        if (MultiPoint.class.isAssignableFrom(geometryClass)) {
-            return new MultiPoint<>((Point<P>[]) parts);
-        }
-        if (MultiPolygon.class.isAssignableFrom(geometryClass)) {
-            return new MultiPolygon<>((Polygon<P>[]) parts);
-        }
-        if (AbstractGeometryCollection.class.isAssignableFrom(geometryClass)) {
-            return new GeometryCollection<>((Geometry<P>[]) parts);
-        }
-        throw new IllegalStateException("Unknown Geometry class");
-
+        return mkGeometryFromParts(geometryClass, Arrays.asList(parts), AbstractGeometryCollection.class);
     }
 
     public static <Q extends Position> Geometry<Q> mkGeometry(Class<?> geometryClass, CoordinateReferenceSystem<Q> crs) {
         if (Polygon.class.isAssignableFrom(geometryClass)) {
-            return new Polygon<Q>(crs);
+            return new Polygon<>(crs);
         }
         if (MultiLineString.class.isAssignableFrom(geometryClass)) {
-            return new MultiLineString<Q>(crs);
+            return new MultiLineString<>(crs);
         }
         if (MultiPoint.class.isAssignableFrom(geometryClass)) {
-            return new MultiPoint<Q>(crs);
+            return new MultiPoint<>(crs);
         }
         if (MultiPolygon.class.isAssignableFrom(geometryClass)) {
-            return new MultiPolygon<Q>(crs);
+            return new MultiPolygon<>(crs);
         }
         if (GeometryCollection.class.isAssignableFrom(geometryClass)) {
-            return new GeometryCollection<Q>(crs);
+            return new GeometryCollection<>(crs);
         }
         throw new IllegalStateException("Unknown Geometry class");
     }
 
-    @SuppressWarnings("unchecked")
     public static <P extends Position> Geometry<P> mkGeometry(Class<?> geometryClass, List<Geometry<P>> parts) {
+        return mkGeometryFromParts(geometryClass, parts, GeometryCollection.class);
+    }
 
+    private static <P extends Position> Geometry<P> mkGeometryFromParts(Class<?> geometryClass, List<Geometry<P>> parts,
+                                                                        Class<?> collectionBase) {
         if (Polygon.class.isAssignableFrom(geometryClass)) {
-            LinearRing<P>[] rings = (LinearRing<P>[]) (new LinearRing[parts.size()]);
-            int i = 0;
-            for (Geometry<P> part : parts) {
-                rings[i++] = (LinearRing)part;
-            }
-            return new Polygon(rings);
-        }
-
-        if (MultiLineString.class.isAssignableFrom(geometryClass)) {
-            LineString<P>[] ls = (LineString<P>[]) (new LineString[parts.size()]);
-            int i = 0;
-            for (Geometry<P> part : parts) {
-                ls[i++] = (LineString)part;
-            }
-            return new MultiLineString<P>(ls);
+            return mkPolygon(parts.stream().map(part -> (LinearRing<P>) part).toArray(Geometries::ringArray));
         }
         if (MultiPoint.class.isAssignableFrom(geometryClass)) {
-            Point<P>[] ps = (Point<P>[]) (new Point[parts.size()]);
-            int i = 0;
-            for (Geometry<P> part : parts) {
-                ps[i++] = (Point)part;
-            }
-            return new MultiPoint<P>(ps);
+            return mkMultiPoint(parts.stream().map(part -> (Point<P>) part).toArray(Geometries::pointArray));
+        }
+        if (MultiLineString.class.isAssignableFrom(geometryClass)) {
+            return mkMultiLineString(parts.stream().map(part -> (LineString<P>) part).toArray(Geometries::lineArray));
         }
         if (MultiPolygon.class.isAssignableFrom(geometryClass)) {
-            Polygon<P>[] ps = (Polygon<P>[]) (new Polygon[parts.size()]);
-            int i = 0;
-            for (Geometry<P> part : parts) {
-                ps[i++] = (Polygon)part;
-            }
-            return new MultiPolygon<P>(ps);
+            return mkMultiPolygon(parts.stream().map(part -> (Polygon<P>) part).toArray(Geometries::polygonArray));
         }
-
-        if (GeometryCollection.class.isAssignableFrom(geometryClass)) {
+        if (collectionBase.isAssignableFrom(geometryClass)) {
             return mkGeometryCollection(parts);
         }
-
         throw new IllegalStateException("Unknown Geometry class");
+    }
 
+    // Java arrays retain the geometry class at runtime. Callers fill them with members of the same position type P.
+    @SuppressWarnings("unchecked")
+    private static <P extends Position> LinearRing<P>[] ringArray(int size) {
+        return (LinearRing<P>[]) new LinearRing<?>[size];
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <P extends Position> Point<P>[] pointArray(int size) {
+        return (Point<P>[]) new Point<?>[size];
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <P extends Position> LineString<P>[] lineArray(int size) {
+        return (LineString<P>[]) new LineString<?>[size];
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <P extends Position> Polygon<P>[] polygonArray(int size) {
+        return (Polygon<P>[]) new Polygon<?>[size];
     }
 }

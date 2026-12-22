@@ -25,9 +25,8 @@ public class AreaCentroidTest {
     private static final CoordinateReferenceSystem<C2D> crs = CoordinateReferenceSystems.PROJECTED_2D_METER;
     private static final CoordinateReferenceSystem<C3DM> crs3dm = CoordinateReferenceSystems.PROJECTED_3DM_METER;
 
-    @SuppressWarnings("unchecked")
     private static Geometry<C2D> geometry(String wkt) {
-        return (Geometry<C2D>) Wkt.fromWkt(wkt, crs);
+        return Wkt.fromWkt(wkt, crs);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -92,8 +91,7 @@ public class AreaCentroidTest {
 
     @Test
     public void resultHasTheCrsOfTheGeometry() {
-        @SuppressWarnings("unchecked")
-        Geometry<C3DM> polygon = (Geometry<C3DM>) Wkt.fromWkt(
+        Geometry<C3DM> polygon = Wkt.fromWkt(
                 "POLYGON ZM ((0 0 1 2, 4 0 1 2, 4 4 1 2, 0 4 1 2, 0 0 1 2))", crs3dm);
         Point<C3DM> centroid = Centroid.of(polygon);
         assertEquals(crs3dm, centroid.getCoordinateReferenceSystem());
@@ -225,7 +223,7 @@ public class AreaCentroidTest {
             // permuted holes
             List<double[][]> permuted = new ArrayList<>(rings.subList(1, rings.size()));
             Collections.shuffle(permuted, random);
-            permuted.add(0, rings.get(0));
+            permuted.addFirst( rings.getFirst());
             assertEquals(area, Area.of(polygon(permuted)), 0);
             assertArrayEquals(c, Centroid.of2D(polygon(permuted)), 0);
 
@@ -341,17 +339,15 @@ public class AreaCentroidTest {
 
     private static void collectRings(Geometry<?> g, List<double[][]> rings, List<Boolean> holes) {
         if (g.isEmpty()) return;
-        if (g instanceof Polygon) {
-            Polygon<?> p = (Polygon<?>) g;
-            rings.add(coordinates(p.getExteriorRing()));
+        if ( g instanceof Polygon<?> p ) {
+			rings.add(coordinates(p.getExteriorRing()));
             holes.add(false);
             for (int i = 0; i < p.getNumInteriorRing(); i++) {
                 rings.add(coordinates(p.getInteriorRingN(i)));
                 holes.add(true);
             }
-        } else if (g instanceof AbstractGeometryCollection) {
-            AbstractGeometryCollection<?, ?> c = (AbstractGeometryCollection<?, ?>) g;
-            for (int i = 0; i < c.getNumGeometries(); i++) collectRings(c.getGeometryN(i), rings, holes);
+        } else if ( g instanceof AbstractGeometryCollection<?, ?> c ) {
+			for (int i = 0; i < c.getNumGeometries(); i++) collectRings(c.getGeometryN(i), rings, holes);
         }
     }
 
@@ -389,7 +385,7 @@ public class AreaCentroidTest {
     }
 
     private static BigDecimal midpoint(double a, double b) {
-        return new BigDecimal(a).add(new BigDecimal(b)).divide(BigDecimal.valueOf(2));
+        return new BigDecimal(a).add(new BigDecimal(b)).divide( BigDecimal.valueOf(2));
     }
 
     // the sign of num / den - m
@@ -437,7 +433,7 @@ public class AreaCentroidTest {
         rings.add(star(random, ox, oy, size * 0.5, size, 3 + random.nextInt(20), random.nextBoolean()));
         int holes = random.nextInt(3);
         for (int h = 0; h < holes; h++) {
-            double angle = 2 * Math.PI * h / Math.max(1, holes);
+            double angle = 2 * Math.PI * h / holes;
             double hx = ox + 0.2 * size * Math.cos(angle), hy = oy + 0.2 * size * Math.sin(angle);
             rings.add(star(random, hx, hy, 0.02 * size, 0.08 * size, 3 + random.nextInt(8), random.nextBoolean()));
         }
@@ -494,6 +490,6 @@ public class AreaCentroidTest {
             for (int i = 0; i < xs.length; i++) builder.add(xs[i], ys[i]);
             linearRings[r] = new LinearRing<>(builder.toPositionSequence(), crs);
         }
-        return new Polygon<>(linearRings);
+        return Geometries.mkPolygon(linearRings);
     }
 }

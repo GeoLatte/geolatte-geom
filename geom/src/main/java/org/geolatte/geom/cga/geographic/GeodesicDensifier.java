@@ -109,83 +109,91 @@ public final class GeodesicDensifier {
         if (!(f >= 0)) throw new IllegalArgumentException("Prolate ellipsoids are not supported: f = " + f);
     }
 
-    private static final class Densifier {
-        final Frame frame;
-        final double maxLength;
-
-        Densifier(Frame frame, double maxLength) {
-            this.frame = frame;
-            this.maxLength = maxLength;
-        }
+    private record Densifier(Frame frame, double maxLength) {
 
         @SuppressWarnings("unchecked")
-        <P extends Position, G extends Geometry<P>> G densify(G geometry) {
-            if (geometry.isEmpty() || geometry instanceof Point) return geometry;
-            if (geometry instanceof LineString) {
-                PositionSequence<P> positions = geometry.getPositions();
-                PositionSequence<P> densified = densify(positions, geometry.getCoordinateReferenceSystem()
-                        .getPositionClass());
-                if (densified == positions) return geometry;
-                return (G) Geometries.mkGeometry(geometry.getClass(), densified,
-                        geometry.getCoordinateReferenceSystem());
-            }
-            if (geometry instanceof Polygon) {
-                Polygon<P> polygon = (Polygon<P>) geometry;
-                LinearRing<P>[] rings = polygon.components();
-                boolean changed = false;
-                for (int i = 0; i < rings.length; i++) {
-                    LinearRing<P> ring = densify(rings[i]);
-                    changed |= ring != rings[i];
-                    rings[i] = ring;
+            <P extends Position, G extends Geometry<P>> G densify(G geometry) {
+                if ( geometry.isEmpty() || geometry instanceof Point ) {
+                    return geometry;
                 }
-                return changed ? (G) new Polygon<>(rings) : geometry;
-            }
-            AbstractGeometryCollection<P, ?> collection = (AbstractGeometryCollection<P, ?>) geometry;
-            Geometry<P>[] elements = collection.components();
-            boolean changed = false;
-            for (int i = 0; i < elements.length; i++) {
-                Geometry<P> element = densify(elements[i]);
-                changed |= element != elements[i];
-                elements[i] = element;
-            }
-            return changed ? (G) Geometries.mkGeometry(geometry.getClass(), elements) : geometry;
-        }
-
-        <P extends Position> PositionSequence<P> densify(PositionSequence<P> positions, Class<P> positionClass) {
-            int n = positions.size();
-            int dim = positions.getCoordinateDimension();
-            double[] c0 = new double[Math.max(2, dim)], c1 = new double[c0.length], c = new double[c0.length];
-            PositionSequenceBuilder<P> builder = null;
-            positions.getCoordinates(0, c0);
-            double lon0 = frame.longitude(c0[0]), lat0 = frame.latitude(c0[1]);
-            for (int i = 1; i < n; i++) {
-                positions.getCoordinates(i, c1);
-                double lon1 = frame.longitude(c1[0]), lat1 = frame.latitude(c1[1]);
-                GeodesicLine line = frame.geodesic.InverseLine(lat0, lon0, lat1, lon1,
-                        GeodesicMask.LATITUDE | GeodesicMask.LONGITUDE | GeodesicMask.DISTANCE_IN);
-                double length = line.Distance();
-                int pieces = length > maxLength ? (int) Math.ceil(length / maxLength) : 1;
-                if (pieces > 1 && builder == null) {
-                    builder = PositionSequenceBuilders.variableSized(positionClass);
-                    for (int j = 0; j < i; j++) builder.add(positions.getPositionN(j));
-                }
-                if (builder != null) {
-                    for (int k = 1; k < pieces; k++) {
-                        double fraction = (double) k / pieces;
-                        GeodesicData r = line.Position(length * fraction,
-                                GeodesicMask.LATITUDE | GeodesicMask.LONGITUDE);
-                        c[0] = r.lon2 / frame.toDegrees;
-                        c[1] = r.lat2 / frame.toDegrees;
-                        for (int d = 2; d < dim; d++) c[d] = c0[d] + (c1[d] - c0[d]) * fraction;
-                        builder.add(c);
+                if ( geometry instanceof LineString ) {
+                    PositionSequence<P> positions = geometry.getPositions();
+                    PositionSequence<P> densified = densify(
+                            positions, geometry.getCoordinateReferenceSystem()
+                                    .getPositionClass()
+                    );
+                    if ( densified == positions ) {
+                        return geometry;
                     }
-                    builder.add(positions.getPositionN(i));
+                    return (G) Geometries.mkGeometry(
+                            geometry.getClass(), densified,
+                            geometry.getCoordinateReferenceSystem()
+                    );
                 }
-                System.arraycopy(c1, 0, c0, 0, c0.length);
-                lon0 = lon1;
-                lat0 = lat1;
+                if ( geometry instanceof Polygon<P> polygon ) {
+                    LinearRing<P>[] rings = polygon.components();
+                    boolean changed = false;
+                    for ( int i = 0; i < rings.length; i++ ) {
+                        LinearRing<P> ring = densify( rings[i] );
+                        changed |= ring != rings[i];
+                        rings[i] = ring;
+                    }
+                    return changed ? (G) Geometries.mkPolygon( rings ) : geometry;
+                }
+                AbstractGeometryCollection<P, ?> collection = (AbstractGeometryCollection<P, ?>) geometry;
+                Geometry<P>[] elements = collection.components();
+                boolean changed = false;
+                for ( int i = 0; i < elements.length; i++ ) {
+                    Geometry<P> element = densify( elements[i] );
+                    changed |= element != elements[i];
+                    elements[i] = element;
+                }
+                return changed ? (G) Geometries.mkGeometry( geometry.getClass(), elements ) : geometry;
             }
-            return builder == null ? positions : builder.toPositionSequence();
+
+            <P extends Position> PositionSequence<P> densify(PositionSequence<P> positions, Class<P> positionClass) {
+                int n = positions.size();
+                int dim = positions.getCoordinateDimension();
+                double[] c0 = new double[Math.max( 2, dim )], c1 = new double[c0.length], c = new double[c0.length];
+                PositionSequenceBuilder<P> builder = null;
+                positions.getCoordinates( 0, c0 );
+                double lon0 = frame.longitude( c0[0] ), lat0 = frame.latitude( c0[1] );
+                for ( int i = 1; i < n; i++ ) {
+                    positions.getCoordinates( i, c1 );
+                    double lon1 = frame.longitude( c1[0] ), lat1 = frame.latitude( c1[1] );
+                    GeodesicLine line = frame.geodesic.InverseLine(
+                            lat0, lon0, lat1, lon1,
+                            GeodesicMask.LATITUDE | GeodesicMask.LONGITUDE | GeodesicMask.DISTANCE_IN
+                    );
+                    double length = line.Distance();
+                    int pieces = length > maxLength ? (int) Math.ceil( length / maxLength ) : 1;
+                    if ( pieces > 1 && builder == null ) {
+                        builder = PositionSequenceBuilders.variableSized( positionClass );
+                        for ( int j = 0; j < i; j++ ) {
+                            builder.add( positions.getPositionN( j ) );
+                        }
+                    }
+                    if ( builder != null ) {
+                        for ( int k = 1; k < pieces; k++ ) {
+                            double fraction = (double) k / pieces;
+                            GeodesicData r = line.Position(
+                                    length * fraction,
+                                    GeodesicMask.LATITUDE | GeodesicMask.LONGITUDE
+                            );
+                            c[0] = r.lon2 / frame.toDegrees;
+                            c[1] = r.lat2 / frame.toDegrees;
+                            for ( int d = 2; d < dim; d++ ) {
+                                c[d] = c0[d] + (c1[d] - c0[d]) * fraction;
+                            }
+                            builder.add( c );
+                        }
+                        builder.add( positions.getPositionN( i ) );
+                    }
+                    System.arraycopy( c1, 0, c0, 0, c0.length );
+                    lon0 = lon1;
+                    lat0 = lat1;
+                }
+                return builder == null ? positions : builder.toPositionSequence();
+            }
         }
-    }
 }

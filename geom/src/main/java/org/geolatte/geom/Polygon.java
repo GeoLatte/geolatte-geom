@@ -31,7 +31,7 @@ import java.util.Iterator;
  * hole in the <code>Polygon</code>.
  *
  * <p>The exterior boundary <code>LinearRing</code> defines the "top" of the surface which is the side of the surface
- * from which the exterior boundary appears to traverse the boundary in a counter clockwise direction. The interior
+ * from which the exterior boundary appears to traverse the boundary in a counterclockwise direction. The interior
  * <code>LinearRing</code>s will have the opposite orientation and appear as clockwise when viewed from the "top".</p>
  *
  * <p>The rules that define valid <code>Polygon</code>s are as follows</p>
@@ -48,164 +48,181 @@ import java.util.Iterator;
  * </ol>
  *
  * @author Karel Maesen, Geovise BVBA
- *         creation-date: 4/14/11
+ * creation-date: 4/14/11
  */
 public class Polygon<P extends Position> extends Geometry<P> implements Polygonal<P>, Complex<P, LinearRing<P>> {
 
 
-    private final LinearRing<P>[] rings;
-    
+	private final LinearRing<P>[] rings;
 
-    @SuppressWarnings("unchecked")
-    public Polygon(CoordinateReferenceSystem<P> crs) {
-        super(crs);
-        rings = (LinearRing<P>[])new LinearRing[0];
-    }
 
-    /**
-     * Creates a <code>Polygon</code> with no holes, and having the specified <code>PositionSequence</code> as exterior boundary
-     *
-     * @param positionSequence the <code>PositionSequence</code> representing the exterior boundary
-     * @throws IllegalArgumentException when the specified <code>PositionSequence</code> does not form a
-     *                                  <code>LinearRing</code> (i.e., is empty or not closed).
-     */
-    @SuppressWarnings("unchecked")
-    public Polygon(PositionSequence<P> positionSequence, CoordinateReferenceSystem<P> crs) {
-        this(new LinearRing<P>(positionSequence, crs));
-    }
+	@SuppressWarnings("unchecked")
+	public Polygon(CoordinateReferenceSystem<P> crs) {
+		super( crs );
+		rings = (LinearRing<P>[]) new LinearRing[0];
+	}
 
-    /**
-     * Creates a <code>Polygon</code> with the specified array of exterior and interior boundaries.
-     *
-     * @param rings the array of the <code>Polygon</code>'s boundaries: the first element is the exterior boundary, all subsequent rings represent
-     *              interior boundaries.
-     * @throws IllegalArgumentException when the specified <code>PositionSequence</code> does not form a
-     *                                  <code>LinearRing</code> (i.e., is empty or not closed).
-     */
-    public Polygon(LinearRing<P>... rings) {
-        super(nestPositionSequences(rings), getCrs(rings));
-        checkRings(rings);
-        this.rings = Arrays.copyOf(rings, rings.length);
-    }
+	/**
+	 * Creates a <code>Polygon</code> with no holes, and having the specified <code>PositionSequence</code> as exterior boundary
+	 *
+	 * @param positionSequence the <code>PositionSequence</code> representing the exterior boundary
+	 * @throws IllegalArgumentException when the specified <code>PositionSequence</code> does not form a
+	 *                                  <code>LinearRing</code> (i.e., is empty or not closed).
+	 */
+	public Polygon(PositionSequence<P> positionSequence, CoordinateReferenceSystem<P> crs) {
+		this( new LinearRing<>( positionSequence, crs ) );
+	}
 
-    private void checkRings(LinearRing<P>[] rings) {
-        CoordinateReferenceSystem<P> crs = getCrs(rings);
-        for (LinearRing<P> ring : rings) {
-            checkLinearRing(ring, crs);
+	/**
+	 * Creates a polygon with the specified exterior ring and optional interior rings.
+	 * Use {@link #Polygon(CoordinateReferenceSystem)} to create an empty polygon.
+	 *
+	 * @param exteriorRing  the exterior boundary
+	 * @param interiorRings the boundaries of the holes, in order
+	 * @throws IllegalArgumentException if a ring is null or empty, or the rings have different CRSs
+	 */
+	@SafeVarargs
+	public Polygon(LinearRing<P> exteriorRing, LinearRing<P>... interiorRings) {
+		this( collectRings( exteriorRing, interiorRings ) );
+	}
+
+	private Polygon(LinearRing<P>[] rings) {
+		super( nestPositionSequences( rings ), rings[0].getCoordinateReferenceSystem() );
+		this.rings = rings;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <P extends Position> LinearRing<P>[] collectRings(
+			LinearRing<P> exteriorRing,
+			LinearRing<P>[] interiorRings) {
+		if ( exteriorRing == null || exteriorRing.isEmpty() ) {
+			throw new IllegalArgumentException( "A polygon requires a non-empty exterior ring." );
+		}
+        if ( interiorRings == null ) {
+            throw new IllegalArgumentException( "Null interior ring array." );
         }
-    }
-
-    private void checkLinearRing(LinearRing<P> ring, CoordinateReferenceSystem<P> crs) {
-        if (ring == null) throw new IllegalArgumentException("NULL linear ring is not valid.");
-        if (ring.isEmpty()) throw new IllegalArgumentException("Empty linear ring is not valid.");
-        if (!ring.getCoordinateReferenceSystem().equals(crs)) throw new IllegalArgumentException("Linear ring with different CRS than exterior boundary.");
-    }
-
-    /**
-     * Returns the exterior boundary of this <code>Polygon</code>.
-     *
-     * @return a <code>LinearRing</code> representing the exterior boundary of this <code>Polygon</code>.
-     */
-    public LinearRing<P> getExteriorRing() {
-        return this.isEmpty() ?
-                new LinearRing<P>(getPositions(), getCoordinateReferenceSystem()) :
-                this.rings[0];
-    }
-
-    /**
-     * returns the number of interior boundaries.
-     *
-     * @return the number of interior boundaries
-     */
-    public int getNumInteriorRing() {
-        return this.isEmpty() ?
-                0 :
-                this.rings.length - 1;
-    }
-
-    /**
-     * Returns the specified interior ring.
-     *
-     * @param index the (zero-based) position of the interior boundary in the list of interior boundaries.
-     * @return the <code>LinearRing</code> at the position specified by the parameter index.
-     */
-    public LinearRing<P> getInteriorRingN(int index) {
-        if (index < 0 || index >= getNumInteriorRing()) {
-            throw new IndexOutOfBoundsException(String.format(
-                    "Index %d out of bounds for a polygon with %d interior rings", index, getNumInteriorRing()));
-        }
-        return this.rings[index + 1];
-    }
-
-
-    @Override
-    public int getDimension() {
-        return isEmpty() ? -1 : 2;
-    }
-
-    @Override
-    public GeometryType getGeometryType() {
-        return GeometryType.POLYGON;
-    }
-
-    /**
-     * Returns an <code>Iterator</code> over the boundaries of this <code>Polygon</code>.
-     *
-     * <p>The boundaries are returned in order, with the first element being the exterior boundary.</p>
-     *
-     * @return an <code>Iterator</code> over the boundaries of this <code>Polygon</code>.
-     */
-    public Iterator<LinearRing<P>> iterator() {
-        return new Iterator<LinearRing<P>>() {
-            private int index = 0;
-
-            @Override
-            public boolean hasNext() {
-                return index < rings.length;
+		LinearRing<P>[] rings = (LinearRing<P>[]) new LinearRing<?>[1 + interiorRings.length];
+		rings[0] = exteriorRing;
+		for ( int i = 0; i < interiorRings.length; i++ ) {
+			LinearRing<P> ring = interiorRings[i];
+            if ( ring == null || ring.isEmpty() ) {
+                throw new IllegalArgumentException(
+                        "Interior rings must be non-empty." );
             }
+			if ( !ring.getCoordinateReferenceSystem().equals( exteriorRing.getCoordinateReferenceSystem() ) ) {
+				throw new IllegalArgumentException( "Linear ring with different CRS than exterior boundary." );
+			}
+			rings[i + 1] = ring;
+		}
+		return rings;
+	}
 
-            @Override
-            public LinearRing<P> next() {
-                return rings[index++];
-            }
+	/**
+	 * Returns the exterior boundary of this <code>Polygon</code>.
+	 *
+	 * @return a <code>LinearRing</code> representing the exterior boundary of this <code>Polygon</code>.
+	 */
+	public LinearRing<P> getExteriorRing() {
+		return this.isEmpty() ?
+				new LinearRing<>( getPositions(), getCoordinateReferenceSystem() ) :
+				this.rings[0];
+	}
 
-            @Override
-            public void remove() {
-                throw new UnsupportedOperationException();
-            }
-        };
-    }
+	/**
+	 * returns the number of interior boundaries.
+	 *
+	 * @return the number of interior boundaries
+	 */
+	public int getNumInteriorRing() {
+		return this.isEmpty() ?
+				0 :
+				this.rings.length - 1;
+	}
 
-    @Override
-    public void accept(GeometryVisitor<P> visitor) {
-        visitor.visit(this);
-        //TODO visit the individual rings
-    }
+	/**
+	 * Returns the specified interior ring.
+	 *
+	 * @param index the (zero-based) position of the interior boundary in the list of interior boundaries.
+	 * @return the <code>LinearRing</code> at the position specified by the parameter index.
+	 */
+	public LinearRing<P> getInteriorRingN(int index) {
+		if ( index < 0 || index >= getNumInteriorRing() ) {
+			throw new IndexOutOfBoundsException( String.format(
+					"Index %d out of bounds for a polygon with %d interior rings", index, getNumInteriorRing() ) );
+		}
+		return this.rings[index + 1];
+	}
 
-    @Override
-    public int getNumGeometries() {
-        return rings.length;
-    }
 
-    @Override
-    public Class<? extends Geometry> getComponentType() {
-        return LinearRing.class;
-    }
+	@Override
+	public int getDimension() {
+		return isEmpty() ? -1 : 2;
+	}
 
-    /**
-     * Returns the components
-     *
-     * @return an array containing all component objects
-     */
-    @Override
-    public LinearRing<P>[] components() {
-        return Arrays.copyOf(this.rings, this.rings.length);
-    }
+	@Override
+	public GeometryType getGeometryType() {
+		return GeometryType.POLYGON;
+	}
 
-    @Override
-    @SuppressWarnings("unchecked")
-    public <Q extends Position> Polygon<Q> as(Class<Q> castToType){
-        checkCast(castToType);
-        return (Polygon<Q>)this;
-    }
+	/**
+	 * Returns an <code>Iterator</code> over the boundaries of this <code>Polygon</code>.
+	 *
+	 * <p>The boundaries are returned in order, with the first element being the exterior boundary.</p>
+	 *
+	 * @return an <code>Iterator</code> over the boundaries of this <code>Polygon</code>.
+	 */
+	public Iterator<LinearRing<P>> iterator() {
+		return new Iterator<>() {
+			private int index = 0;
+
+			@Override
+			public boolean hasNext() {
+				return index < rings.length;
+			}
+
+			@Override
+			public LinearRing<P> next() {
+				return rings[index++];
+			}
+
+			@Override
+			public void remove() {
+				throw new UnsupportedOperationException();
+			}
+		};
+	}
+
+	@Override
+	public void accept(GeometryVisitor<P> visitor) {
+		visitor.visit( this );
+		//TODO visit the individual rings
+	}
+
+	@Override
+	public int getNumGeometries() {
+		return rings.length;
+	}
+
+	@Override
+	@SuppressWarnings("rawtypes")
+	public Class<? extends Geometry> getComponentType() {
+		return LinearRing.class;
+	}
+
+	/**
+	 * Returns the components
+	 *
+	 * @return an array containing all component objects
+	 */
+	@Override
+	public LinearRing<P>[] components() {
+		return Arrays.copyOf( this.rings, this.rings.length );
+	}
+
+	@Override
+	@SuppressWarnings("unchecked")
+	public <Q extends Position> Polygon<Q> as(Class<Q> castToType) {
+		checkCast( castToType );
+		return (Polygon<Q>) this;
+	}
 }

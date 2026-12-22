@@ -13,7 +13,7 @@ import java.util.Stack;
 public class TransformVisitor<P extends Position, Q extends Position> implements GeometryVisitor<P> {
 
     final private TransformOperation<P, Q> operation;
-    private Stack<Geometry<Q>> transformed = new Stack<>();
+    private final Stack<Geometry<Q>> transformed = new Stack<>();
 
     public TransformVisitor(TransformOperation<P, Q> op) {
         this.operation = op;
@@ -27,7 +27,7 @@ public class TransformVisitor<P extends Position, Q extends Position> implements
     }
 
     public TransformVisitor<Q,P> reversed(){
-        return new TransformVisitor(this.operation.reversed());
+        return new TransformVisitor<>( this.operation.reversed());
     }
 
     @Override
@@ -63,9 +63,9 @@ public class TransformVisitor<P extends Position, Q extends Position> implements
             for (LinearRing<P> ring: polygon.components()) {
                 ConvertingVisitor llv = new ConvertingVisitor( ring.getNumPositions());
                 ring.getPositions().accept(llv);
-                rings[idx++] = new LinearRing<Q>(llv.build(), operation.getTarget());
+                rings[idx++] = new LinearRing<>(llv.build(), operation.getTarget());
             }
-            transformed.push(new Polygon<>(rings));
+            transformed.push(Geometries.mkPolygon(rings));
         }
     }
 
@@ -83,7 +83,9 @@ public class TransformVisitor<P extends Position, Q extends Position> implements
             parts.add(popped);
         }
         Collections.reverse(parts);
-        transformed.push(Geometries.mkGeometry(collection.getClass(), parts));
+        transformed.push(parts.isEmpty()
+                ? Geometries.mkGeometry(collection.getClass(), operation.getTarget())
+                : Geometries.mkGeometry(collection.getClass(), parts));
     }
 
     public Geometry<Q> getTransformed() {

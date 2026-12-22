@@ -13,12 +13,18 @@ import static org.geolatte.geom.crs.CoordinateReferenceSystems.*;
  *
  */
 public class TestTransformVisitorExt {
-    private CoordinateReferenceSystem<C2D> source = PROJECTED_2D_METER;
-    private CoordinateReferenceSystem<C3DM> target = PROJECTED_3DM_METER;
+    private final CoordinateReferenceSystem<C2D> source = PROJECTED_2D_METER;
+    private final CoordinateReferenceSystem<C3DM> target = PROJECTED_3DM_METER;
 
-    private TransformOperation<C2D, C3DM> op = TransformOperations.from(source, target);
-    private TransformVisitor<C2D, C3DM> visitor = new TransformVisitor<>(op);
-    private TransformVisitor<C3DM, C2D> invisitor = new TransformVisitor<>(op.reversed());
+    private final TransformOperation<C2D, C3DM> op = TransformOperations.from( source, target);
+    private final TransformVisitor<C2D, C3DM> visitor = new TransformVisitor<>( op);
+    private final TransformVisitor<C3DM, C2D> invisitor = new TransformVisitor<>( op.reversed());
+
+    @Test
+    public void emptyCollectionUsesTargetCrs() {
+        new MultiLineString<>(source).accept(visitor);
+        org.junit.Assert.assertEquals(new MultiLineString<>(target), visitor.getTransformed());
+    }
 
     @Test
     public void testTransformLineString() {

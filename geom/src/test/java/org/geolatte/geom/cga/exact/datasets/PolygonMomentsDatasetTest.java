@@ -262,14 +262,9 @@ public class PolygonMomentsDatasetTest {
             List<LinearRing<C2D>> rings = new ArrayList<>();
             rings.add(shells.get(i));
             if (i == 0) rings.addAll(holes);
-            polygons.add(polygon(rings));
+            polygons.add(Geometries.mkPolygon(rings));
         }
         return polygons;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Polygon<C2D> polygon(List<LinearRing<C2D>> rings) {
-        return new Polygon<>(rings.toArray(new LinearRing[0]));
     }
 
     @SuppressWarnings("unchecked")

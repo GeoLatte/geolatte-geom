@@ -25,8 +25,6 @@ import org.geolatte.geom.codec.Wkb;
 import org.geolatte.geom.codec.WkbEncoder;
 import org.geolatte.geom.codec.Wkt;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.CoordinateReferenceSystems;
-import org.geolatte.geom.crs.CrsRegistry;
 
 import java.io.*;
 import java.lang.reflect.Array;
@@ -133,11 +131,9 @@ public abstract class Geometry<P extends Position> implements Serializable {
         return new NestedPositionSequence<>(sequences);
     }
 
-    @SuppressWarnings("unchecked")
     protected static <T extends Position> CoordinateReferenceSystem<T> getCrs(Geometry<T>[] geometries) {
         if (geometries == null || geometries.length == 0) {
-            return (CoordinateReferenceSystem<T>)CrsRegistry.getCoordinateReferenceSystemForEPSG(-1,
-                    CoordinateReferenceSystems.PROJECTED_2D_METER);
+            throw new IllegalArgumentException("An explicit CRS is required when there are no geometry members");
         }
         return geometries[0].getCoordinateReferenceSystem();
     }

@@ -27,11 +27,10 @@ public final class Reverse {
             return (G) Geometries.mkGeometry(geometry.getClass(), geometry.getPositions().reverse(),
                     geometry.getCoordinateReferenceSystem());
         }
-        if (geometry instanceof Polygon) {
-            Polygon<P> polygon = (Polygon<P>) geometry;
-            LinearRing<P>[] rings = polygon.components();
+        if ( geometry instanceof Polygon<P> polygon ) {
+			LinearRing<P>[] rings = polygon.components();
             for (int i = 0; i < rings.length; i++) rings[i] = of(rings[i]);
-            return (G) new Polygon<>(rings);
+            return (G) Geometries.mkPolygon(rings);
         }
         AbstractGeometryCollection<P, ?> collection = (AbstractGeometryCollection<P, ?>) geometry;
         Geometry<P>[] elements = collection.components();

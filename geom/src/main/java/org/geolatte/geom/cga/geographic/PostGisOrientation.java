@@ -63,12 +63,10 @@ public final class PostGisOrientation {
         return (G) orient(geometry, frame);
     }
 
-    @SuppressWarnings("unchecked")
     private static <P extends Position> Geometry<P> orient(Geometry<P> geometry, Frame frame) {
         if (geometry.isEmpty()) return geometry;
-        if (geometry instanceof Polygon) {
-            Polygon<P> polygon = (Polygon<P>) geometry;
-            LinearRing<P>[] rings = polygon.components();
+        if ( geometry instanceof Polygon<P> polygon ) {
+			LinearRing<P>[] rings = polygon.components();
             boolean changed = false;
             for (int i = 0; i < rings.length; i++) {
                 double turning = turning(rings[i], frame);
@@ -79,11 +77,10 @@ public final class PostGisOrientation {
                     changed = true;
                 }
             }
-            return changed ? new Polygon<>(rings) : polygon;
+            return changed ? Geometries.mkPolygon(rings) : polygon;
         }
-        if (geometry instanceof AbstractGeometryCollection) {
-            AbstractGeometryCollection<P, ?> collection = (AbstractGeometryCollection<P, ?>) geometry;
-            Geometry<P>[] elements = collection.components();
+        if ( geometry instanceof AbstractGeometryCollection<P, ?> collection ) {
+			Geometry<P>[] elements = collection.components();
             Geometry<P>[] oriented = elements.clone();
             boolean changed = false;
             for (int i = 0; i < elements.length; i++) {

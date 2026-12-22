@@ -50,6 +50,13 @@ keeps working without changes, but some results differ, and two interfaces have 
     NaN and infinite bounds raise `IllegalArgumentException`. This also applies to `Geometry.getBoundingBox()`
     when a position has a non-finite ordinate, including a missing Z or M. Use `getEnvelope()` for an extent in X and Y alone.
 
+16. When creating a polygon or collection with zero members, pass the CRS explicitly, for example
+    `new Polygon<>(crs)`. The ring constructor now requires an exterior ring, as in
+    `new Polygon<>(shell, hole1, hole2)`. Recompile callers of the old varargs constructor.
+    For an array or list of rings, use `Geometries.mkPolygon(rings)`. An empty ring array or list
+    passed to that factory raises `IllegalArgumentException`, as does a zero-member collection
+    constructed without a CRS.
+
 ## `ProjectedGeometryOperations` has new methods
 
 The interface has six new abstract methods:

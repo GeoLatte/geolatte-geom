@@ -43,6 +43,7 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
      * Constructs a <code>GeometryCollection</code> from the specified <code>Geometry</code>s.
      *
      * @param geometries the <code>Geometry</code>s that are the elements of the constructed <code>GeometryCollection</code>.
+     * @throws IllegalArgumentException if no members are supplied. Use the CRS constructor for an empty collection.
      */
     @SafeVarargs
     public AbstractGeometryCollection(G... geometries) {
