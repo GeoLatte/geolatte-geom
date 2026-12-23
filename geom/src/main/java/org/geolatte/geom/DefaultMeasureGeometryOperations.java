@@ -104,7 +104,7 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
                     measuredVariant.getPositionClass().getName(),
                     positionTypeMarker.getName()));
         }
-        Geometry<M> measured = Geometry.forceToCrs(geometry, measuredVariant);
+        Geometry<M> measured = geometry.toCrs(measuredVariant);
         if (measured.isEmpty()) return measured;
 
         double start = keepBeginMeasure ? measured.getPositionN(0).getM() : 0;

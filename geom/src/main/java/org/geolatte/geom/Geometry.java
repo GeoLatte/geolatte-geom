@@ -50,59 +50,6 @@ public abstract class Geometry<P extends Position> implements Serializable {
 
 
     /**
-     * Creates a new {@code Geometry} with the positions from the specified geometry and having the specified
-     * {@code CoordinateReferenceSystem}.
-     * When forcing from a smaller to a larger coordinate dimension, the coordinateValue specified will be used
-     * for filling the missing coordinate values.
-     *
-     * @throws IllegalArgumentException if non-empty positions have incompatible units on a retained axis
-     * @param geometry source {@code Geometry} that supplies the {@code Position}s for the returned {@code Geometry}
-     * @param crs the {@code CoordinateReferenceSystem} for the returned {@code Geometry}
-     * @param coordinateValue the default to fill in when for missing coordinate values (if any)
-     * @param <Q> the {@code Position} type for the returned Geometry*
-     * @return a {@code Geometry} with the positions of the specified geometry and having
-     * the specified {@code CoordinateReferenceSystem}
-     */
-    @SuppressWarnings("unchecked")
-    public static <Q extends Position> Geometry<Q> forceToCrs(Geometry<?> geometry, CoordinateReferenceSystem<Q> crs, double coordinateValue) {
-        if (crs == null || geometry == null) return (Geometry<Q>) geometry;
-        if (crs.equals(geometry.getCoordinateReferenceSystem())) return (Geometry<Q>) geometry;
-        if (!(geometry instanceof Complex<?, ?> complex)) {
-			PositionSequence<Q> positions = Positions.copy(geometry.getPositions(), Positions.getFactoryFor(crs), coordinateValue);
-            return Geometries.mkGeometry(geometry.getClass(), positions, crs);
-        } else {
-            if (complex.getNumGeometries() == 0) {
-                return Geometries.mkGeometry(complex.getClass(), crs);
-            }
-            Geometry<Q>[] targetParts = (Geometry<Q>[]) Array.newInstance(
-                    complex.getComponentType(), complex.getNumGeometries()
-            );
-            int idx = 0;
-            for (Geometry<?> part : complex) {
-                targetParts[idx++] = forceToCrs(part, crs);
-            }
-            return Geometries.mkGeometry(complex.getClass(), targetParts);
-        }
-    }
-
-    /**
-     * Creates a new {@code Geometry} with the positions from the specified geometry and having the specified
-     * {@code CoordinateReferenceSystem}.
-     * When forcing from a smaller to a larger coordinate dimension, the NaN will be used for the missing coordinate
-     * values.
-     *
-     * @throws IllegalArgumentException if non-empty positions have incompatible units on a retained axis
-     * @param geometry source {@code Geometry} that supplies the {@code Position}s for the returned {@code Geometry}
-     * @param crs the {@code CoordinateReferenceSystem} for the returned {@code Geometry}
-     * @param <Q> the {@code Position} type for the returned Geometry*
-     * @return a {@code Geometry} with the positions of the specified geometry and having
-     * the specified {@code CoordinateReferenceSystem}
-     */
-    public static <Q extends Position> Geometry<Q> forceToCrs(Geometry<?> geometry, CoordinateReferenceSystem<Q> crs) {
-        return forceToCrs(geometry, crs, Double.NaN);
-    }
-
-    /**
      * Creates an empty Geometry
      *
      * @param crs the CoordinateReferenceSystem to use
@@ -327,18 +274,43 @@ public abstract class Geometry<P extends Position> implements Serializable {
     public abstract int getDimension();
 
     /**
-     * Returns a copy of this Geometry, but with the specified Coordinate Reference System.
-     * This does <em>not</em> transform the coordinate values.
-     * <p>
-     * See {@link Geometry#forceToCrs}
-     * </p>
-     * @param crs the CRS for the returned Geometry
-     * @param defaultCoordinateValue default value used in case the coordinate dimension is expanded
-     * @param <Q>  Position type of the result
-     * @return a copy of this Geometry with the specified Coordinate Reference System
+     * Copies the stored ordinates into the target CRS, filling new axes with NaN.
+     * See {@link #toCrs(CoordinateReferenceSystem, double)} for unit requirements.
+     *
+     * @param crs target CRS
+     * @param <Q> target position type
+     * @return the geometry in the target CRS, or this instance for an equal or null CRS
      */
+    public <Q extends Position> Geometry<Q> toCrs(CoordinateReferenceSystem<Q> crs) {
+        return toCrs(crs, Double.NaN);
+    }
+
+    /**
+     * Copies this geometry's ordinates into the target CRS without transforming them.
+     * Missing axes receive the supplied value throughout the geometry, including polygon
+     * rings and collection members. Axes absent from the target are dropped.
+     *
+     * @param crs target CRS
+     * @param defaultCoordinateValue value for each newly added axis
+     * @param <Q> target position type
+     * @return the geometry in the target CRS, or this instance for an equal or null CRS
+     * @throws IllegalArgumentException if retained axes have incompatible units or the
+     *         copied coordinates are outside the target domain
+     */
+    @SuppressWarnings("unchecked")
     public <Q extends Position> Geometry<Q> toCrs(CoordinateReferenceSystem<Q> crs, double defaultCoordinateValue) {
-        return forceToCrs(this, crs, defaultCoordinateValue);
+        if (crs == null || crs.equals(getCoordinateReferenceSystem())) return (Geometry<Q>) this;
+        if (!(this instanceof Complex<?, ?> complex)) {
+            var copied = Positions.copy(getPositions(), Positions.getFactoryFor(crs), defaultCoordinateValue);
+            return Geometries.mkGeometry(getClass(), copied, crs);
+        }
+        if (complex.getNumGeometries() == 0) return Geometries.mkGeometry(getClass(), crs);
+        Geometry<Q>[] parts = (Geometry<Q>[]) Array.newInstance(complex.getComponentType(), complex.getNumGeometries());
+        int index = 0;
+        for (Geometry<?> part : complex) {
+            parts[index++] = part.toCrs(crs, defaultCoordinateValue);
+        }
+        return Geometries.mkGeometry(getClass(), parts);
     }
 
     /**

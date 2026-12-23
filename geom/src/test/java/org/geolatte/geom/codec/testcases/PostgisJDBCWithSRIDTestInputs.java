@@ -61,7 +61,7 @@ public class PostgisJDBCWithSRIDTestInputs extends WktWkbCodecTestBase {
         } else {
             crs = WGS84;
         }
-        return Geometry.forceToCrs(base.getExpected(testCase), crs);
+        return base.getExpected(testCase).toCrs(crs);
 
     }
 

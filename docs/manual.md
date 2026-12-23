@@ -273,15 +273,15 @@ Geometry<?> decoded = Wkt.fromWkt("SRID=4326;POINT(4.35 50.85)");
 Geometry<G2D> geometry = decoded.as(G2D.class);
 ```
 
-`toCrs(crs, defaultValue)` and the static `Geometry.forceToCrs(geometry, crs, defaultValue)` return a copy of a
-geometry with a different coordinate reference system, **without transforming the coordinates**. Use them to
+`geometry.toCrs(crs, defaultValue)` returns a copy of a
+geometry with a different coordinate reference system, **without transforming the coordinates**. Use it to
 relabel a geometry, or to add or drop coordinate axes; new axes are filled with the default value. To actually
 convert coordinates between systems, see [Coordinate transformations](#coordinate-transformations).
 
 ```java
 Point<G2D> pnt = point(WGS84, g(4.35, 50.85));
 CoordinateReferenceSystem<G3D> wgs84Z = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
-Geometry<G3D> pntZ = Geometry.forceToCrs(pnt, wgs84Z, 10.0);
+Geometry<G3D> pntZ = pnt.toCrs(wgs84Z, 10.0);
 // SRID=4326;POINT(4.35 50.85 10)
 ```
 

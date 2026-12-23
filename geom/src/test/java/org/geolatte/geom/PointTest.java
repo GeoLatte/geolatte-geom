@@ -121,8 +121,8 @@ public class PointTest {
 
     @Test
     public void missingMeasuresCompareEqualAndHashEqually() {
-        var first = Geometry.forceToCrs(point2D, crsM);
-        var second = Geometry.forceToCrs(point2D, crsM);
+        var first = point2D.toCrs(crsM);
+        var second = point2D.toCrs(crsM);
         assertEquals(Double.NaN, first.getPositionN(0).getM(), 0.0);
         assertEquals(first, second);
         assertEquals(first.hashCode(), second.hashCode());

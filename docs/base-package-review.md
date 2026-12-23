@@ -104,7 +104,7 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 | `PositionSequence.clone()`, `splitIterator()`, `toList()` | Immutable sequences can be shared and Java provides standard traversal and list collection APIs. | Removed. Use `spliterator()` and `stream().toList()`. |
 | `FixedSizePositionSequenceBuilder`, `VariableSizePositionSequenceBuilder`, `AbstractPositionSequenceBuilder` | Three classes duplicated packed coordinate storage management. | Consolidated into one packed builder. The fixed-size factory retains its exact-count contract and the variable-size factory grows as needed. |
 | `Point(Point)`, `LineString(LineString)` | Copy constructors for immutable objects. | Removed. The line-to-ring constructor uses the existing positions and CRS and validates the ring. |
-| `Geometry.forceToCrs` (static) and `Geometry.toCrs` (instance) | Two entry points for the same operation. | Keep one. |
+| `Geometry.forceToCrs` (static) and `Geometry.toCrs` (instance) | Two entry points for the same operation. | Retained the instance method with default and explicit fill overloads. |
 | `Position.getCoordinate(axis, crs)` | Deprecated. | Remove in 2.0. |
 | `Position` constructor | The original constructor contained a dead fill of a zero-length array. | **Done.** Empty positions share a zero-length array. Non-empty horizontal ordinates are validated in their native units. |
 | `GeometryType.CURVE`, `SURFACE` and the commented-out constants | Never used. The `camelCased` field is not final. | Remove them, or model them properly. |
@@ -171,8 +171,8 @@ decision to raise the library's minimum Java version.
 2. **Pattern-matching `switch` over the sealed types.** This replaces:
    - type dispatch in `GeometryVisitor`, if the Java baseline is raised and collection traversal is preserved;
    - the `Class<?>`/`isAssignableFrom` dispatch in the four `Geometries.mkGeometry` overloads, with their fragile
-     casts of generic arrays (used by `forceToCrs` and `cga.Reverse`);
-   - `Geometry.forceToCrs`;
+     casts of generic arrays (used by `toCrs` and `cga.Reverse`);
+   - `Geometry.toCrs`;
    - `Geometries.mkEmptyGeometry` (as a switch expression).
 3. **Records.**
    - `LineSegment(P start, P end)`, which also gives it the equals/hashCode it lacks now.

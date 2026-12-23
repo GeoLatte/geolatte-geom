@@ -133,7 +133,11 @@ as XY-only equality, supply your own predicate.
 
 ## Copying, transforming and serializing CRS-aware geometries
 
-`Geometry.forceToCrs` copies ordinates and requires compatible units on retained axes. Use a
+Replace `Geometry.forceToCrs(geometry, crs)` with `geometry.toCrs(crs)`. If the source can be null,
+use `geometry == null ? null : geometry.toCrs(crs)` to preserve the former null result.
+Use `geometry.toCrs(crs, fill)` for an explicit fill value. It applies to newly added axes
+in every component, including polygon rings. The default fill is NaN.
+The method copies ordinates and requires compatible units on retained axes. Use a
 coordinate transformation to change units. Forward and reverse transforms expect positions in the
 corresponding source and target units. Pass coordinates in the geographic CRS’s native angular units
 and remove any manual conversion to degrees that previously compensated for the transform.
