@@ -27,6 +27,7 @@ import org.geolatte.geom.crs.Unit;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.util.ArrayList;
 
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.addLinearSystem;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.hasMeasureAxis;
@@ -103,7 +104,20 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
                     measuredVariant.getPositionClass().getName(),
                     positionTypeMarker.getName()));
         }
-        return new OnLengthMeasureOp<M>(geometry, measuredVariant, keepBeginMeasure).execute();
+        Geometry<M> measured = Geometry.forceToCrs(geometry, measuredVariant);
+        if (measured.isEmpty()) return measured;
+
+        double start = keepBeginMeasure ? measured.getPositionN(0).getM() : 0;
+        var accumulator = new LengthAccumulator(Double.isNaN(start) ? 0 : start);
+        if (measured instanceof LineString<M> line) return accumulator.measure(line);
+        if (measured instanceof MultiLineString<M> lines) {
+            var parts = new ArrayList<LineString<M>>(lines.getNumGeometries());
+            for (LineString<M> line : lines) {
+                parts.add(accumulator.measure(line));
+            }
+            return Geometries.mkMultiLineString(parts);
+        }
+        throw new IllegalStateException("Expected a LineString or MultiLineString");
     }
 
     /**
@@ -225,53 +239,16 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
 
     }
 
-    private static class OnLengthMeasureOp<M extends C2D & Measured> implements GeometryOperation<Geometry<M>> {
-        private double length = 0;
+    private static final class LengthAccumulator {
+        private double length;
 
-        final private Geometry<?> geometry;
-        final private CoordinateReferenceSystem<M> measuredVariant;
-        final private boolean keepBeginMeasure;
-
-        OnLengthMeasureOp(Geometry<?> geometry, CoordinateReferenceSystem<M> measuredVariant, boolean keepBeginMeasure) {
-            this.geometry = geometry;
-            this.measuredVariant = measuredVariant;
-            this.keepBeginMeasure = keepBeginMeasure;
-        }
-
-        @Override
-        public Geometry<M> execute() {
-            Geometry<M> measured = Geometry.forceToCrs(geometry, measuredVariant);
-            if (measured.isEmpty()) return measured;
-            if (keepBeginMeasure) {
-                double initialValue = measured.getPositionN(0).getM();
-                length = (Double.isNaN(initialValue) ? 0 : initialValue);
-            }
-            if (measured instanceof LineString) {
-                return measure((LineString<M>) measured);
-            } else if (geometry instanceof MultiLineString) {
-                return measure((MultiLineString<M>) measured);
-            } else {
-                throw new IllegalStateException(
-                        String.format("Requires a LineString or MultiLineString, but received %s",
-                                geometry.getClass().getName()));
-            }
-        }
-
-        //TODO -- the measure() functions can probably be simplified
-
-        @SuppressWarnings("unchecked")
-        private <T extends C2D & Measured> MultiLineString<T> measure(MultiLineString<T> geometry) {
-            LineString<T>[] measuredParts = (LineString<T>[]) new LineString[geometry.getNumGeometries()];
-            for (int part = 0; part < geometry.getNumGeometries(); part++) {
-                LineString<T> lineString = geometry.getGeometryN(part);
-                measuredParts[part] = measure(lineString);
-            }
-            return new MultiLineString<T>(measuredParts);
+        LengthAccumulator(double initialMeasure) {
+            length = initialMeasure;
         }
 
         private <T extends C2D & Measured> LineString<T> measure(LineString<T> geometry) {
             CoordinateReferenceSystem<T> crs = geometry.getCoordinateReferenceSystem();
-            PositionSequence originalPoints = geometry.getPositions();
+            PositionSequence<T> originalPoints = geometry.getPositions();
             PositionSequenceBuilder<T> builder = PositionSequenceBuilders.fixedSized(originalPoints.size(), crs);
             int mIdx = hasVerticalAxis(crs) ? 3 :2;
             double[] coordinates = new double[geometry.getCoordinateDimension()];
@@ -287,7 +264,7 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
                 prevCoordinates[1] = coordinates[1];
 
             }
-            return new LineString<T>(builder.toPositionSequence(), crs);
+            return new LineString<>(builder.toPositionSequence(), crs);
         }
 
 

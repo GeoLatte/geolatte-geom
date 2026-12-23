@@ -36,7 +36,7 @@ public interface MeasureGeometryOperations {
 
 
     /**
-     * Creates an operation to calculate the <code>GeometryCollection</code> that matches the specified range of M-coordinate value
+     * Returns the geometry that matches the specified range of M-coordinate values
      * inclusively.
      * 
      * <p>This method is only valid if executed on 0- or 1-dimensional objects or collections thereof.</p>
@@ -45,21 +45,21 @@ public interface MeasureGeometryOperations {
      * @param geometry     the geometry on which to perform the calculation
      * @param startMeasure the start of the specified range of M-coordinate values
      * @param endMeasure   the end of the specified range of M-coordinate values
-     * @return a <code>GeometryOperation</code> that calculates the <code>GeometryCollection</code> matching the
+     * @return the geometry matching the
      * specified range of M-coordinate values.
      * @throws IllegalArgumentException if this method is executed on 2-dimensional <code>Geometry</code>s.
      */
     public <P extends C2D & Measured> Geometry<P> locateBetween(final Geometry<P> geometry, final double startMeasure, final double endMeasure);
 
     /**
-     * Creates an operation to calculate the <code>GeometryCollection</code> that matches the specified M-coordinate value.
+     * Returns the geometry that matches the specified M-coordinate value.
      * 
      * <p>This method is only valid if executed on 0- or 1-dimensional objects or collections thereof.</p>
      * <p>The semantics implemented here are specified by SFA 1.2.1, section 6.1.2.6.</p>
      *
      * @param geometry the geometry on which to perform the calculation
      * @param mValue   the specified M-coordinate value
-     * @return a <code>GeometryOperation</code> that calculates the <code>GeometryCollection</code> matching
+     * @return the geometry matching
      * the specified M-coordinate value.
      * @throws IllegalArgumentException if this method is executed on 2-dimensional <code>Geometry</code>s.
      */
@@ -81,23 +81,23 @@ public interface MeasureGeometryOperations {
     public <P extends C2D & Measured> double measureAt(final Geometry<P> geometry, final C2D pos, double tolerance);
 
     /**
-     * Creates a <code>GeometryOperation</code> that creates a new Geometry
+     * Returns a geometry
      * that has the same 2D/3D-coordinates as the specified <code>Geometry</code>, and
      * with measure values that correspond with the length along it (or begin-measure + length).
      * 
-     * <p>The positionTypeMarker is needed because the compiler can't figure our the relationship between the input CRS
+     * <p>The positionTypeMarker is needed because the compiler cannot infer the relationship between the input CRS
      * and its measured variant.</p>
      *
      * @param geometry           the <code>Geometry</code> for which to build measures
-     * @param keepBeginMeasure   if true, than the measure of the first coordinate is used as start-value
-     * @param positionTypeMarker the type of {@code Position} for the result of the created operations
-     * @return a <code>GeometryOperation</code> that returns a Geometry with measures increasing with length
+     * @param keepBeginMeasure   if true, then the measure of the first coordinate is used as start-value
+     * @param positionTypeMarker the type of {@code Position} for the result
+     * @return the geometry with measures increasing with length
      */
     public <P extends C2D, M extends C2D & Measured> Geometry<M> measureOnLength(
             Geometry<P> geometry, Class<M> positionTypeMarker, boolean keepBeginMeasure);
 
     /**
-     * Creates a {@code GeometryOperation} that returns the minimum measure value of the {@code Position}s
+     * Returns the minimum measure value of the {@code Position}s
      * of the specified Geometry.
      * 
      * If the geometry is empty, this method returns Double.NaN
@@ -109,13 +109,13 @@ public interface MeasureGeometryOperations {
     public <P extends Position & Measured> double minimumMeasure(Geometry<P> geometry);
 
     /**
-     * Creates a {@code GeometryOperation} that returns the maximum measure value of the {@code Position}s
+     * Returns the maximum measure value of the {@code Position}s
      * of the specified Geometry.
      * 
      * If the geometry is empty, this method returns Double.NaN
      *
      * @param geometry the geometry for which the maximum measure is sought
-     * @return the minimum measure
+     * @return the maximum measure
      * @throws IllegalArgumentException if the geometry is not a measured geometry
      */
     public <P extends Position & Measured> double maximumMeasure(Geometry<P> geometry);

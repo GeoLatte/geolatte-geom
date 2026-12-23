@@ -518,6 +518,11 @@ The class `org.geolatte.geom.Circle` was not used by the library, and its API wa
 `PrecisionModel`. Use `cga.CircularArcLinearizer` to linearize circular arcs, and `cga.Circle` for the circle
 through three positions.
 
+## GeometryOperation removal
+
+Measure methods return their results directly. If your code used `GeometryOperation<R>`
+to defer a calculation, use `Supplier<R>` and invoke it with `get()`.
+
 ## Visiting positions
 
 Replace `sequence.accept(visitor)` with `sequence.forEach(action)`. An existing
