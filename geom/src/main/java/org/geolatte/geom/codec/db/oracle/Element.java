@@ -1,6 +1,5 @@
 package org.geolatte.geom.codec.db.oracle;
 
-import org.geolatte.geom.LLAPositionVisitors;
 import org.geolatte.geom.*;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
@@ -139,9 +138,8 @@ class CompoundElement extends Element {
     @Override
     <P extends Position> PositionSequence<P> linearizedPositions(SDOGType gtype, CoordinateReferenceSystem<P> crs) {
         PositionSequenceBuilder<P> builder = PositionSequenceBuilders.variableSized(crs);
-        LLAPositionVisitor visitor = LLAPositionVisitors.mkCombiningVisitor(builder);
         for (Element el : getSubelements()) {
-            el.linearizedPositions(gtype, crs).accept(visitor);
+            el.linearizedPositions(gtype, crs).forEachCoordinates(builder::add);
         }
         return builder.toPositionSequence();
     }

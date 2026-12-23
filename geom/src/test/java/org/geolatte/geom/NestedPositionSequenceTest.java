@@ -2,6 +2,7 @@ package org.geolatte.geom;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -16,6 +17,29 @@ import static org.junit.Assert.*;
  * Created by Karel Maesen, Geovise BVBA on 06/02/16.
  */
 public class NestedPositionSequenceTest {
+
+    @Test
+    public void coordinateTraversalVisitsPackedAndNestedTuplesInOrder() {
+        var crs = PROJECTED_3D_METER;
+        var line = linestring(crs, c(1, 2, Double.NaN), c(-0.0, 3, 4));
+        var empty = point(crs);
+        var nested = geometrycollection(empty, geometrycollection(line), empty);
+        for (var sequence : List.of(line.getPositions(), nested.getPositions())) {
+            var tuples = new ArrayList<double[]>();
+            sequence.forEachCoordinates(tuple -> tuples.add(tuple.clone()));
+            assertEquals(2, tuples.size());
+            assertArrayEquals(new double[]{1, 2, Double.NaN}, tuples.get(0), 0);
+            assertArrayEquals(new double[]{-0.0, 3, 4}, tuples.get(1), 0);
+        }
+    }
+
+    @Test
+    public void emptyCoordinateTraversalSkipsTheActionAndRejectsNull() {
+        for (var sequence : List.of(point(WGS84).getPositions(), Geometry.<G2D>nestPositionSequences(null))) {
+            sequence.forEachCoordinates(tuple -> fail("Unexpected coordinate tuple"));
+            assertThrows(NullPointerException.class, () -> sequence.forEachCoordinates(null));
+        }
+    }
 
     @Test
     public void nextTraversesChildBoundariesWithoutCallingHasNext() {

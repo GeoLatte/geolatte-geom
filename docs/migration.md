@@ -518,6 +518,14 @@ The class `org.geolatte.geom.Circle` was not used by the library, and its API wa
 `PrecisionModel`. Use `cga.CircularArcLinearizer` to linearize circular arcs, and `cga.Circle` for the circle
 through three positions.
 
+## Visiting raw coordinate tuples
+
+Replace `sequence.accept(llaVisitor)` with `sequence.forEachCoordinates(action)`.
+The action is a Java `Consumer` that receives one `double[]` per position, in sequence
+order. Arrays contain ordinates in native units and may be reused. Copy the array
+inside the callback if you need to keep the tuple. To append all tuples to a builder
+with the same layout and axis units, use `sequence.forEachCoordinates(builder::add)`.
+
 ## Position sequences are no longer JTS coordinate sequences
 
 In version 1 the position sequences of a geometry implemented the JTS `CoordinateSequence`, and `JTS.to` handed

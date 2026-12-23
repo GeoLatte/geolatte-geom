@@ -22,10 +22,13 @@
 package org.geolatte.geom;
 
 import java.io.Serial;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * @author Karel Maesen, Geovise BVBA, 2011
@@ -147,10 +150,37 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
         }
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Traversal visits each child's positions in order before moving to the
+     * next sibling. Empty children contribute no positions. This implementation
+     * shares one coordinate array across all children of a single traversal.
+     */
     @Override
-    public void accept(LLAPositionVisitor visitor) {
-        for (PositionSequence<P> child : children) {
-            child.accept(visitor);
+    public void forEachCoordinates(Consumer<? super double[]> action) {
+        Objects.requireNonNull(action, "action");
+        if (isEmpty()) return;
+        double[] tuple = new double[getCoordinateDimension()];
+        var parents = new ArrayDeque<Iterator<PositionSequence<P>>>();
+        var childrenIterator = Arrays.asList(children).iterator();
+        while (true) {
+            if (!childrenIterator.hasNext()) {
+                if (parents.isEmpty()) return;
+                childrenIterator = parents.pop();
+                continue;
+            }
+            var child = childrenIterator.next();
+            if (child instanceof NestedPositionSequence<P> nested) {
+                parents.push(childrenIterator);
+                childrenIterator = Arrays.asList(nested.children).iterator();
+            } else {
+                int count = child.size();
+                for (int i = 0; i < count; i++) {
+                    child.getCoordinates(i, tuple);
+                    action.accept(tuple);
+                }
+            }
         }
     }
 

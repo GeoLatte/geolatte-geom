@@ -87,8 +87,7 @@ abstract public class AbstractSDOEncoder implements Encoder<SDOGeometry> {
             throw new IllegalArgumentException("Dim parameter value cannot be greater than 4");
         }
         final Double[] converted = new Double[coordinates.size() * dim];
-        LLAPositionVisitor visitor = new ToArrayVisitor(converted);
-        coordinates.accept(visitor);
+        coordinates.forEachCoordinates(new OrdinateWriter(converted)::append);
         return converted;
     }
 
@@ -103,16 +102,15 @@ abstract public class AbstractSDOEncoder implements Encoder<SDOGeometry> {
         return combined;
     }
 
-    static class ToArrayVisitor implements LLAPositionVisitor {
+    private static final class OrdinateWriter {
         private final Double[] result;
-        int idx = 0;
+        private int idx;
 
-        ToArrayVisitor(Double[] result) {
+        OrdinateWriter(Double[] result) {
             this.result = result;
         }
 
-        @Override
-        public void visit(double[] coordinate) {
+        void append(double[] coordinate) {
             for (int i = 0; i < coordinate.length; i++) {
                 result[idx++] = toDouble(coordinate[i]);
             }

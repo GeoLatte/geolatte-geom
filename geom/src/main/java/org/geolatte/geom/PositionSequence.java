@@ -22,8 +22,10 @@
 package org.geolatte.geom;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Spliterator;
 import java.util.Spliterators;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -124,11 +126,30 @@ public interface PositionSequence<P extends Position> extends Iterable<P> {
     void accept(PositionVisitor<P> visitor);
 
     /**
-     * Accepts a <code>LLAPositionVisitor</code>.
+     * Calls {@code action} synchronously for each position in increasing index order.
+     * An empty sequence makes no calls. If the action throws, traversal stops and
+     * the exception propagates to the caller.
      *
-     * @param visitor the visitor for this object
+     * <p>Each array has length {@link #getCoordinateDimension()} and contains the
+     * same ordinates as {@link #getCoordinates(int, double[])} for that index, in
+     * normalized axis order and native units. The action must treat the array as
+     * read-only. Its contents are valid only during the call because the sequence
+     * may reuse the array. To retain a tuple, copy it inside the action, for example
+     * {@code sequence.forEachCoordinates(tuple -> saved.add(tuple.clone()))}.
+     *
+     * @param action the operation to perform on each position's coordinates
+     * @throws NullPointerException if the action is null, including for an empty sequence
      */
-    void accept(LLAPositionVisitor visitor);
+    default void forEachCoordinates(Consumer<? super double[]> action) {
+        Objects.requireNonNull(action, "action");
+        int count = size();
+        if (count == 0) return;
+        double[] coordinates = new double[getCoordinateDimension()];
+        for (int i = 0; i < count; i++) {
+            getCoordinates(i, coordinates);
+            action.accept(coordinates);
+        }
+    }
 
     /**
      * Creates a new <code>PositionSequence</code> with positions in reverse order.

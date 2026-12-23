@@ -88,15 +88,6 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
         }
     }
 
-    @Override
-    public void accept(LLAPositionVisitor visitor) {
-        double[] buffer = new double[getCoordinateDimension()];
-        for (int i = 0; i < size(); i++) {
-            getCoordinates(i, buffer);
-            visitor.visit(buffer);
-        }
-    }
-
     /**
      * Creates a new <code>PositionSequence</code> with positions in reverse order.
      *

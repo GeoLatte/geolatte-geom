@@ -176,7 +176,7 @@ public class Positions {
         int sourceZ = sourceDimension == 1 ? 0 : 2;
         int targetZ = target.length == 1 ? 0 : 2;
         Arrays.fill(target, defaultValue);
-        source.accept((LLAPositionVisitor) coordinates -> {
+        source.forEachCoordinates(coordinates -> {
             System.arraycopy(coordinates, 0, target, 0, horizontalCount);
             if (copyZ) target[targetZ] = coordinates[sourceZ];
             if (copyM) target[factory.getMComponentIndex()] = coordinates[sourceFactory.getMComponentIndex()];

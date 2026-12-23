@@ -262,10 +262,8 @@ public abstract class Geometry<P extends Position> implements Serializable {
      */
     public Envelope<P> getEnvelope() {
         if (isEmpty()) return new Envelope<>(getCoordinateReferenceSystem());
-        PositionSequence<P> positions = getPositions();
-        EnvelopeVisitor<P> visitor = new EnvelopeVisitor<>(getCoordinateReferenceSystem());
-        positions.accept(visitor);
-        return visitor.result();
+        var bounds = bounds(2);
+        return new Envelope<>(bounds.lower[0], bounds.lower[1], bounds.upper[0], bounds.upper[1], getCoordinateReferenceSystem());
     }
 
     /**
@@ -276,9 +274,8 @@ public abstract class Geometry<P extends Position> implements Serializable {
      */
     public Box<P> getBoundingBox(){
         if (isEmpty()) return Box.mkEmpty(crs);
-        BoxVisitor<P> bv = new BoxVisitor<>(crs);
-        getPositions().accept(bv);
-        return bv.build();
+        var bounds = bounds(crs.getCoordinateDimension());
+        return new Box<>(Positions.mkPosition(crs, bounds.lower), Positions.mkPosition(crs, bounds.upper), crs);
     }
 
     /**
@@ -390,59 +387,19 @@ public abstract class Geometry<P extends Position> implements Serializable {
         }
     }
 
-    private static class EnvelopeVisitor<P extends Position> implements PositionVisitor<P> {
+    private record Bounds(double[] lower, double[] upper) {}
 
-            double[] coordinates;
-            double xMin = Double.POSITIVE_INFINITY;
-            double yMin = Double.POSITIVE_INFINITY;
-            double xMax = Double.NEGATIVE_INFINITY;
-            double yMax = Double.NEGATIVE_INFINITY;
-            final CoordinateReferenceSystem<P> crs;
-
-            EnvelopeVisitor(CoordinateReferenceSystem<P> crs) {
-                this.crs = crs;
-                coordinates = new double[crs.getCoordinateDimension()];
+    private Bounds bounds(int dimension) {
+        double[] lower = new double[dimension];
+        double[] upper = new double[dimension];
+        Arrays.fill(lower, Double.POSITIVE_INFINITY);
+        Arrays.fill(upper, Double.NEGATIVE_INFINITY);
+        getPositions().forEachCoordinates(coordinates -> {
+            for (int i = 0; i < dimension; i++) {
+                lower[i] = Math.min(lower[i], coordinates[i]);
+                upper[i] = Math.max(upper[i], coordinates[i]);
             }
-
-
-            @Override
-            public void visit(P position) {
-                position.toArray(coordinates);
-                xMin = Math.min(xMin, coordinates[0]);
-                xMax = Math.max(xMax, coordinates[0]);
-                yMin = Math.min(yMin, coordinates[1]);
-                yMax = Math.max(yMax, coordinates[1]);
-            }
-
-            public Envelope<P> result() {
-                return new Envelope<>(xMin, yMin, xMax, yMax, crs);
-            }
-        }
-
-    private static class BoxVisitor<P extends Position> implements LLAPositionVisitor {
-        private final double[] lowerLeft;
-        private final double[] upperRight;
-        final private CoordinateReferenceSystem<P> crs;
-
-        BoxVisitor(CoordinateReferenceSystem<P> crs) {
-            this.crs = crs;
-            lowerLeft = new double[crs.getCoordinateDimension()];
-            Arrays.fill(lowerLeft, Double.POSITIVE_INFINITY);
-            upperRight = new double[crs.getCoordinateDimension()];
-            Arrays.fill(upperRight, Double.NEGATIVE_INFINITY);
-        }
-
-        @Override
-        public void visit(double[] coordinate) {
-            for (int i = 0; i < coordinate.length; i++) {
-                lowerLeft[i] = Math.min(lowerLeft[i], coordinate[i]);
-                upperRight[i] = Math.max(upperRight[i], coordinate[i]);
-            }
-        }
-
-        Box<P> build() {
-            return new Box<>(Positions.mkPosition(crs, lowerLeft), Positions.mkPosition(crs, upperRight), crs);
-        }
+        });
+        return new Bounds(lower, upper);
     }
 }
-
