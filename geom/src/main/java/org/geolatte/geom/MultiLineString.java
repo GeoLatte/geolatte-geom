@@ -133,10 +133,9 @@ public class MultiLineString<P extends Position> extends AbstractGeometryCollect
         return LineString.class;
     }
 
-    @SuppressWarnings("unchecked")
-    public <Q extends Position> MultiLineString<Q> as(Class<Q> castToType){
-        checkCast(castToType);
-        return (MultiLineString<Q>)this;
+    @Override
+    public <Q extends Position> MultiLineString<Q> as(Class<Q> castToType) {
+        return (MultiLineString<Q>) super.as(castToType);
     }
 
 }

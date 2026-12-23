@@ -108,10 +108,10 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 | Axis-based position accessors | A position cannot validate CRS membership, and normal order may differ from component index. | Removed both overloads. Resolve axes using the coordinate system’s `getComponentIndex(axis)` and read the position by index. |
 | `Position` constructor | The original constructor contained a dead fill of a zero-length array. | **Done.** Empty positions share a zero-length array. Non-empty horizontal ordinates are validated in their native units. |
 | `GeometryType.CURVE` and `SURFACE` | Neither constant identified a concrete geometry in the library. | Removed both constants and the commented-out entries. The eight concrete types retain their names, and the `camelCased` field is final. |
-| `DefaultMeasureGeometryOperations.pntEq` | Unused equality strategy field. | **Partly done.** The field was removed in `c4545bb`. The unused `DecimalDegree` import in `crs/trans/projections/PseudoMercator.java` remains. |
-| `package.html` | A stub with empty headings and a TODO. | Replace with a `package-info.java` with real content. |
-| `as(Class)` | Overridden in the 8 concrete geometry classes only to narrow the return type. | Keep it on `Geometry` only, or accept the boilerplate as the price of covariance. |
-| `M`, `V` | Never instantiated and have no factory: they are only the position type tokens of `LinearCoordinateReferenceSystem` and `VerticalCoordinateReferenceSystem`. The javadoc of `M` talks about longitude and latitude. | Keep, but document them as type tokens, or move them next to the 1-D CRS classes. |
+| `DefaultMeasureGeometryOperations.pntEq` | Unused equality strategy field. | **Done.** The field was removed in `c4545bb`. The unused imports in `PseudoMercator` were also removed. |
+| Base package documentation | The old `package.html` had empty sections on sequences and geometry construction. | Replaced it with `package-info.java`, which explains position layouts and CRS units and shows how to construct a point. |
+| `as(Class)` | Callers can assign `point.as(C2D.class)` directly to a `Point<C2D>`. | Retained the covariant return types. The concrete overrides delegate to `Geometry.as`, which checks the position class and returns the same instance. |
+| `M`, `V` | The linear and vertical CRSs use these classes as position type tokens. Both also have public value constructors. | Retained both classes in the base package. Their Javadocs describe standalone values, their CRS role, and the scope of the built-in position factories. |
 
 ## 3. Proposed package structure
 

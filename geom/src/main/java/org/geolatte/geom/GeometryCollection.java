@@ -17,9 +17,8 @@ public class GeometryCollection<P extends Position>  extends AbstractGeometryCol
         super(crs);
     }
 
-    @SuppressWarnings("unchecked")
-    public <Q extends Position> GeometryCollection<Q> as(Class<Q> castToType){
-        checkCast(castToType);
-        return (GeometryCollection<Q>)this;
+    @Override
+    public <Q extends Position> GeometryCollection<Q> as(Class<Q> castToType) {
+        return (GeometryCollection<Q>) super.as(castToType);
     }
 }

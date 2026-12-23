@@ -89,6 +89,9 @@ keeps working without changes, but some results differ, and two interfaces have 
 20. `GeometryType.CURVE` and `GeometryType.SURFACE` were removed. No built-in geometry returned either
     value. Remove those cases from switches and recompile. If you persisted enum ordinals, migrate them
     using the version 1 mapping, since ordinals after `POINT` have shifted. The surviving names are unchanged.
+21. When constructing a `PseudoMercator` with explicit projection parameters, drop the latitude-of-origin
+    argument and recompile. The constructor now takes `(baseCrs, lonOfNatOrigin, falseE, falseN)`.
+    The old latitude argument had no effect on the projection.
 
 ## Constructing geographic positions and sequences
 

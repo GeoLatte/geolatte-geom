@@ -67,10 +67,8 @@ public class Point<P extends Position> extends Geometry<P> {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public <Q extends Position> Point<Q> as(Class<Q> castToType){
-        checkCast(castToType);
-        return (Point<Q>)this;
+    public <Q extends Position> Point<Q> as(Class<Q> castToType) {
+        return (Point<Q>) super.as(castToType);
     }
 
     @Override

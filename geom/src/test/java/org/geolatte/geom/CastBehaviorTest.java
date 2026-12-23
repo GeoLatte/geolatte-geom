@@ -9,6 +9,7 @@ import static org.geolatte.geom.builder.DSL.*;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.WEB_MERCATOR;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.WGS84;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 
 /**
  * A Set of test cases to test the behavior of Geomtries when cast to different dimension
@@ -24,6 +25,7 @@ public class CastBehaviorTest {
         CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Units.METER, null, C3D.class);
         Point<?> pnt = point(crs3D, c(1, 2, 3));
         Point<C2D> pntAs2D = pnt.as(C2D.class);
+        assertSame(pnt, pntAs2D);
         assertEquals(1, pntAs2D.getPosition().getX(), epsilon);
         assertEquals(2, pntAs2D.getPosition().getY(), epsilon);
     }

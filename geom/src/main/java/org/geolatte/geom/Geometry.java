@@ -180,10 +180,20 @@ public abstract class Geometry<P extends Position> implements Serializable {
         }
     }
 
+    /**
+     * Returns this geometry with its positions viewed as the requested type. For example, a
+     * {@code Point<C3D>} can be viewed as a {@code Point<C2D>} because {@link C3D} extends {@link C2D}.
+     * The positions still have all three ordinates.
+     *
+     * @param <Q> the position type of the returned reference
+     * @param castToType the geometry's position class or one of its supertypes
+     * @return this geometry
+     * @throws ClassCastException if {@link #getPositionClass()} is not assignable to the requested type
+     */
     @SuppressWarnings("unchecked")
-    public <Q extends Position> Geometry<Q> as(Class<Q> castToType){
+    public <Q extends Position> Geometry<Q> as(Class<Q> castToType) {
         checkCast(castToType);
-        return (Geometry<Q>)this;
+        return (Geometry<Q>) this;
     }
 
     /**

@@ -62,10 +62,9 @@ public class MultiPoint<P extends Position> extends AbstractGeometryCollection<P
         return Point.class;
     }
 
-    @SuppressWarnings("unchecked")
-    public <Q extends Position> MultiPoint<Q> as(Class<Q> castToType){
-        checkCast(castToType);
-        return (MultiPoint<Q>)this;
+    @Override
+    public <Q extends Position> MultiPoint<Q> as(Class<Q> castToType) {
+        return (MultiPoint<Q>) super.as(castToType);
     }
 
 

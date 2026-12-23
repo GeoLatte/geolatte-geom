@@ -56,10 +56,9 @@ public class MultiPolygon<P extends Position> extends AbstractGeometryCollection
         return GeometryType.MULTIPOLYGON;
     }
 
-    @SuppressWarnings("unchecked")
-    public <Q extends Position> MultiPolygon<Q> as(Class<Q> castToType){
-        checkCast(castToType);
-        return (MultiPolygon<Q>)this;
+    @Override
+    public <Q extends Position> MultiPolygon<Q> as(Class<Q> castToType) {
+        return (MultiPolygon<Q>) super.as(castToType);
     }
 
 }

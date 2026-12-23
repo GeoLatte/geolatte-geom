@@ -161,10 +161,8 @@ public class LineString<P extends Position> extends Geometry<P> implements Linea
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public <Q extends Position> LineString<Q> as(Class<Q> castToType){
-        checkCast(castToType);
-        return (LineString<Q>)this;
+    public <Q extends Position> LineString<Q> as(Class<Q> castToType) {
+        return (LineString<Q>) super.as(castToType);
     }
 
 }
