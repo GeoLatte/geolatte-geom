@@ -54,10 +54,6 @@ public class Point<P extends Position> extends Geometry<P> {
         return builder.toPositionSequence();
     }
 
-    public Point(Point<P> point) {
-        this(point.getPositions(), point.getCoordinateReferenceSystem());
-    }
-
     /**
      * Returns the <code>Position</code> of this <code>Point</code>.
      *

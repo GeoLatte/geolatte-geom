@@ -36,15 +36,6 @@ public class LineString<P extends Position> extends Geometry<P> implements Linea
     }
 
     /**
-     * This constructor has been added to speed up object creation of LinearRings
-     *
-     * @param base
-     */
-    protected LineString(LineString<P> base) {
-        super(base.getPositions(), base.getCoordinateReferenceSystem());
-    }
-
-    /**
      * Constructs a <code>LineString</code> from the specified positions
      * and <code>CoordinateReferenceSystem</code>.
      *

@@ -37,8 +37,7 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 public class LinearRing<P extends Position> extends LineString<P> {
 
     public LinearRing(LineString<P> lineString) {
-        super(lineString);
-        checkIsClosed();
+        this(lineString.getPositions(), lineString.getCoordinateReferenceSystem());
     }
 
     public LinearRing(CoordinateReferenceSystem<P> crs) {

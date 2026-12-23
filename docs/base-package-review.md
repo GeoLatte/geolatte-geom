@@ -103,7 +103,7 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 | `Simple`, `Complex` | `Simple` was an empty marker. `Complex` provides ordered components for CRS copying, structural equality and GeoJSON encoding. | Removed `Simple`. Retain `Complex` pending a decision on sealing the public geometry hierarchy. |
 | `PositionSequence.clone()`, `splitIterator()`, `toList()` | Immutable sequences can be shared and Java provides standard traversal and list collection APIs. | Removed. Use `spliterator()` and `stream().toList()`. |
 | `FixedSizePositionSequenceBuilder`, `VariableSizePositionSequenceBuilder`, `AbstractPositionSequenceBuilder` | Three classes duplicated packed coordinate storage management. | Consolidated into one packed builder. The fixed-size factory retains its exact-count contract and the variable-size factory grows as needed. |
-| `Point(Point)`, `LineString(LineString)` | Copy constructors for immutable objects. | Delete. |
+| `Point(Point)`, `LineString(LineString)` | Copy constructors for immutable objects. | Removed. The line-to-ring constructor uses the existing positions and CRS and validates the ring. |
 | `Geometry.forceToCrs` (static) and `Geometry.toCrs` (instance) | Two entry points for the same operation. | Keep one. |
 | `Position.getCoordinate(axis, crs)` | Deprecated. | Remove in 2.0. |
 | `Position` constructor | The original constructor contained a dead fill of a zero-length array. | **Done.** Empty positions share a zero-length array. Non-empty horizontal ordinates are validated in their native units. |

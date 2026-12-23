@@ -49,7 +49,9 @@ keeps working without changes, but some results differ, and two interfaces have 
     `Positions.getFactoryFor(C3DM.class)` (substituting the desired class).
     `PositionType.C3DM.read(data, offset)` reads a complete tuple at an ordinate offset
     in the default units. Use a CRS-aware factory for other units. Class lookup supports
-    the eight built-in layouts. The public mutable factory registry has been removed.
+    the eight built-in layouts. Code that registered a custom factory through
+    `Positions.registeredFactoriesMap` must now pass its `PositionFactory<P>` explicitly
+    to APIs that accept one, such as `PositionSequenceBuilders.variableSized(factory)`.
     Older Java object streams that contain a `Positions.CanMakeXxx` factory, including
     directly serialized position sequences, now fail to read with `ClassNotFoundException`.
 14. Empty geometries compare equal only when their geometry type and CRS match. Exact coordinate
@@ -62,6 +64,10 @@ keeps working without changes, but some results differ, and two interfaces have 
     NaN and infinite bounds raise `IllegalArgumentException`. This also applies to `Geometry.getBoundingBox()`
     when a position has a non-finite ordinate, including a missing Z or M. Use `getEnvelope()` for an extent in X and Y alone.
     Operations on two envelopes also require equal CRSs, including for empty operands.
+    In a shared CRS, the union of an empty envelope and a non-empty envelope returns the
+    non-empty extent in either operand order. Corner accessors now materialize positions
+    on demand. Use `equals` for corner comparisons. For a non-empty corner, Z and M are
+    zero when those axes exist in the CRS.
 
 16. When creating a polygon or collection with zero members, pass the CRS explicitly, for example
     `new Polygon<>(crs)`. The ring constructor now requires an exterior ring, as in
@@ -102,6 +108,54 @@ location or extent. NaN remains available for missing Z and M ordinates. WKB dia
 an empty point with NaNs require every ordinate of that point to be NaN. A line vertex with
 a missing X or Y is invalid. Position subclasses can read ordinates through `getCoordinate`
 or obtain a copy with `toArray`.
+
+## Custom positions, sequences and equality strategies
+
+The protected `Position.coords` array was removed. Subclasses can read individual ordinates with
+`getCoordinate(index)` or copy them with `toArray`. A geometry constructed from an external
+`PositionSequence` takes a validated snapshot. For a non-empty sequence, its position class and
+axis units must match the geometry CRS. Build it with `PositionSequenceBuilders.variableSized(crs)`
+or the corresponding fixed-size factory.
+
+Use `Position.equals` and the built-in sequences’ `equals` for exact value comparisons. Packed and
+nested sequences compare and hash alike when their position classes, axis units and ordered ordinates
+match, regardless of child boundaries. This can merge formerly distinct keys in sets or maps.
+
+For geometry comparisons, replace `GeometryPositionEquality` with `GeometryEquality.exact()`
+and `ApproximateGeometryEquality` with `GeometryEquality.withinTolerance(t)`. Tolerances are
+finite, non-negative and inclusive, in the stored units of each axis. The three-argument overload
+accepts separate XY, Z and M tolerances. Custom implementations of `GeometryEquality` now implement
+`boolean equals(Geometry<?> first, Geometry<?> second)`.
+The position-level types `PositionEquality`, `AbstractPositionEquality`, `ExactPositionEquality`
+and `WithinTolerancePositionEquality`, and the sequence-level types `PositionSequenceEquality`
+and `PositionSequencePositionEquality`, were removed. For application-specific comparisons such
+as XY-only equality, supply your own predicate.
+
+## Copying, transforming and serializing CRS-aware geometries
+
+`Geometry.forceToCrs` copies ordinates and requires compatible units on retained axes. Use a
+coordinate transformation to change units. Forward and reverse transforms expect positions in the
+corresponding source and target units. Pass coordinates in the geographic CRS’s native angular units
+and remove any manual conversion to degrees that previously compensated for the transform.
+
+Java geometry serialization still reads the older EWKB-only geometry proxy. New streams also store
+CRS information when the SRID lookup cannot reconstruct the geometry’s CRS. Readers predating that
+proxy need to be upgraded before exchanging such streams. This is separate from the removed
+position factory classes that affect directly serialized sequences (checklist item 13).
+
+## Coordinate decoding and Db2 dispatch
+
+* GeoJSON requires numeric X and Y. Supply JSON numbers for horizontal ordinates. A null Z or M
+  ordinate is read as NaN.
+* The no-argument `PostgisWkbDecoder` uses current PostGIS EWKB rules. Use
+  `Wkb.newDecoder(Wkb.Dialect.POSTGIS_EWKB_1)` for the older dialect. PostGIS collection members
+  must match the parent’s Z and M flags, and an explicitly encoded member SRID must agree with the
+  parent. MySQL WKB and PostGIS EWKB 1 represent an empty point as an empty geometry collection,
+  so decoding it yields that collection type.
+* `Db2ClobEncoder.accepts` now recognizes supported geometries, including collections whose members
+  are all supported. Code selecting encoders through `accepts` can therefore select the Db2 writer.
+  `Db2ClobDecoder` recognizes an `SRID=` prefix case-insensitively after leading whitespace.
+  Its constructor SRID supplies the fallback for unprefixed input.
 
 ## `ProjectedGeometryOperations` has new methods
 
@@ -510,13 +564,24 @@ circular arcs. Both now orient nearly degenerate rings and arcs correctly.
 
 The public `org.geolatte.geom.Vector` utility was removed. Use `MeasureGeometryOperations.measureAt`
 for measure interpolation on measured points and lines. The query must use the geometry’s horizontal
-units. A segment whose XY endpoints coincide contributes its start measure.
+units. For a non-empty geometry, an empty query position or a horizontal unit mismatch
+raises `IllegalArgumentException`. A segment whose XY endpoints coincide contributes its
+start measure. A point slightly off a long segment can now fall outside a zero tolerance
+where rounding previously gave a distance of zero.
 
 ## `org.geolatte.geom.Circle` is removed
 
 The class `org.geolatte.geom.Circle` was not used by the library, and its API was built on the JTS `Coordinate` and
 `PrecisionModel`. Use `cga.CircularArcLinearizer` to linearize circular arcs, and `cga.Circle` for the circle
 through three positions.
+
+## Point and line string copy constructors
+
+Reuse the immutable point wherever you previously called `new Point<>(point)`.
+In a `Point` or `LineString` subclass whose constructor called `super(source)`, use
+`super(source.getPositions(), source.getCoordinateReferenceSystem())` and recompile.
+Use `new LinearRing<>(line)` to turn a line string into a ring with the same positions and CRS.
+The constructor checks closure and minimum size for non-empty rings.
 
 ## Simple geometry marker removal
 
@@ -527,6 +592,15 @@ For the built-in geometries, replace `geometry instanceof Simple` with
 
 Measure methods return their results directly. If your code used `GeometryOperation<R>`
 to defer a calculation, use `Supplier<R>` and invoke it with `get()`.
+
+## Position sequence builders
+
+The fixed-size and variable-size builders now share one internal implementation.
+Existing calls to the public factories work as before. Use `PositionSequenceBuilders.fixedSized(n, crs)`
+when the sequence must contain exactly `n` positions. Building it early throws
+`IllegalStateException`, and adding another position once it is full throws `IndexOutOfBoundsException`.
+Use `PositionSequenceBuilders.variableSized(crs)` when the count is unknown. You can continue adding
+positions after building a sequence, and each previously built sequence retains its contents.
 
 ## Position sequence copies and traversal
 
@@ -543,11 +617,14 @@ after removing the `PositionVisitor` interface from the visitor class.
 
 ## Visiting raw coordinate tuples
 
+The `LLAPositionVisitor` interface and `LLAPositionVisitors` utility were removed.
 Replace `sequence.accept(llaVisitor)` with `sequence.forEachCoordinates(action)`.
+To reuse an existing `visit(double[])` implementation, pass `visitor::visit`.
 The action is a Java `Consumer` that receives one `double[]` per position, in sequence
 order. Arrays contain ordinates in native units and may be reused. Copy the array
-inside the callback if you need to keep the tuple. To append all tuples to a builder
-with the same layout and axis units, use `sequence.forEachCoordinates(builder::add)`.
+inside the callback if you need to keep the tuple. Replace
+`sequence.accept(LLAPositionVisitors.mkCombiningVisitor(builder))` with
+`sequence.forEachCoordinates(builder::add)` for a builder with the same layout and axis units.
 
 ## Position sequences are no longer JTS coordinate sequences
 
