@@ -5,7 +5,8 @@ implemented. Revised 21 December 2026 (G14–G16): the result is selected on the
 and only what is selected is snap rounded. Until then both operands were snap rounded first, and the operation was
 applied to the rounded operands. Since 22 December 2026 the result can also be rounded to a fixed grid of
 longitudes and latitudes ([`geographic-fixed-grid.md`](geographic-fixed-grid.md), §7); this note describes the
-double grid. Also since 22 December 2026 (G17): `complement`, the same selection with a unary rule (§1).*
+double grid. Also since 22 December 2026 (G17): `complement`, the same selection with a unary rule (§1). The
+comparison with the planar overlay was measured again on 23 December 2026 (§9).*
 
 This note covers the overlay operations on geographic geometries: intersection, union, difference, symmetric
 difference, `unaryUnion` and `complement`. They follow the planar `Overlay` ([`exact-cga.md`](exact-cga.md), §`Overlay`), on the
@@ -404,42 +405,44 @@ and the arrangement comes on top of the rounding. The difference (1,410 against 
 difference (2,236 against 2,457 µs) are slightly faster. Relate itself is unchanged (359 µs and 659 µs on the
 benchmark shapes, before and after).
 
-The figures below are from G6, before this change, and are kept for the comparison with the planar overlay. They
-have not been measured again.
-
-Per operation, best of several runs after warm-up, on one machine. The geographic overlay is compared with the
-planar `Overlay` on the same coordinates, read as planar, and with geographic relate.
+**Against the planar overlay** (measured on 23 December 2026, on the shapes of G6; best of 20 runs after warm-up,
+5 at 100,000 vertices, the lower of two runs). The geographic overlay is compared with the planar `Overlay` on the
+same coordinates, read as planar, and with geographic relate. The figures of G6, before the selection on the exact
+arrangement, are given in brackets.
 
 **Two wavy polygons** (radius 10°, a 3 % wave of 17 periods, noise of the order of the vertex spacing), offset by
 (3°, 1°). They cross twice.
 
 | Vertices per polygon | intersection | union | planar intersection | planar union | relate |
 |---|---|---|---|---|---|
-| 1,000 | 3.9 ms | 2.7 ms | 2.9 ms | 1.7 ms | 0.6–2 ms |
-| 10,000 | 20 ms | 21 ms | 11 ms | 11 ms | 4.2 ms |
-| 100,000 | 240–250 ms | 270–290 ms | 160 ms | 150–170 ms | 41 ms |
+| 1,000 | 2.8 ms (3.9) | 2.1 ms (2.7) | 2.6 ms | 1.5 ms | 0.4 ms |
+| 10,000 | 11 ms (20) | 13 ms (21) | 7.5 ms | 7.6 ms | 3.6 ms |
+| 100,000 | 142 ms (240–250) | 182 ms (270–290) | 139 ms | 123 ms | 44 ms |
 
 **Two concentric wavy polygons** (a 1 % wave of n/20 and n/20 + 1 periods). They cross every 10 vertices.
 
 | Vertices per polygon | Crossings | intersection | union | planar intersection | planar union | relate |
 |---|---|---|---|---|---|---|
-| 1,000 | 102 | 5.9 ms | 4.2 ms | 2.5 ms | 1.7 ms | 0.9 ms |
-| 10,000 | 1,002 | 42 ms | 42 ms | 15 ms | 15 ms | 8.6 ms |
-| 100,000 | 10,000 | 600 ms | 620 ms | 350 ms | 370 ms | 125 ms |
+| 1,000 | 102 | 4.0 ms (5.9) | 2.8 ms (4.2) | 2.4 ms | 1.4 ms | 0.6 ms |
+| 10,000 | 1,002 | 26 ms (42) | 26 ms (42) | 12 ms | 13 ms | 7.6 ms |
+| 100,000 | 10,000 | 447 ms (600) | 433 ms (620) | 317 ms | 305 ms | 120 ms |
 
-**Many polygons:** a multipolygon of 10,000 squares and a polygon of 1,000 vertices: 90 ms, against 69 ms planar.
+**Many polygons:** a multipolygon of 10,000 squares and a polygon of 1,000 vertices: 77 ms (90), against 56 ms
+planar.
 
 Analysis:
-- The geographic overlay costs 1.3–2× the planar one with few crossings, and 2–3× with many.
-- Most of the time goes to the snap rounding. At 100,000 vertices:
+- The geographic overlay costs 1.0–1.7× the planar one with few crossings, and 1.4–2.1× with many. At G6 it was
+  1.3–2× and 2–3×.
+- The snap rounding of the selected arcs takes the largest share. In a profile of the union at 100,000 vertices:
 
   | Phase | Two crossings | 10,000 crossings |
   |---|---|---|
-  | snap rounding | 131 ms | 465 ms |
-  | labelling (with the reference depths on the input rings) | 84 ms | 81 ms |
-  | assembly | 21 ms | 30 ms |
+  | the arrangement and the selection | 17 % | 28 % |
+  | the snap rounding of the selected arcs, with their crossing points | 31 % | 48 % |
+  | the rest of the graph of the result: nodes and stars | 14 % | 8 % |
+  | labelling | 20 % | 9 % |
+  | assembly | 12 % | 4 % |
+  | the conversion of the input | 3 % | 1 % |
 
-- With 10,000 crossings, the profile is dominated by the snap rounder's hot-region tests and by its exact output
-  check, a self-join of the box tree.
 - With noise of 400 vertex spacings, two rings cross almost everywhere. Then the planar union of two 100,000-vertex
   polygons already takes seconds, and the geographic one a few times more. Such input is not representative.

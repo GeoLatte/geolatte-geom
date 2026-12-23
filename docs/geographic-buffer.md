@@ -2,7 +2,7 @@
 
 *Design note for phase G8 of [`geographic-operations.md`](geographic-operations.md), 3 December 2026. Status:
 implemented. Completed 22 December 2026: the containment proof of §2 is closed (item R9 of the plan). The defects
-of §1 are fixed in G11.*
+of §1 are fixed in G11. Timings measured again on 23 December 2026 (§6): noisy input is slower since G12.*
 
 This note covers the buffer of geographic geometries. It follows the planar `Buffer`
 ([`exact-cga.md`](exact-cga.md), §`Buffer`) on the ellipsoid:
@@ -573,17 +573,29 @@ within 2 % of d). The second run also checked up to 40 vertices of each result a
 
 The planar `Buffer` of a square with edges of 1,100 km gives 37 positions in 0.16 to 0.34 ms.
 
-**Performance**, after warm up, against the planar `Buffer` on the same shapes in metres:
+**Performance**, against the planar `Buffer` on the same shapes in metres (best of 5 runs after warm-up, the lower
+of two runs, 23 December 2026). The column "G8" is the commit of G8, built and measured again on the same day; it
+agrees with the figures measured then. The lines run along the 50° parallel with 10 m spacing and a 200 m wave; the
+noise is 5 m for the lines and 20 m for the ring, whose radius is 5 km with a 30 % wave of 7 periods.
 
-| Input | Geographic | Planar |
-|---|---|---|
-| point, d 1 km | 0.70 ms | 0.26 ms |
-| 1k-vertex line, 10 m spacing, d 100 m | 4.8 ms | 1.5 ms |
-| 1k-vertex noisy line, d 1 km | 37 ms | 13 ms |
-| the same, no simplification | 126 ms | 38 ms |
-| 10k-vertex noisy line, d 1 km | 383 ms | 107 ms |
-| the same, no simplification | 1.39 s | 0.41 s |
-| 2k-vertex noisy ring, d 1 km | 117 ms | 35 ms |
-| 2k-vertex noisy ring, d −500 m | 128 ms | 38 ms |
+| Input | Geographic | G8 | Planar |
+|---|---|---|---|
+| point, d 1 km | 0.59 ms | 0.60 ms | 0.22 ms |
+| 1k-vertex line, 10 m spacing, d 100 m | 3.9 ms | 4.3 ms | 1.3 ms |
+| 1k-vertex noisy line, d 1 km | 53 ms | 35 ms | 11 ms |
+| the same, no simplification | 212 ms | 125 ms | 30 ms |
+| 10k-vertex noisy line, d 1 km | 657 ms | 381 ms | 84 ms |
+| the same, no simplification | 2.36 s | 1.38 s | 0.33 s |
+| 2k-vertex noisy ring, d 1 km | 138 ms | 117 ms | 31 ms |
+| 2k-vertex noisy ring, d −500 m | 170 ms | 128 ms | 33 ms |
 
-That is about 3× the planar buffer, the same ratio as the overlay.
+The point and the smooth line cost about 3× the planar buffer, as at G8. Noisy input costs 4.5–8×, against about
+3× at G8:
+- The slowdown comes with positions as exact products of their factors (G12, commit 6217d38). Just before it, the
+  1k-vertex noisy line took 32 ms; with it, 63 ms. Later changes brought it to 53 ms.
+- In a profile of the 1k-vertex noisy line without simplification, 69 % of the time goes to exact arithmetic,
+  mostly to products of expansions. These are longer since G12, as each component of a position is an exact
+  product of its factors. They come from the exact stage of two predicates of the snap rounder:
+  `envelopeOrientation` in the hull scan and `compareFootDistances` in the test of hot regions. Their interval filters
+  often do not decide on the offset curves of noisy lines, which have many vertices close together.
+- A cheaper exact stage, or sharper filters for these two predicates, is an open item.

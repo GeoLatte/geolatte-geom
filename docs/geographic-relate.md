@@ -1,6 +1,7 @@
 # Geographic relate and validity
 
-*Design note for phase G4 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026.*
+*Design note for phase G4 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Timings
+measured again on 23 December 2026 (§9).*
 
 This note covers the exact topological operations on geographic geometries: point location, the DE-9IM relate
 engine and the named predicates, validity, simplicity and boundary, and the PostGIS orientation helper. All
@@ -222,20 +223,23 @@ ambiguous rings.
 - **`GeographicGeometryOperationsTest`:** the API wiring, CRS checks (different CRS, grads, antipodal edges).
 - **Kernel:** `compareDirectionsAtCrossing`, see the kernel note §6.
 
-**Performance** (one core, against the planar engine on the same coordinates, after the kernel shortcuts of kernel
-note §3.2):
+**Performance** (one core, against the planar engine on the same coordinates; best of 10 runs after warm-up, the
+lower of two runs; measured on 23 December 2026, after positions as exact products (G12) and the exact arrangement
+(G14). The polygons are circles of radius 10° with 1 % noise, offset by (5°, 3°). The figures of 2 December, after
+the kernel shortcuts of kernel note §3.2, were means of 10 runs):
 
-| Case | Geographic | Planar |
-|---|---|---|
-| relate, two overlapping polygons of 1 000 vertices | 1.9 ms | 1.0 ms |
-| relate, 10 000 vertices | 7.6 ms | 1.6 ms |
-| relate, 100 000 vertices | 174 ms | 8.6 ms |
-| isValid, 100 000 vertices | 70 ms | 46 ms |
-| relate, 10 000 points against a 10 000-vertex polygon | 7.5 ms | 10.7 ms |
-| relate, 2 000 small polygons against 10 000 points | 20 ms | 101 ms |
+| Case | Geographic | Planar | Geographic, 2 December |
+|---|---|---|---|
+| relate, two overlapping polygons of 1 000 vertices | 1.4 ms | 0.96 ms | 1.9 ms |
+| relate, 10 000 vertices | 6.1 ms | 0.90 ms | 7.6 ms |
+| relate, 100 000 vertices | 173 ms | 7.8 ms | 174 ms |
+| isValid, 100 000 vertices | 66 ms | 46 ms | 70 ms |
+| relate, 10 000 points against a 10 000-vertex polygon | 5.6 ms | 8.0 ms | 7.5 ms |
+| relate, 2 000 small polygons against 10 000 points | 17 ms | 99 ms | 20 ms |
 
-The gap for large polygons comes from the self-join. The planar engine pairs monotone chains, whose segments can only
-meet at shared vertices. The geographic engine pairs single segments. A geodesic analogue is a follow-up item (§10).
+The gap for large polygons comes from the self-join: 22× the planar engine at 100,000 vertices. The planar engine
+pairs monotone chains, whose segments can only meet at shared vertices. The geographic engine pairs single
+segments. A geodesic analogue is a follow-up item (§10).
 
 ## 10. Open items
 
