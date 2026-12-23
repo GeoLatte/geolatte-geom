@@ -4,7 +4,7 @@ import org.geolatte.geom.*;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
 import org.geolatte.geom.crs.CrsRegistry;
-import org.geolatte.geom.crs.LinearUnit;
+import org.geolatte.geom.crs.Units;
 import org.geolatte.geom.jts.JTS;
 import org.junit.Test;
 
@@ -31,7 +31,7 @@ public class GeometryApiTest {
         LineString<G2D> lstr = linestring(WGS84, g(4.43, 53.21), g(4.44, 53.20), g(4.45, 53.19));
         Polygon<G2D> pgn = polygon(WGS84, ring(g(4.43, 53.21), g(4.44, 53.22), g(4.45, 53.21), g(4.43, 53.21)));
 
-        CoordinateReferenceSystem<G3D> wgs84E = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
+        CoordinateReferenceSystem<G3D> wgs84E = WGS84.addVerticalSystem(Units.METER, G3D.class);
         Point<G3D> pntWithElevation = point(wgs84E, g(4.33, 53.21, 350));
         String wkt = Wkt.toWkt(pnt);
         assertEquals("SRID=4326;POINT(4.33 53.21)", wkt);
@@ -44,7 +44,7 @@ public class GeometryApiTest {
     public void readme_ops() {
 
 
-        CoordinateReferenceSystem<C2DM> crsM = WEB_MERCATOR.addLinearSystem(LinearUnit.METER, C2DM.class);
+        CoordinateReferenceSystem<C2DM> crsM = WEB_MERCATOR.addLinearSystem(Units.METER, C2DM.class);
 
         ProjectedGeometryOperations pgo = GeometryOperations.projectedGeometryOperations();
         Point<C2D> point = point(WEB_MERCATOR, c(4.33, 53.21));
@@ -75,8 +75,8 @@ public class GeometryApiTest {
     public void readme_crs(){
         CoordinateReferenceSystem<C2D> crs = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
         assert crs != null;
-        CoordinateReferenceSystem<C3D> crsZ = crs.addVerticalSystem(LinearUnit.METER, C3D.class);
-        CoordinateReferenceSystem<C3DM> crsZM = crsZ.addLinearSystem(LinearUnit.METER, C3DM.class);
+        CoordinateReferenceSystem<C3D> crsZ = crs.addVerticalSystem(Units.METER, C3D.class);
+        CoordinateReferenceSystem<C3DM> crsZM = crsZ.addLinearSystem(Units.METER, C3DM.class);
         assertEquals(4, crsZM.getCoordinateDimension());
 
     }

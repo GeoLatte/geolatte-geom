@@ -61,8 +61,8 @@ public class TestSdoGeometryPointDecoder {
 
     @Test
     public void testPointMonD3Decoding(){
-        CoordinateReferenceSystem crs = CoordinateReferenceSystems.addVerticalSystem(wgs84, LinearUnit.METER);
-        crs = CoordinateReferenceSystems.addLinearSystem(crs, LinearUnit.METER);
+        CoordinateReferenceSystem crs = CoordinateReferenceSystems.addVerticalSystem(wgs84, Units.METER);
+        crs = CoordinateReferenceSystems.addLinearSystem(crs, Units.METER);
         SDOGeometry sdo = sdoGeometry(4301, 4326, null,new int[]{ 1, 1, 1} , new Double[]{12d, 14d, 4d, 3d});
         assertEquals(point( crs, g(12, 14, 3, 4)), Decoders.decode(sdo));
 
@@ -72,9 +72,9 @@ public class TestSdoGeometryPointDecoder {
     public void testPointUnknown3DDecoding(){
         //maxvalue as epsg-code because this is very unlikely ever to be a valid EPSG code
         SDOGeometry sdo = sdoGeometry(4301, Integer.MAX_VALUE, null,new int[]{ 1, 1, 1} , new Double[]{12d, 14d, 4d, 3d});
-        CoordinateReferenceSystem crs = CoordinateReferenceSystems.mkProjected(CrsId.valueOf(Integer.MAX_VALUE), LinearUnit.METER);
-        crs = CoordinateReferenceSystems.addVerticalSystem(crs, LinearUnit.METER);
-        crs = CoordinateReferenceSystems.addLinearSystem(crs, LinearUnit.METER);
+        CoordinateReferenceSystem crs = CoordinateReferenceSystems.mkProjected(CrsId.valueOf(Integer.MAX_VALUE), Units.METER);
+        crs = CoordinateReferenceSystems.addVerticalSystem(crs, Units.METER);
+        crs = CoordinateReferenceSystems.addLinearSystem(crs, Units.METER);
         Geometry<?> geom = Decoders.decode(sdo);
         assertEquals(point( crs, c(12, 14, 3, 4)), geom);
         assertEquals(Integer.MAX_VALUE, geom.getSRID());

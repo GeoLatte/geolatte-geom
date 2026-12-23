@@ -1,7 +1,7 @@
 package org.geolatte.geom.crs;
 
-import static org.geolatte.geom.crs.Unit.METER;
-import static org.geolatte.geom.crs.Unit.UNKNOWN_LINEAR;
+import static org.geolatte.geom.crs.Units.METER;
+import static org.geolatte.geom.crs.Units.UNKNOWN_LINEAR;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 

@@ -6,7 +6,7 @@ import org.geolatte.geom.cga.Reverse;
 import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates;
 import org.geolatte.geom.cga.geographic.exact.FixedLonLatGrid;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.Units;
 import org.junit.Test;
 
 import java.math.BigDecimal;
@@ -153,7 +153,7 @@ public class GeographicOverlayGridTest {
 
     @Test
     public void measuresOfVerticesThatMove() {
-        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Unit.METER, G3D.class);
+        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Units.METER, G3D.class);
         LineString<G3D> a = linestring(crs, g(0.04, 0.03, 10), g(4.97, 1.02, 20), g(9.98, 0.01, 30));
         Geometry<G3D> r = reducePrecision(a, Grid.fixed("0.1"));
         assertEquals(linestring(crs, g(0, 0, 10), g(5, 1, 20), g(10, 0, 30)), r);

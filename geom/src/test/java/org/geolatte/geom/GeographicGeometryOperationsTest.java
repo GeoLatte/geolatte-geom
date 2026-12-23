@@ -149,7 +149,7 @@ public class GeographicGeometryOperationsTest {
 
     @Test
     public void crsWithoutDatumUsesWgs84() {
-        GeographicCoordinateReferenceSystem<G2D> generic = CoordinateReferenceSystems.mkGeographic(Unit.DEGREE);
+        GeographicCoordinateReferenceSystem<G2D> generic = CoordinateReferenceSystems.mkGeographic(Units.DEGREE);
         assertNull(generic.getDatum());
         assertEquals(QUARTER_MERIDIAN, ops.length(linestring(generic, g(0, 0), g(0, 90))), 1e-6);
     }
@@ -167,8 +167,8 @@ public class GeographicGeometryOperationsTest {
 
     private static final Geographic2DCoordinateReferenceSystem LON_DEGREES_LAT_RADIANS =
             new Geographic2DCoordinateReferenceSystem(CrsId.UNDEFINED, "longitude degrees, latitude radians",
-                    new EllipsoidalCoordinateSystem2D(new GeodeticLongitudeCSAxis("longitude", Unit.DEGREE),
-                            new GeodeticLatitudeCSAxis("latitude", Unit.RADIAN)));
+                    new EllipsoidalCoordinateSystem2D(new GeodeticLongitudeCSAxis("longitude", Units.DEGREE),
+                            new GeodeticLatitudeCSAxis("latitude", Units.RADIAN)));
 
     @Test
     public void sphericalDistanceUsesEachAxisUnit() {
@@ -219,7 +219,7 @@ public class GeographicGeometryOperationsTest {
 
     @Test
     public void heightsAreIgnored() {
-        CoordinateReferenceSystem<G3D> wgs84h = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
+        CoordinateReferenceSystem<G3D> wgs84h = WGS84.addVerticalSystem(Units.METER, G3D.class);
         assertEquals(A * Math.PI / 2, ops.length(linestring(wgs84h, g(0, 0, 0), g(90, 0, 10_000))), 1e-8);
     }
 
@@ -335,7 +335,7 @@ public class GeographicGeometryOperationsTest {
 
     @Test
     public void overlayKeepsHeights() {
-        CoordinateReferenceSystem<G3D> wgs84h = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
+        CoordinateReferenceSystem<G3D> wgs84h = WGS84.addVerticalSystem(Units.METER, G3D.class);
         LineString<G3D> line = linestring(wgs84h, g(-10, 5, 100), g(10, 5, 300));
         Polygon<G3D> square = polygon(wgs84h, ring(g(0, 0, 0), g(20, 0, 0), g(20, 10, 0), g(0, 10, 0), g(0, 0, 0)));
         Geometry<G3D> inside = ops.intersection(line, square);

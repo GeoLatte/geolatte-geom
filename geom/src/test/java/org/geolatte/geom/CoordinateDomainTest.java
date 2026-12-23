@@ -26,6 +26,33 @@ public class CoordinateDomainTest {
     }
 
     @Test
+    public void equalAngularScalesDoNotEraseUnitIdentity() throws Exception {
+        var degree = Units.DEGREE;
+        var alternate = new AngularUnit(CrsId.valueOf(99999), "survey degree", degree.getConversionFactor());
+        var ordinary = point(geographic(degree, degree), new G2D(0, 0));
+        for (var crs : List.of(geographic(alternate, degree), geographic(degree, alternate))) {
+            var sequence = PositionSequenceBuilders.fixedSized(1, crs).add(0, 0).toPositionSequence();
+            assertNotEquals(ordinary.getPosition(), sequence.first());
+            assertNotEquals(ordinary.getPositions(), sequence);
+            assertThrows(IllegalArgumentException.class, () -> ordinary.getEnvelope().contains(sequence.first()));
+            var bytes = new ByteArrayOutputStream();
+            try (var out = new ObjectOutputStream(bytes)) {
+                out.writeObject(sequence);
+            }
+            try (var in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+                assertEquals(sequence, in.readObject());
+            }
+        }
+        var alias = new AngularUnit(alternate.getCrsId(), "survey alias", alternate.getConversionFactor());
+        var first = PositionSequenceBuilders.fixedSized(1, geographic(alternate, degree)).add(1, 2).toPositionSequence();
+        var same = PositionSequenceBuilders.fixedSized(1, geographic(alias, degree)).add(1, 2).toPositionSequence();
+        assertEquals(first.first(), same.first());
+        assertEquals(first.first().hashCode(), same.first().hashCode());
+        assertEquals(first, same);
+        assertEquals(first.hashCode(), same.hashCode());
+    }
+
+    @Test
     public void repeatedConstructionSharesTheFactoryAndDomainOfItsCrs() {
         var feet = new LinearUnit(CrsId.valueOf(9002), "foot", 0.3048);
         var crs = CoordinateReferenceSystems.mkProjected(feet);
@@ -43,8 +70,8 @@ public class CoordinateDomainTest {
     public void equalityRetainsVerticalAndMeasureUnitsIndependently() {
         var foot = new LinearUnit(CrsId.valueOf(9002), "foot", 0.3048);
         var base = CoordinateReferenceSystems.WGS84;
-        var zFeet = CoordinateReferenceSystems.mkCoordinateReferenceSystem(base, foot, Unit.METER, G3DM.class);
-        var mFeet = CoordinateReferenceSystems.mkCoordinateReferenceSystem(base, Unit.METER, foot, G3DM.class);
+        var zFeet = CoordinateReferenceSystems.mkCoordinateReferenceSystem(base, foot, Units.METER, G3DM.class);
+        var mFeet = CoordinateReferenceSystems.mkCoordinateReferenceSystem(base, Units.METER, foot, G3DM.class);
         var defaults = new G3DM(1, 2, 3, 4);
         var a = point(zFeet, Positions.mkPosition(zFeet, 1, 2, 3, 4));
         var b = point(mFeet, Positions.mkPosition(mFeet, 1, 2, 3, 4));
@@ -73,7 +100,7 @@ public class CoordinateDomainTest {
         var feet = CoordinateReferenceSystems.mkProjected(foot);
         var mixed = new ProjectedCoordinateReferenceSystem(CrsId.UNDEFINED, "X in feet, Y in metres",
                 feet.getGeographicCoordinateSystem(), feet.getProjection(), feet.getParameters(),
-                new CartesianCoordinateSystem2D(new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Unit.METER),
+                new CartesianCoordinateSystem2D(new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Units.METER),
                         new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, foot)));
         var origin = new C2D(0, 0);
         assertEquals(origin, Positions.mkPosition(metres, 0, 0));
@@ -89,7 +116,7 @@ public class CoordinateDomainTest {
         assertNotEquals(sequence, point(feet, inFeet).getPositions());
         assertThrows(IllegalArgumentException.class, () -> point(mixed, origin));
 
-        var measured = CoordinateReferenceSystems.addLinearSystem(mixed, C2DM.class, Unit.METER);
+        var measured = CoordinateReferenceSystems.addLinearSystem(mixed, C2DM.class, Units.METER);
         assertEquals(Positions.mkPosition(measured, 0, 0, 2),
                 Positions.copy(sequence, C2DM.class, 2).first());
     }
@@ -98,7 +125,7 @@ public class CoordinateDomainTest {
     public void equalityChecksEachAngularUnitEvenAtTheOrigin() {
         var degrees = CoordinateReferenceSystems.WGS84;
         var origin = new Point<>(g(0, 0), degrees);
-        for (var crs : List.of(geographic(GRAD, Unit.DEGREE), geographic(Unit.DEGREE, Unit.RADIAN))) {
+        for (var crs : List.of(geographic(GRAD, Units.DEGREE), geographic(Units.DEGREE, Units.RADIAN))) {
             var other = point(crs, Positions.mkPosition(crs, 0, 0));
             assertNotEquals(origin.getPosition(), other.getPosition());
             assertNotEquals(origin.getPositions(), other.getPositions());
@@ -146,8 +173,8 @@ public class CoordinateDomainTest {
 
     @Test
     public void compoundCrsUsesHorizontalAxisUnitsInNormalizedAxisOrder() {
-        var base = geographic(GRAD, Unit.RADIAN);
-        var crs = CoordinateReferenceSystems.addLinearSystem(base, G2DM.class, Unit.METER);
+        var base = geographic(GRAD, Units.RADIAN);
+        var crs = CoordinateReferenceSystems.addLinearSystem(base, G2DM.class, Units.METER);
         var p = Positions.mkPosition(crs, 300, Math.PI / 2, Double.NaN);
         assertArrayEquals(new double[]{-100, Math.PI / 2, Double.NaN}, p.toArray(null), 0);
         for (var builder : List.of(PositionSequenceBuilders.fixedSized(2, crs),
@@ -167,7 +194,7 @@ public class CoordinateDomainTest {
             assertEquals(200, nested.last().getLon(), 0);
             assertThrows(IllegalArgumentException.class,
                     () -> new LineString<>(sequence, CoordinateReferenceSystems.addLinearSystem(
-                            CoordinateReferenceSystems.WGS84, G2DM.class, Unit.METER)));
+                            CoordinateReferenceSystems.WGS84, G2DM.class, Units.METER)));
         }
         assertThrows(IllegalArgumentException.class, () -> point(base, g(1, 1)));
         assertThrows(IllegalArgumentException.class, () -> point(base, p));
@@ -175,7 +202,7 @@ public class CoordinateDomainTest {
 
     @Test
     public void radianFactoryPreservesNativeBounds() {
-        var crs = geographic(Unit.RADIAN, Unit.RADIAN);
+        var crs = geographic(Units.RADIAN, Units.RADIAN);
         assertEquals(Math.PI, Positions.mkPosition(crs, Math.PI, 0).getLon(), 0);
         assertEquals(-Math.PI, Positions.mkPosition(crs, -Math.PI, 0).getLon(), 0);
         assertEquals(0, Positions.mkPosition(crs, 2 * Math.PI, Math.PI / 2).getLon(), 0);
@@ -185,7 +212,7 @@ public class CoordinateDomainTest {
 
     @Test
     public void gradAndRadianLimitsIncludeTheirEndpoints() {
-        for (var unit : List.of(GRAD, Unit.RADIAN)) {
+        for (var unit : List.of(GRAD, Units.RADIAN)) {
             var crs = geographic(unit, unit);
             double halfTurn = unit == GRAD ? 200 : Math.PI;
             double pole = halfTurn / 2;
@@ -230,7 +257,7 @@ public class CoordinateDomainTest {
     @Test
     public void directDatumTransformationReadsAndWritesNativeAngularUnits() {
         var degrees = CoordinateReferenceSystems.WGS84;
-        var radians = geographic(Unit.RADIAN, Unit.RADIAN);
+        var radians = geographic(Units.RADIAN, Units.RADIAN);
         radians.setDatum(degrees.getDatum());
         radians.setPrimeMeridian(degrees.getPrimeMeridian());
         // With identical datum and meridian, only the angular units change.
@@ -247,7 +274,7 @@ public class CoordinateDomainTest {
     @Test
     public void concatenatedDatumTransformationConvertsRadiansExactlyOnce() {
         var degrees = CrsRegistry.getGeographicCoordinateReferenceSystemForEPSG(4231);
-        var radians = geographic(Unit.RADIAN, Unit.RADIAN);
+        var radians = geographic(Units.RADIAN, Units.RADIAN);
         radians.setDatum(degrees.getDatum());
         radians.setPrimeMeridian(degrees.getPrimeMeridian());
         var target = CoordinateReferenceSystems.WGS84;
@@ -273,7 +300,7 @@ public class CoordinateDomainTest {
 
     @Test
     public void envelopeContainmentRequiresCompatiblePositionUnits() {
-        var radians = geographic(Unit.RADIAN, Unit.RADIAN);
+        var radians = geographic(Units.RADIAN, Units.RADIAN);
         var envelope = new Envelope<>(0.9, 0.9, 1.1, 1.1, radians);
         assertTrue(envelope.contains(Positions.mkPosition(radians, 1, 1)));
         assertThrows(IllegalArgumentException.class, () -> envelope.contains(g(1, 1)));
@@ -281,7 +308,7 @@ public class CoordinateDomainTest {
 
     @Test
     public void boxContainmentRequiresCompatiblePositionUnits() {
-        var radians = geographic(Unit.RADIAN, Unit.RADIAN);
+        var radians = geographic(Units.RADIAN, Units.RADIAN);
         var box = new Box<>(Positions.mkPosition(radians, 0.9, 0.9), Positions.mkPosition(radians, 1.1, 1.1), radians);
         assertTrue(box.contains(Positions.mkPosition(radians, 1, 1)));
         assertThrows(IllegalArgumentException.class, () -> box.contains(g(1, 1)));
@@ -322,7 +349,7 @@ public class CoordinateDomainTest {
 
     @Test
     public void serializedGeometryRetainsUnregisteredCrsAndNativeUnits() throws Exception {
-        var crs = geographic(GRAD, Unit.RADIAN);
+        var crs = geographic(GRAD, Units.RADIAN);
         var original = point(crs, Positions.mkPosition(crs, 300, Math.PI / 2));
         var buffer = new ByteArrayOutputStream();
         try (var out = new ObjectOutputStream(buffer)) {
@@ -341,7 +368,7 @@ public class CoordinateDomainTest {
     public void pointsInOneStreamShareTheRestoredCustomCrs() throws Exception {
         var grad = new AngularUnit(CrsId.valueOf(9105), "custom grad", Math.PI / 200);
         var lon = new GeodeticLongitudeCSAxis("custom longitude", grad);
-        var lat = new GeodeticLatitudeCSAxis("custom latitude", Unit.RADIAN);
+        var lat = new GeodeticLatitudeCSAxis("custom latitude", Units.RADIAN);
         for (var axes : List.of(new EllipsoidalCoordinateSystem2D(lon, lat), new EllipsoidalCoordinateSystem2D(lat, lon))) {
             var crs = new Geographic2DCoordinateReferenceSystem(new CrsId("LOCAL", 777), "local survey", axes);
             var bytes = new ByteArrayOutputStream();

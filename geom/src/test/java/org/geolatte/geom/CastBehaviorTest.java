@@ -2,7 +2,7 @@ package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
-import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.Units;
 import org.junit.Test;
 
 import static org.geolatte.geom.builder.DSL.*;
@@ -21,7 +21,7 @@ public class CastBehaviorTest {
 
     @Test
     public void testCast3Dto2DPlanar(){
-        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Unit.METER, null, C3D.class);
+        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Units.METER, null, C3D.class);
         Point<?> pnt = point(crs3D, c(1, 2, 3));
         Point<C2D> pntAs2D = pnt.as(C2D.class);
         assertEquals(1, pntAs2D.getPosition().getX(), epsilon);
@@ -30,7 +30,7 @@ public class CastBehaviorTest {
 
     @Test
     public void testCast3Dto2DGeographic(){
-        CoordinateReferenceSystem<G3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WGS84, Unit.METER, null, G3D.class);
+        CoordinateReferenceSystem<G3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WGS84, Units.METER, null, G3D.class);
         Point<?> pnt = point(crs3D, g(1, 2, 3));
         Point<G2D> pntAs2D = pnt.as(G2D.class);
         assertEquals(1, pntAs2D.getPosition().getLon(), epsilon);
@@ -39,7 +39,7 @@ public class CastBehaviorTest {
 
     @Test
     public void testCastMultiPoint3DPlanarto2DGeographic(){
-        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Unit.METER, null, C3D.class);
+        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Units.METER, null, C3D.class);
         MultiPoint<?> pnt = multipoint(crs3D, c(1, 2, 3), c(4,5,6));
         MultiPoint<C2D> mPointAs2D = pnt.as(C2D.class);
         assertEquals(1, mPointAs2D.getPositionN(0).getX(), epsilon);
@@ -48,7 +48,7 @@ public class CastBehaviorTest {
 
     @Test
     public void testCastMultiGeometry3DPlanarto2DGeographic(){
-        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Unit.METER, null, C3D.class);
+        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Units.METER, null, C3D.class);
         AbstractGeometryCollection<C3D, Geometry<C3D>> gc = geometrycollection(crs3D, point(c(1, 2, 3)), point(c(4,5,6)));
         Geometry<C2D> gc2D = gc.as(C2D.class);
         assertEquals(1, gc2D.getPositionN(0).getX(), epsilon);
@@ -58,7 +58,7 @@ public class CastBehaviorTest {
 
     @Test(expected = ClassCastException.class)
     public void testCast3Dto2DMPlanar(){
-        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Unit.METER, null, C3D.class);
+        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Units.METER, null, C3D.class);
         Point<?> pnt = point(crs3D, c(1, 2, 3));
         Point<C2DM> pntAs2Dm = pnt.as(C2DM.class);
 
@@ -84,7 +84,7 @@ public class CastBehaviorTest {
 
     @Test(expected = ClassCastException.class)
     public void testCast3DPlanarto2DGeographic(){
-        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Unit.METER, null, C3D.class);
+        CoordinateReferenceSystem<C3D> crs3D = CoordinateReferenceSystems.mkCoordinateReferenceSystem(WEB_MERCATOR, Units.METER, null, C3D.class);
         Point<?> pnt = point(crs3D, c(1, 2, 3));
         Point<G2D> pntAs2D = pnt.as(G2D.class);
 

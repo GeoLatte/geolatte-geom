@@ -1,11 +1,16 @@
 package org.geolatte.geom.crs;
 
+import java.io.Serial;
+
 /**
  * Angular units
  *
  * Created by Karel Maesen, Geovise BVBA on 28/11/14.
  */
 public class AngularUnit extends Unit {
+
+    @Serial
+    private static final long serialVersionUID = 7237535316880693721L;
 
     /**
      * Creates an instance.
@@ -29,11 +34,6 @@ public class AngularUnit extends Unit {
         if (Math.abs(factor - Math.PI / 180) <= 8 * Math.ulp(Math.PI / 180)) return 180;
         if (Math.abs(factor - Math.PI / 200) <= 8 * Math.ulp(Math.PI / 200)) return 200;
         return halfTurn;
-    }
-
-    @Override
-    public AngularUnit getFundamentalUnit() {
-        return Unit.RADIAN;
     }
 
     @Override

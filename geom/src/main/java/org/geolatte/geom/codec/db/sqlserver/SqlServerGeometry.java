@@ -45,7 +45,7 @@ public class SqlServerGeometry {
 
     public static final byte SUPPORTED_VERSION = 1;
 
-    private static final CoordinateReferenceSystem<?> DEFAULT_CRS = CoordinateReferenceSystems.mkProjected(CrsId.valueOf(0), Unit.METER);
+    private static final CoordinateReferenceSystem<?> DEFAULT_CRS = CoordinateReferenceSystems.mkProjected(CrsId.valueOf(0), Units.METER);
 
     private static final byte hasZValuesMask = 1;
     private static final byte hasMValuesMask = 2;

@@ -1,25 +1,40 @@
 package org.geolatte.geom;
 
-import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.AngularUnit;
+import org.geolatte.geom.crs.CoordinateReferenceSystem;
+import org.geolatte.geom.crs.LinearUnit;
 import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.Units;
 
+import java.io.Serial;
 import java.io.Serializable;
+import java.util.Objects;
 
-/** Horizontal limits and the native units of a tuple. Class-only Z and M axes use metres. */
-record CoordinateDomain(double halfTurn, double pole, Unit xLinearUnit, Unit yLinearUnit, Unit zUnit, Unit mUnit) implements Serializable {
-    CoordinateDomain {
-        // Earlier serialized domains omitted Z and M. Their class-only default is metres.
-        if (zUnit == null) zUnit = Unit.METER;
-        if (mUnit == null) mUnit = Unit.METER;
+/**
+ * Defines the units of a position's ordinates and the rules for validating its horizontal coordinates.
+ * Both Cartesian and geographic coordinates require finite horizontal ordinates. A geographic
+ * domain also checks longitude and latitude against the limits in their respective angular units
+ * and normalizes longitude.
+ */
+abstract sealed class CoordinateDomain implements Serializable permits CartesianCoordinateDomain, GeographicCoordinateDomain {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    static final CoordinateDomain CARTESIAN = new CartesianCoordinateDomain(Units.METER, Units.METER, Units.METER, Units.METER);
+    static final CoordinateDomain DEGREES = new GeographicCoordinateDomain(Units.DEGREE, Units.DEGREE, Units.METER, Units.METER);
+
+    private final Unit zUnit;
+    private final Unit mUnit;
+
+    CoordinateDomain(Unit z, Unit m) {
+        zUnit = Objects.requireNonNull(z);
+        mUnit = Objects.requireNonNull(m);
     }
 
-    private CoordinateDomain(double halfTurn, double pole, Unit x, Unit y) {
-        this(halfTurn, pole, x, y, Unit.METER, Unit.METER);
-    }
-
-    static final CoordinateDomain CARTESIAN = new CoordinateDomain(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Unit.METER, Unit.METER);
-    static final CoordinateDomain DEGREES = new CoordinateDomain(180, 90, null, null);
+    abstract Unit xUnit();
+    abstract Unit yUnit();
+    final Unit zUnit() { return zUnit; }
+    final Unit mUnit() { return mUnit; }
 
     static CoordinateDomain of(PositionFactory<?> factory) {
         if (factory instanceof PositionType.Factory<?> builtin) return builtin.domain();
@@ -36,50 +51,61 @@ record CoordinateDomain(double halfTurn, double pole, Unit xLinearUnit, Unit yLi
     static CoordinateDomain fromAxes(CoordinateReferenceSystem<?> crs) {
         boolean cartesian = C2D.class.isAssignableFrom(crs.getPositionClass());
         if (!cartesian && !G2D.class.isAssignableFrom(crs.getPositionClass())) return CARTESIAN;
-        Unit x = null, y = null, z = Unit.METER, m = Unit.METER;
+        Unit x = null, y = null, z = Units.METER, m = Units.METER;
         for (int i = 0; i < crs.getCoordinateDimension(); i++) {
             var axis = crs.getAxis(i);
-            if (axis.getNormalOrder() == 0) x = axis.getUnit();
-            if (axis.getNormalOrder() == 1) y = axis.getUnit();
-            if (axis.getNormalOrder() == 2) z = axis.getUnit();
-            if (axis.getNormalOrder() == 3) m = axis.getUnit();
+            switch (axis.getNormalOrder()) {
+                case 0 -> x = axis.getUnit();
+                case 1 -> y = axis.getUnit();
+                case 2 -> z = axis.getUnit();
+                case 3 -> m = axis.getUnit();
+            }
         }
-        if (x == null || y == null) throw new IllegalArgumentException("Missing horizontal axis");
-        if (cartesian) {
-            if (Unit.METER.equals(x) && Unit.METER.equals(y)) return CARTESIAN.withOptionalUnits(z, m);
-            return new CoordinateDomain(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, x, y, z, m);
+        if (cartesian && x instanceof LinearUnit east && y instanceof LinearUnit north) {
+            if (Units.METER.equals(x) && Units.METER.equals(y)) return CARTESIAN.withOptionalUnits(z, m);
+            return new CartesianCoordinateDomain(east, north, z, m);
         }
-        double longitude = halfTurn(x);
-        double latitude = halfTurn(y) / 2;
-        return longitude == 180 && latitude == 90 ? DEGREES.withOptionalUnits(z, m)
-                : new CoordinateDomain(longitude, latitude, null, null, z, m);
-    }
-
-    private static double halfTurn(Unit unit) {
-        if (unit instanceof AngularUnit angular) return angular.getHalfTurn();
-        throw new IllegalArgumentException("Expected an angular unit: " + unit);
-    }
-
-    double normalizeX(double x, double y) {
-        if (!Double.isFinite(x) || !Double.isFinite(y)) {
-            throw new IllegalArgumentException("X and Y must be finite");
+        if (!cartesian && x instanceof AngularUnit longitude && y instanceof AngularUnit latitude) {
+            if (Units.DEGREE.equals(x) && Units.DEGREE.equals(y)) return DEGREES.withOptionalUnits(z, m);
+            return new GeographicCoordinateDomain(longitude, latitude, z, m);
         }
-        if (y < -pole || y > pole) throw new IllegalArgumentException("Latitude outside its allowed range: " + y);
-        double turn = 2 * halfTurn;
-        if (x < -halfTurn || x > turn) throw new IllegalArgumentException("Longitude outside its allowed range: " + x);
-        return x > halfTurn ? x - turn : x;
+        throw new IllegalArgumentException("Invalid horizontal units for " + crs.getPositionClass());
     }
 
-    CoordinateDomain withOptionalUnits(Unit z, Unit m) {
-        if (zUnit.equals(z) && mUnit.equals(m)) return this;
-        return new CoordinateDomain(halfTurn, pole, xLinearUnit, yLinearUnit, z, m);
+    final double normalizeX(double x, double y) {
+        if (!Double.isFinite(x) || !Double.isFinite(y)) throw new IllegalArgumentException("X and Y must be finite");
+        return normalizeFiniteX(x, y);
     }
 
-    void requireSameHorizontalUnits(CoordinateDomain other) {
-        requireSameUnits(other.withOptionalUnits(zUnit, mUnit));
+    abstract double normalizeFiniteX(double x, double y);
+
+    final CoordinateDomain withOptionalUnits(Unit z, Unit m) {
+        return zUnit.equals(z) && mUnit.equals(m) ? this : withZM(z, m);
     }
 
-    void requireSameUnits(CoordinateDomain other) {
+    abstract CoordinateDomain withZM(Unit z, Unit m);
+
+    private boolean sameHorizontalUnits(CoordinateDomain other) {
+        return getClass() == other.getClass() && xUnit().equals(other.xUnit()) && yUnit().equals(other.yUnit());
+    }
+
+    final void requireSameHorizontalUnits(CoordinateDomain other) {
+        if (!sameHorizontalUnits(other)) throw new IllegalArgumentException("Incompatible horizontal units");
+    }
+
+    final void requireSameUnits(CoordinateDomain other) {
         if (!equals(other)) throw new IllegalArgumentException("Incompatible coordinate units");
+    }
+
+    @Override
+    public final boolean equals(Object obj) {
+        return this == obj || obj instanceof CoordinateDomain other && sameHorizontalUnits(other)
+                && zUnit.equals(other.zUnit) && mUnit.equals(other.mUnit);
+    }
+
+    @Override
+    public final int hashCode() {
+        int hash = 31 * xUnit().hashCode() + yUnit().hashCode();
+        return 31 * (31 * hash + zUnit.hashCode()) + mUnit.hashCode();
     }
 }

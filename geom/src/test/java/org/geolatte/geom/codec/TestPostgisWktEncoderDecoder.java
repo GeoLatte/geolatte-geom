@@ -81,7 +81,7 @@ public class TestPostgisWktEncoderDecoder {
         String wkt = "SRID=31300;LINESTRING(10 10, 20 20, 30 30)";
         WktDecoder decoder = new PostgisWktDecoder();
         ProjectedCoordinateReferenceSystem crs = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
-        CoordinateReferenceSystem<C2DM> crsWithM = addLinearSystem(crs, C2DM.class, Unit.METER);
+        CoordinateReferenceSystem<C2DM> crsWithM = addLinearSystem(crs, C2DM.class, Units.METER);
 
         Geometry<C2DM> geometry = decoder.decode(wkt, crsWithM);
         assertEquals(GeometryType.LINESTRING, geometry.getGeometryType());
@@ -93,7 +93,7 @@ public class TestPostgisWktEncoderDecoder {
         String wkt = "SRID=31300;LINESTRINGM(10 10 1, 20 20 2, 30 30 3)";
         WktDecoder decoder = new PostgisWktDecoder();
         ProjectedCoordinateReferenceSystem crs = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
-        CoordinateReferenceSystem<C2DM> crsWithM =  addLinearSystem(crs, C2DM.class, Unit.METER);
+        CoordinateReferenceSystem<C2DM> crsWithM =  addLinearSystem(crs, C2DM.class, Units.METER);
 
         Geometry<C2DM> geometry = decoder.decode(wkt, crsWithM);
         assertEquals(GeometryType.LINESTRING, geometry.getGeometryType());
@@ -123,7 +123,7 @@ public class TestPostgisWktEncoderDecoder {
     public void testFromWktCRSWithMeasuredAxisWith2DWkt() {
         String wkt = "SRID=31300;LINESTRING(10 10, 20 20, 30 30)";
         ProjectedCoordinateReferenceSystem crs = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
-        CoordinateReferenceSystem<C2DM> crsWithM =  addLinearSystem(crs, C2DM.class, Unit.METER);
+        CoordinateReferenceSystem<C2DM> crsWithM =  addLinearSystem(crs, C2DM.class, Units.METER);
         Geometry<C2DM> geometry = decode(wkt, crsWithM);
         assertEquals(GeometryType.LINESTRING, geometry.getGeometryType());
         assertEquals(crsWithM, geometry.getCoordinateReferenceSystem());
@@ -133,7 +133,7 @@ public class TestPostgisWktEncoderDecoder {
     public void testFromWktCRSWithMeasuredAxisWith2DMWkt() {
         String wkt = "SRID=31300;LINESTRINGM(10 10 1, 20 20 2, 30 30 3)";
         ProjectedCoordinateReferenceSystem crs = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
-        CoordinateReferenceSystem<C2DM> crsWithM =  addLinearSystem(crs, C2DM.class, Unit.METER);
+        CoordinateReferenceSystem<C2DM> crsWithM =  addLinearSystem(crs, C2DM.class, Units.METER);
 
         Geometry<C2DM> geometry = decode(wkt, crsWithM);
         assertEquals(GeometryType.LINESTRING, geometry.getGeometryType());
@@ -155,7 +155,7 @@ public class TestPostgisWktEncoderDecoder {
     public void testFromWktCRSWithMeasuredAxisButTargetBaseCRSWithNoMeasure() {
         String wkt = "SRID=31300;LINESTRINGM(10 10 1, 20 20 2, 30 30 3)";
         ProjectedCoordinateReferenceSystem crs = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
-        CoordinateReferenceSystem<C3D> crsZ = addVerticalSystem(crs, C3D.class, LinearUnit.METER);
+        CoordinateReferenceSystem<C3D> crsZ = addVerticalSystem(crs, C3D.class, Units.METER);
         Geometry<C3D> geometry = decode(wkt, crsZ);
         assertEquals(GeometryType.LINESTRING, geometry.getGeometryType());
         assertEquals(crsZ, geometry.getCoordinateReferenceSystem());

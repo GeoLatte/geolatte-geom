@@ -36,6 +36,9 @@ import static org.junit.Assert.assertEquals;
  */
 public class TestCrsWktDecoder {
 
+    // These two WKT fixtures declare a different rounding of the EPSG degree factor.
+    private static final AngularUnit WKT_DEGREE = new AngularUnit(CrsId.valueOf(9122), "degree", 0.01745329251994328);
+
     private static final String WKT_4326 = "GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563,AUTHORITY[\"EPSG\",\"7030\"]],AUTHORITY[\"EPSG\",\"6326\"]],PRIMEM[\"Greenwich\",0,AUTHORITY[\"EPSG\",\"8901\"]],UNIT[\"degree\",0.01745329251994328,AUTHORITY[\"EPSG\",\"9122\"]],AUTHORITY[\"EPSG\",\"4326\"]]";
 
     //this is not a real EPSG entry, but modified to have a testcase for optional entities
@@ -87,11 +90,11 @@ public class TestCrsWktDecoder {
         //verify the angular units
         assertTrue(geoCRS.getUnit().isAngular());
         assertEquals(0.01745329251994328, geoCRS.getUnit().getConversionFactor(), Math.ulp(1));
-        assertEquals(Unit.DEGREE, geoCRS.getUnit());
+        assertEquals(WKT_DEGREE, geoCRS.getUnit());
 
         //verify the Axis
-        assertEquals(new GeodeticLongitudeCSAxis("Lon", Unit.DEGREE), geoCRS.getAxis(0));
-        assertEquals(new GeodeticLatitudeCSAxis("Lat", Unit.DEGREE), geoCRS.getAxis(1));
+        assertEquals(new GeodeticLongitudeCSAxis("Lon", WKT_DEGREE), geoCRS.getAxis(0));
+        assertEquals(new GeodeticLatitudeCSAxis("Lat", WKT_DEGREE), geoCRS.getAxis(1));
 
         //verify the srid code
         assertEquals(4326, geoCRS.getCrsId().getCode());
@@ -114,8 +117,8 @@ public class TestCrsWktDecoder {
         assertEquals(-1, ellipsoid.getCrsId().getCode());
 
         //verify the Axis
-        assertEquals(new GeodeticLongitudeCSAxis("Easting", Unit.DEGREE), geoCRS.getAxis(0));
-        assertEquals(new GeodeticLatitudeCSAxis("Northing", Unit.DEGREE), geoCRS.getAxis(1));
+        assertEquals(new GeodeticLongitudeCSAxis("Easting", WKT_DEGREE), geoCRS.getAxis(0));
+        assertEquals(new GeodeticLatitudeCSAxis("Northing", WKT_DEGREE), geoCRS.getAxis(1));
 
         assertEquals(4326, geoCRS.getCrsId().getCode());
 
@@ -154,8 +157,8 @@ public class TestCrsWktDecoder {
         assertEquals(31370, projCRS.getCrsId().getCode());
 
         //check the axes
-        assertEquals(new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, Unit.METER), projCRS.getCoordinateSystem().getAxis(0));
-        assertEquals(new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Unit.METER), projCRS.getCoordinateSystem().getAxis(1));
+        assertEquals(new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, Units.METER), projCRS.getCoordinateSystem().getAxis(0));
+        assertEquals(new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Units.METER), projCRS.getCoordinateSystem().getAxis(1));
 
     }
 
@@ -164,8 +167,8 @@ public class TestCrsWktDecoder {
         CrsWktDecoder decoder = new CrsWktDecoder();
         ProjectedCoordinateReferenceSystem system = (ProjectedCoordinateReferenceSystem) decoder.decode(WKT_3031, 3031);
         assertNotNull(system);
-        assertEquals(new StraightLineAxis("Easting", CoordinateSystemAxisDirection.EAST, Unit.METER), system.getCoordinateSystem().getAxis(0));
-        assertEquals(new StraightLineAxis("Northing", CoordinateSystemAxisDirection.NORTH, Unit.METER), system.getCoordinateSystem().getAxis(1));
+        assertEquals(new StraightLineAxis("Easting", CoordinateSystemAxisDirection.EAST, Units.METER), system.getCoordinateSystem().getAxis(0));
+        assertEquals(new StraightLineAxis("Northing", CoordinateSystemAxisDirection.NORTH, Units.METER), system.getCoordinateSystem().getAxis(1));
     }
 
 
@@ -174,8 +177,8 @@ public class TestCrsWktDecoder {
         CrsWktDecoder decoder = new CrsWktDecoder();
         ProjectedCoordinateReferenceSystem system = (ProjectedCoordinateReferenceSystem) decoder.decode(WKT_3409, 3409);
         assertNotNull(system);
-//        assertEquals(new CoordinateSystemAxis("Easting", CoordinateSystemAxisDirection.UNKNOWN_LINEAR, Unit.METER) , system.getDimensionalFlag().getAxis(0));
-//        assertEquals(new CoordinateSystemAxis("Northing", CoordinateSystemAxisDirection.UNKNOWN_LINEAR, Unit.METER) , system.getDimensionalFlag().getAxis(1));
+//        assertEquals(new CoordinateSystemAxis("Easting", CoordinateSystemAxisDirection.UNKNOWN_LINEAR, Units.METER) , system.getDimensionalFlag().getAxis(0));
+//        assertEquals(new CoordinateSystemAxis("Northing", CoordinateSystemAxisDirection.UNKNOWN_LINEAR, Units.METER) , system.getDimensionalFlag().getAxis(1));
     }
 
     @Test
@@ -184,7 +187,7 @@ public class TestCrsWktDecoder {
         VerticalCoordinateReferenceSystem system = (VerticalCoordinateReferenceSystem) decoder.decode(WKT_5710, 5710);
         assertNotNull(system);
         assertEquals(2005, system.getDatum().getDatumType());
-        assertEquals(LinearUnit.METER, system.getUnit());
+        assertEquals(Units.METER, system.getUnit());
         assertEquals(5710, system.getCrsId().getCode());
     }
 

@@ -40,23 +40,23 @@ abstract public class CoordinateSystemAxis implements Serializable {
     private final int normalOrder;
 
     public static GeodeticLongitudeCSAxis mkLonAxis() {
-        return new GeodeticLongitudeCSAxis("Longitude", Unit.DEGREE);
+        return new GeodeticLongitudeCSAxis("Longitude", Units.DEGREE);
     }
 
     public static GeodeticLatitudeCSAxis mkLatAxis() {
-        return new GeodeticLatitudeCSAxis("Latitude", Unit.DEGREE);
+        return new GeodeticLatitudeCSAxis("Latitude", Units.DEGREE);
     }
 
     public static StraightLineAxis mkXAxis() {
-        return new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, Unit.METER);
+        return new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, Units.METER);
     }
 
     public static StraightLineAxis mkYAxis() {
-        return new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Unit.METER);
+        return new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Units.METER);
     }
 
     public static StraightLineAxis mkZAxis() {
-        return new StraightLineAxis("Z", CoordinateSystemAxisDirection.UP, Unit.METER);
+        return new StraightLineAxis("Z", CoordinateSystemAxisDirection.UP, Units.METER);
     }
 
 

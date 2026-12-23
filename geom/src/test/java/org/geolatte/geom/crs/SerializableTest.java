@@ -18,7 +18,7 @@ public class SerializableTest {
 
     @Test
     public void compoundDescriptorRebuildsAxesAndSharesComponentsAcrossGeometries() throws Exception {
-        var height = CoordinateReferenceSystems.mkVertical(Unit.METER);
+        var height = CoordinateReferenceSystems.mkVertical(Units.METER);
         var measure = CoordinateReferenceSystems.mkLinear(new LinearUnit(new CrsId("LOCAL", 72), "survey foot", 0.3048));
         for (var base : List.of(CoordinateReferenceSystems.WEB_MERCATOR, CoordinateReferenceSystems.WGS84)) {
             for (var components : List.of(
@@ -63,8 +63,8 @@ public class SerializableTest {
     @Test
     public void testCastToSerializable() throws IOException, ClassNotFoundException {
         CoordinateReferenceSystem<G3DM> crs = CoordinateReferenceSystems.WGS84
-                .addVerticalSystem(LinearUnit.METER,G3D.class)
-                .addLinearSystem(LinearUnit.METER, G3DM.class);
+                .addVerticalSystem(Units.METER,G3D.class)
+                .addLinearSystem(Units.METER, G3DM.class);
 
         Serializable ser = (Serializable) crs;
         File tempFile = Files.createTempFile("", ".ser").toFile();

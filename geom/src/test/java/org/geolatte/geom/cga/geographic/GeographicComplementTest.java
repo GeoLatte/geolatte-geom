@@ -4,7 +4,7 @@ import org.geolatte.geom.*;
 import org.geolatte.geom.cga.Grid;
 import org.geolatte.geom.cga.Reverse;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.Units;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -277,7 +277,7 @@ public class GeographicComplementTest {
 
     @Test
     public void theHeightsAreKept() {
-        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Unit.METER, G3D.class);
+        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Units.METER, G3D.class);
         Polygon<G3D> p = polygon(crs, ring(g(0, 0, 1), g(10, 0, 2), g(10, 10, 3), g(0, 10, 4), g(0, 0, 1)));
         Geometry<G3D> c = complement(p);
         for (G3D v : ((Polygon<G3D>) c).getExteriorRing().getPositions()) {

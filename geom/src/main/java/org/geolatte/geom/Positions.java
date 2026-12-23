@@ -22,7 +22,7 @@
 package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.Units;
 
 import java.util.Arrays;
 
@@ -142,8 +142,8 @@ public class Positions {
             var units = sameHorizontalAxes(source.getPositionClass(), targetPosClass)
                     ? sourceUnits : CoordinateDomain.of(factory);
             factory = inUnits(factory, units.withOptionalUnits(
-                    factory.hasZComponent() ? sourceUnits.zUnit() : Unit.METER,
-                    factory.hasMComponent() ? sourceUnits.mUnit() : Unit.METER));
+                    factory.hasZComponent() ? sourceUnits.zUnit() : Units.METER,
+                    factory.hasMComponent() ? sourceUnits.mUnit() : Units.METER));
         }
         return copy(source, factory, defaultValue);
     }

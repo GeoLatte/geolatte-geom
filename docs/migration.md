@@ -147,6 +147,21 @@ and `WithinTolerancePositionEquality`, and the sequence-level types `PositionSeq
 and `PositionSequencePositionEquality`, were removed. For application-specific comparisons such
 as XY-only equality, supply your own predicate.
 
+Geographic positions now retain the longitude and latitude unit definitions independently.
+Unit equality includes the identifier and exact conversion factor. Two definitions that produce
+the same angular limits can therefore produce distinct position and sequence keys. The class-only
+degree uses the conversion factor in the bundled WGS84 definition.
+
+Predefined units now live in `org.geolatte.geom.crs.Units`. Replace `Unit.DEGREE`,
+`Unit.RADIAN`, `Unit.METER`, and `Unit.UNKNOWN_LINEAR` with the corresponding fields on
+`Units`. Replace `Unit.UNKNOWN_Angular` with `Units.UNKNOWN_ANGULAR`. Update static imports
+and references through subclasses (for example, `LinearUnit.METER` becomes `Units.METER`),
+then recompile callers.
+
+`Unit.getFundamentalUnit()` and its subclass overrides were removed. Use `Units.RADIAN` for
+angular units and `Units.METER` for linear units. When converting a numeric value, multiply
+by `unit.getConversionFactor()` to obtain radians or metres, respectively.
+
 ## Copying, transforming and serializing CRS-aware geometries
 
 Replace `Geometry.forceToCrs(geometry, crs)` with `geometry.toCrs(crs)`. If the source can be null,

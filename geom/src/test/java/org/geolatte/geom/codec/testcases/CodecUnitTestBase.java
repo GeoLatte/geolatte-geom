@@ -25,7 +25,7 @@ import org.geolatte.geom.*;
 import org.geolatte.geom.codec.*;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
-import org.geolatte.geom.crs.LinearUnit;
+import org.geolatte.geom.crs.Units;
 import org.junit.Test;
 
 import static java.lang.String.format;
@@ -40,7 +40,7 @@ import static org.junit.Assert.assertEquals;
 public abstract class CodecUnitTestBase {
 
     protected final CoordinateReferenceSystem<C2D> mercator = CoordinateReferenceSystems.WEB_MERCATOR;
-    protected final CoordinateReferenceSystem<C3D> mercatorZ = addVerticalSystem(mercator, C3D.class, LinearUnit.METER);
+    protected final CoordinateReferenceSystem<C3D> mercatorZ = addVerticalSystem(mercator, C3D.class, Units.METER);
     protected final CoordinateReferenceSystem<G2D> wgs84 = CoordinateReferenceSystems.WGS84;
 
     @Test

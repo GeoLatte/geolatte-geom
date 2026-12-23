@@ -21,21 +21,24 @@
 
 package org.geolatte.geom.crs;
 
+import java.io.Serial;
 import java.io.Serializable;
+import java.util.Objects;
 
 /**
- * Abstract base class for classes the are identified by a <code>CrsId</code> (e.g. by EPSG-code).
+ * Abstract base class for classes that are identified by a <code>CrsId</code> (e.g. by EPSG-code).
  *
  * <h3>Warning: identity of <code>CrsIdentifiable</code>s:</h3>
  * <p>In theory the <code>CrsId</code> should identify uniquely the CoordinateReferenceSystem-related objects
  * (whether CRS, datum, projection, etc.). In practice this is not always the case. Users, for example, can add their own
- * definitions for som <code>Projection</code>s or <code>Ellipsoid</code>s.
+ * definitions for some <code>Projection</code>s or <code>Ellipsoid</code>s.
  *
  * @author Karel Maesen, Geovise BVBA
  *         creation-date: 11/21/11
  */
 abstract public class CrsIdentifiable implements Serializable {
 
+    @Serial
     private static final long serialVersionUID = 6884205871950410216L;
 
     private final CrsId crsId;
@@ -45,7 +48,7 @@ abstract public class CrsIdentifiable implements Serializable {
      * Constructs an instance.
      *
      * @param crsId the code
-     * @param name
+     * @param name the name of the CRS
      */
     protected CrsIdentifiable(CrsId crsId, String name) {
         if (crsId == null || name == null) throw new IllegalArgumentException(("No null values allowed"));
@@ -57,7 +60,7 @@ abstract public class CrsIdentifiable implements Serializable {
     /**
      * Returns the identifier for this <code>CoordinateReferenceSystem</code>.
      *
-     * @return
+     * @return the identifier
      */
     public CrsId getCrsId() {
         return crsId;
@@ -79,14 +82,11 @@ abstract public class CrsIdentifiable implements Serializable {
 
         CrsIdentifiable that = (CrsIdentifiable) o;
 
-        if (crsId != null ? !crsId.equals(that.crsId) : that.crsId != null) return false;
-        return true;
-    }
+		return Objects.equals( crsId, that.crsId );
+	}
 
     @Override
     public int hashCode() {
-        int result = crsId != null ? crsId.hashCode() : 0;
-        result = 31 * result + (name != null ? name.hashCode() : 0);
-        return result;
+        return crsId.hashCode();
     }
 }

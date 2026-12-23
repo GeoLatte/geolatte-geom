@@ -3,7 +3,7 @@ package org.geolatte.geom.codec.testcases;
 import org.geolatte.geom.*;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CoordinateReferenceSystems;
-import org.geolatte.geom.crs.LinearUnit;
+import org.geolatte.geom.crs.Units;
 
 import java.util.HashMap;
 import java.util.List;
@@ -18,9 +18,9 @@ import static org.geolatte.geom.crs.CoordinateReferenceSystems.*;
 public abstract class WktWkbCodecTestBase {
 
     public static final CoordinateReferenceSystem<C2D> crs = CoordinateReferenceSystems.PROJECTED_2D_METER;
-    public static final CoordinateReferenceSystem<C3D> crsZ = addVerticalSystem(crs, C3D.class, LinearUnit.METER);
-    public static final CoordinateReferenceSystem<C2DM> crsM = addLinearSystem(crs, C2DM.class, LinearUnit.METER);
-    public static final CoordinateReferenceSystem<C3DM> crsZM = addLinearSystem(crsZ, C3DM.class, LinearUnit.METER);
+    public static final CoordinateReferenceSystem<C3D> crsZ = addVerticalSystem(crs, C3D.class, Units.METER);
+    public static final CoordinateReferenceSystem<C2DM> crsM = addLinearSystem(crs, C2DM.class, Units.METER);
+    public static final CoordinateReferenceSystem<C3DM> crsZM = addLinearSystem(crsZ, C3DM.class, Units.METER);
 
     private final Map<Integer, CodecTestInput> testCases = new HashMap<>();
 

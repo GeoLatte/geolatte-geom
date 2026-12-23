@@ -140,3 +140,10 @@ Positions expose named and indexed ordinates. Axis membership belongs to the coo
 which resolves an equal axis to its rank among the axes present, sorted by normal order.
 Declaration order remains available for CRS metadata. Positions therefore need no CRS reference
 to support axis-based reads.
+
+## Preserve each horizontal axis unit in the position domain
+
+A factory shares one immutable Cartesian or geographic domain across its positions. Cartesian domains
+validate finite X and Y. Geographic domains also cache the half-turn for longitude and the pole limit
+for latitude in their respective angular units. Equality, hashing and unit compatibility use the
+actual units on corresponding axes. Distinct angular units can have identical limits.

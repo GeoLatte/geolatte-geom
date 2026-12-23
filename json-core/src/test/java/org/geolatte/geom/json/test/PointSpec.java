@@ -6,8 +6,8 @@ import org.geolatte.geom.G2DM;
 import org.geolatte.geom.G3D;
 import org.geolatte.geom.Point;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.Unit;
 import org.geolatte.geom.crs.CrsRegistry;
+import org.geolatte.geom.crs.Units;
 import org.junit.Test;
 
 import static org.geolatte.geom.builder.DSL.c;
@@ -153,7 +153,7 @@ public abstract class PointSpec extends AbstractGeoJsonContract {
 
     @Test
     public void deserializePointTextWithLimitToCrs2DM() {
-        CoordinateReferenceSystem<G2DM> crs = WGS84.addLinearSystem(Unit.METER, G2DM.class);
+        CoordinateReferenceSystem<G2DM> crs = WGS84.addLinearSystem(Units.METER, G2DM.class);
         Point<?> pnt = newMapper(crs, IGNORE_CRS, true).readValue(pointText2DM, Point.class);
         Point<G2DM> expected = point(crs, gM(1, 2, 4));
         assertEquals(expected, pnt);

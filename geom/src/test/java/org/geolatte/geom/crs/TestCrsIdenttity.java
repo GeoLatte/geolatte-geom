@@ -9,7 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.geolatte.geom.crs.CoordinateSystemAxisDirection.*;
-import static org.geolatte.geom.crs.Unit.*;
+import static org.geolatte.geom.crs.Units.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 

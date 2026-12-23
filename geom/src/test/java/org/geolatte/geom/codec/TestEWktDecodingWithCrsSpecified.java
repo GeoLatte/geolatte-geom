@@ -18,11 +18,11 @@ public class TestEWktDecodingWithCrsSpecified {
 
     ProjectedCoordinateReferenceSystem crs = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
     CompoundCoordinateReferenceSystem<C3DM> crs3dm  = addLinearSystem(
-            addVerticalSystem(crs, C3D.class, LinearUnit.METER ), C3DM.class, LinearUnit.METER
+            addVerticalSystem(crs, C3D.class, Units.METER ), C3DM.class, Units.METER
     );
 
     CompoundCoordinateReferenceSystem<?> crsUnknown  = addLinearSystem(
-            addVerticalSystem(CrsRegistry.getCoordinateReferenceSystemForEPSG(4326, crs), LinearUnit.METER ), LinearUnit.METER
+            addVerticalSystem(CrsRegistry.getCoordinateReferenceSystemForEPSG(4326, crs), Units.METER ), Units.METER
     );
 
     Geometry<C3DM> original = point(crs3dm, c(688789, 169038, 24, 10));

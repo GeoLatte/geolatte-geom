@@ -146,8 +146,8 @@ You can create higher-dimensional coordinate reference systems by adding a verti
 
 ```java
 CoordinateReferenceSystem<C2D> crs2D = CrsRegistry.getProjectedCoordinateReferenceSystemForEPSG(31370);
-CoordinateReferenceSystem<C3D> crsZ = crs2D.addVerticalSystem(LinearUnit.METER, C3D.class);
-CoordinateReferenceSystem<C3DM> crsZM = crsZ.addLinearSystem(LinearUnit.METER, C3DM.class);
+CoordinateReferenceSystem<C3D> crsZ = crs2D.addVerticalSystem(Units.METER, C3D.class);
+CoordinateReferenceSystem<C3DM> crsZM = crsZ.addLinearSystem(Units.METER, C3DM.class);
 ```
 
 When you only know the required dimensions at run time, `CoordinateReferenceSystems.adjustTo(crs, hasZ, hasM)` adds or
@@ -280,7 +280,7 @@ convert coordinates between systems, see [Coordinate transformations](#coordinat
 
 ```java
 Point<G2D> pnt = point(WGS84, g(4.35, 50.85));
-CoordinateReferenceSystem<G3D> wgs84Z = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
+CoordinateReferenceSystem<G3D> wgs84Z = WGS84.addVerticalSystem(Units.METER, G3D.class);
 Geometry<G3D> pntZ = pnt.toCrs(wgs84Z, 10.0);
 // SRID=4326;POINT(4.35 50.85 10)
 ```

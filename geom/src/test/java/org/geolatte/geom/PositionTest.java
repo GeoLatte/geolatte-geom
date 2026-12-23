@@ -74,8 +74,8 @@ public class PositionTest {
     public void onlyPresentAxesCountTowardsComponentIndex() {
         var x = CoordinateSystemAxis.mkXAxis();
         var y = CoordinateSystemAxis.mkYAxis();
-        var z = new VerticalStraightLineAxis("Z", Unit.METER);
-        var m = new MeasureStraightLineAxis("M", Unit.METER);
+        var z = new VerticalStraightLineAxis("Z", Units.METER);
+        var m = new MeasureStraightLineAxis("M", Units.METER);
         assertComponentOrder(new CartesianCoordinateSystem2DM(x, y, m), x, y, m);
         assertComponentOrder(new CartesianCoordinateSystem3DM(x, y, z, m), x, y, z, m);
         assertComponentOrder(new OneDimensionCoordinateSystem<>(m, M.class), m);
@@ -84,8 +84,8 @@ public class PositionTest {
 
     @Test
     public void explicitAxisOrderOverridesDirectionDefault() {
-        var first = new StraightLineAxis("first", CoordinateSystemAxisDirection.NORTH, 0, Unit.METER);
-        var second = new StraightLineAxis("second", CoordinateSystemAxisDirection.NORTH, 1, Unit.METER);
+        var first = new StraightLineAxis("first", CoordinateSystemAxisDirection.NORTH, 0, Units.METER);
+        var second = new StraightLineAxis("second", CoordinateSystemAxisDirection.NORTH, 1, Units.METER);
         assertComponentOrder(new CartesianCoordinateSystem2D(second, first), first, second);
     }
 

@@ -23,7 +23,7 @@ package org.geolatte.geom;
 
 import org.geolatte.geom.cga.exact.MinimumDistance;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.Units;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -94,7 +94,7 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
         final CoordinateReferenceSystem<P> sourceCRS = geometry.getCoordinateReferenceSystem();
 
         final CoordinateReferenceSystem<M> measuredVariant = !hasMeasureAxis(sourceCRS) ?
-                (CoordinateReferenceSystem<M>) addLinearSystem(sourceCRS, Unit.METER) :
+                (CoordinateReferenceSystem<M>) addLinearSystem(sourceCRS, Units.METER) :
                 (CoordinateReferenceSystem<M>)sourceCRS;
 
 

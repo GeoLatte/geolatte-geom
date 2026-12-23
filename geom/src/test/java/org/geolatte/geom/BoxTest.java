@@ -1,10 +1,10 @@
 package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
+import org.geolatte.geom.crs.Units;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.*;
 import static org.junit.Assert.*;
 
-import org.geolatte.geom.crs.LinearUnit;
 import org.junit.Test;
 
 /**
@@ -12,7 +12,7 @@ import org.junit.Test;
  */
 public class BoxTest {
 
-    CoordinateReferenceSystem<G3D> WGS = addVerticalSystem(WGS84, G3D.class, LinearUnit.METER);
+    CoordinateReferenceSystem<G3D> WGS = addVerticalSystem(WGS84, G3D.class, Units.METER);
     CoordinateReferenceSystem<C2DM> PRM = PROJECTED_2DM_METER;
 
     @Test

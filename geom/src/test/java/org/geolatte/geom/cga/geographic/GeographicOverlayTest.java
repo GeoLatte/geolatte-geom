@@ -449,7 +449,7 @@ public class GeographicOverlayTest {
     @Test
     public void aCrossingPointGetsTheMeasuresOfTheFirstOperand() {
         org.geolatte.geom.crs.CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(
-                org.geolatte.geom.crs.Unit.METER, G3D.class);
+                org.geolatte.geom.crs.Units.METER, G3D.class);
         LineString<G3D> a = linestring(crs, g(0, 0, 10), g(1, 1, 20));
         LineString<G3D> b = linestring(crs, g(0, 1, 5), g(1, 0, 7));
         Geometry<G3D> x = intersection(a, b);

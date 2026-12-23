@@ -27,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static java.lang.String.format;
-import static org.geolatte.geom.crs.Unit.METER;
+import static org.geolatte.geom.crs.Units.METER;
 
 /**
  * Common coordinate reference systems.
@@ -39,7 +39,7 @@ public class CoordinateReferenceSystems {
 
     public static ProjectedCoordinateReferenceSystem mkProjected(CrsId srid, LinearUnit unit) {
         return new ProjectedCoordinateReferenceSystem(srid, "Generic 2D Projected",
-                mkGeographic(Unit.DEGREE), Projection.UNKNOWN, new ArrayList<>(),
+                mkGeographic(Units.DEGREE), Projection.UNKNOWN, new ArrayList<>(),
                 new CartesianCoordinateSystem2D(new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, unit), new
                         StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, unit)));
     }
@@ -236,7 +236,7 @@ public class CoordinateReferenceSystems {
      * <ol>
      *   <li>{@code result} has the same horizontal base as {@code crs} (same datum, axes and EPSG code).</li>
      *   <li>{@code result.hasZ() == hasZ} and {@code result.hasM() == hasM}.</li>
-     *   <li>Z and/or M axes that have to be added use {@link Unit#METER}.</li>
+     *   <li>Z and/or M axes that have to be added use {@link Units#METER}.</li>
      *   <li>The result is canonicalised through {@link CrsRegistry}, so repeated calls with the same
      *       {@code (base, hasZ, hasM)} triple return the same instance.</li>
      * </ol>
@@ -361,25 +361,25 @@ public class CoordinateReferenceSystems {
      * A generic projected 2D {@code CoordinateReferenceSystem} with meter coordinates
      */
     final public static SingleCoordinateReferenceSystem<C2D> PROJECTED_2D_METER = CoordinateReferenceSystems.mkProjected
-            (Unit.METER);
+            (Units.METER);
 
     /**
      * A generic projected 2DM {@code CoordinateReferenceSystem} with meter coordinates
      */
     final public static CompoundCoordinateReferenceSystem<C2DM> PROJECTED_2DM_METER = addLinearSystem(PROJECTED_2D_METER,
-            C2DM.class, Unit.METER);
+            C2DM.class, Units.METER);
 
     /**
      * A generic projected 3D {@code CoordinateReferenceSystem} with meter coordinates
      */
     final public static CompoundCoordinateReferenceSystem<C3D> PROJECTED_3D_METER = addVerticalSystem(PROJECTED_2D_METER, C3D
-            .class, Unit.METER);
+            .class, Units.METER);
 
     /**
      * A generic projected 3DM {@code CoordinateReferenceSystem} with meter coordinates
      */
     final public static CompoundCoordinateReferenceSystem<C3DM> PROJECTED_3DM_METER = addLinearSystem(PROJECTED_3D_METER,
-            C3DM.class, Unit.METER);
+            C3DM.class, Units.METER);
 
     /**
      * The WGS 84 {@code GeographicCoordinateReferenceSystem}

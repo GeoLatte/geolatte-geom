@@ -20,8 +20,8 @@ public class CartesianCoordinateSystem2D extends CoordinateSystem<C2D> {
     private final static List<Integer> REQUIRED_AXIS_NORMAL_ORDER = Arrays.asList(0, 1);
 
     public final static CartesianCoordinateSystem2D DEFAULT = new CartesianCoordinateSystem2D(
-            new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, LinearUnit.METER),
-            new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, LinearUnit.METER));
+            new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, Units.METER),
+            new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Units.METER));
 
 
 

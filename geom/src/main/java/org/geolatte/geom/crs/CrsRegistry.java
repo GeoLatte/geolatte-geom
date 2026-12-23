@@ -133,7 +133,7 @@ public class CrsRegistry {
      * @return a CoordinateReferenceSystem with the specified epsg code
      */
     public static CoordinateReferenceSystem<?> ifAbsentReturnProjected2D(int epsgCode) {
-        return computeIfAbsent(CrsId.valueOf(epsgCode), key -> CoordinateReferenceSystems.mkProjected(key, LinearUnit.METER));
+        return computeIfAbsent(CrsId.valueOf(epsgCode), key -> CoordinateReferenceSystems.mkProjected(key, Units.METER));
     }
 
     /**
@@ -144,7 +144,7 @@ public class CrsRegistry {
      * @return a CoordinateReferenceSystem with the specified epsg code
      */
     public static CoordinateReferenceSystem<?> ifAbsentReturnGeographic2D(int epsgCode) {
-        return computeIfAbsent(CrsId.valueOf(epsgCode),  key -> CoordinateReferenceSystems.mkGeographic(key, AngularUnit.RADIAN));
+        return computeIfAbsent(CrsId.valueOf(epsgCode),  key -> CoordinateReferenceSystems.mkGeographic(key, Units.RADIAN));
     }
 
     /**

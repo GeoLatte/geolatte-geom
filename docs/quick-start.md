@@ -38,7 +38,7 @@ First we again need to specify the coordinate reference system we will be workin
 from WGS84 by adding a Vertical system for the elevation.
 
 ```java
-CoordinateReferenceSystem<G3D> wgs84E = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
+CoordinateReferenceSystem<G3D> wgs84E = WGS84.addVerticalSystem(Units.METER, G3D.class);
 
 Point<G3D> pointWithElevation = point(wgs84E, g(4.33, 53.21, 350));
 ```

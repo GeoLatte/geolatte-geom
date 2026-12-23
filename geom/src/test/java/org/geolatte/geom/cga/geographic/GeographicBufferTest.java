@@ -466,7 +466,7 @@ public class GeographicBufferTest {
 
     private static CoordinateReferenceSystem<G2D> crs(double a, double inverseFlattening) {
         EllipsoidalCoordinateSystem2D cs = new EllipsoidalCoordinateSystem2D(
-                new GeodeticLongitudeCSAxis("lon", Unit.DEGREE), new GeodeticLatitudeCSAxis("lat", Unit.DEGREE));
+                new GeodeticLongitudeCSAxis("lon", Units.DEGREE), new GeodeticLatitudeCSAxis("lat", Units.DEGREE));
         Geographic2DCoordinateReferenceSystem crs = new Geographic2DCoordinateReferenceSystem(
                 CrsId.parse("EPSG:4326"), "test", cs);
         crs.setDatum(new Datum(CrsId.UNDEFINED, new Ellipsoid(CrsId.UNDEFINED, "test", a, inverseFlattening), "test",

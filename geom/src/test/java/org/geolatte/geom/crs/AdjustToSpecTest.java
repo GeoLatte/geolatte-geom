@@ -23,7 +23,7 @@ import static org.geolatte.geom.crs.CoordinateReferenceSystems.addLinearSystem;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.addVerticalSystem;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.adjustTo;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.mkProjected;
-import static org.geolatte.geom.crs.Unit.METER;
+import static org.geolatte.geom.crs.Units.METER;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 

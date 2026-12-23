@@ -2,7 +2,7 @@ package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.*;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.LinearUnit;
+import org.geolatte.geom.crs.Units;
 import org.geolatte.geom.geodesic.Geodesic;
 import org.geolatte.geom.geodesic.GeodesicData;
 import org.geolatte.geom.geodesic.GeodesicLine;
@@ -128,7 +128,7 @@ public class GeodesicDensifierTest {
 
     @Test
     public void heightsAreInterpolated() {
-        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(LinearUnit.METER, G3D.class);
+        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Units.METER, G3D.class);
         LineString<G3D> dense = GeodesicDensifier.densify(linestring(crs, g(0, 0, 0), g(0, 10, 100)), 1);
         int n = dense.getNumPositions();
         assertTrue(n > 3);
