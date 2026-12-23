@@ -179,11 +179,11 @@ public class Geometries {
         if (rings == null || rings.length == 0) {
             throw new IllegalArgumentException("An explicit CRS is required when there are no rings");
         }
-        return new Polygon<>(rings[0], Arrays.copyOfRange(rings, 1, rings.length));
+        return new Polygon<>(Arrays.asList(rings));
     }
 
     public static <P extends Position> Polygon<P> mkPolygon(List<LinearRing<P>> rings) {
-        return mkPolygon(rings.toArray(Geometries::ringArray));
+        return new Polygon<>(rings);
     }
 
     @SafeVarargs
@@ -193,10 +193,7 @@ public class Geometries {
     }
 
     public static <P extends Position> GeometryCollection<P> mkGeometryCollection(List<Geometry<P>> geometries) {
-        // Every list element is a Geometry<P>. The JVM array component type is Geometry.
-        @SuppressWarnings("unchecked")
-        Geometry<P>[] parts = (Geometry<P>[]) geometries.toArray(Geometry<?>[]::new);
-        return mkGeometryCollection(parts);
+        return new GeometryCollection<>(geometries);
     }
 
 
@@ -207,7 +204,7 @@ public class Geometries {
     }
 
     public static <P extends Position> MultiPoint<P> mkMultiPoint(List<Point<P>> points) {
-        return mkMultiPoint(points.toArray(Geometries::pointArray));
+        return new MultiPoint<>(points);
     }
 
     public static <P extends Position> MultiPoint<P> mkMultiPoint(PositionSequence<P> positions, CoordinateReferenceSystem<P> crs) {
@@ -218,7 +215,7 @@ public class Geometries {
     }
 
     public static <P extends Position> MultiLineString<P> mkMultiLineString(List<LineString<P>> lineStrings) {
-        return mkMultiLineString(lineStrings.toArray(Geometries::lineArray));
+        return new MultiLineString<>(lineStrings);
     }
 
     @SafeVarargs
@@ -234,7 +231,7 @@ public class Geometries {
     }
 
     public static <P extends Position> MultiPolygon<P> mkMultiPolygon(List<Polygon<P>> polygons) {
-        return mkMultiPolygon(polygons.toArray(Geometries::polygonArray));
+        return new MultiPolygon<>(polygons);
     }
 
 
@@ -266,7 +263,7 @@ public class Geometries {
         if (parts == null || parts.length == 0) {
             throw new IllegalArgumentException("An explicit CRS is required when there are no geometry members");
         }
-        return mkGeometryFromParts(geometryClass, Arrays.asList(parts), AbstractGeometryCollection.class);
+        return mkGeometry(geometryClass, Arrays.asList(parts));
     }
 
     public static <Q extends Position> Geometry<Q> mkGeometry(Class<?> geometryClass, CoordinateReferenceSystem<Q> crs) {
@@ -289,47 +286,21 @@ public class Geometries {
     }
 
     public static <P extends Position> Geometry<P> mkGeometry(Class<?> geometryClass, List<Geometry<P>> parts) {
-        return mkGeometryFromParts(geometryClass, parts, GeometryCollection.class);
-    }
-
-    private static <P extends Position> Geometry<P> mkGeometryFromParts(Class<?> geometryClass, List<Geometry<P>> parts,
-                                                                        Class<?> collectionBase) {
         if (Polygon.class.isAssignableFrom(geometryClass)) {
-            return mkPolygon(parts.stream().map(part -> (LinearRing<P>) part).toArray(Geometries::ringArray));
+            return new Polygon<>(parts.stream().map(part -> (LinearRing<P>) part).toList());
         }
         if (MultiPoint.class.isAssignableFrom(geometryClass)) {
-            return mkMultiPoint(parts.stream().map(part -> (Point<P>) part).toArray(Geometries::pointArray));
+            return new MultiPoint<>(parts.stream().map(part -> (Point<P>) part).toList());
         }
         if (MultiLineString.class.isAssignableFrom(geometryClass)) {
-            return mkMultiLineString(parts.stream().map(part -> (LineString<P>) part).toArray(Geometries::lineArray));
+            return new MultiLineString<>(parts.stream().map(part -> (LineString<P>) part).toList());
         }
         if (MultiPolygon.class.isAssignableFrom(geometryClass)) {
-            return mkMultiPolygon(parts.stream().map(part -> (Polygon<P>) part).toArray(Geometries::polygonArray));
+            return new MultiPolygon<>(parts.stream().map(part -> (Polygon<P>) part).toList());
         }
-        if (collectionBase.isAssignableFrom(geometryClass)) {
+        if (AbstractGeometryCollection.class.isAssignableFrom(geometryClass)) {
             return mkGeometryCollection(parts);
         }
         throw new IllegalStateException("Unknown Geometry class");
-    }
-
-    // Java arrays retain the geometry class at runtime. Callers fill them with members of the same position type P.
-    @SuppressWarnings("unchecked")
-    static <P extends Position> LinearRing<P>[] ringArray(int size) {
-        return (LinearRing<P>[]) new LinearRing<?>[size];
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <P extends Position> Point<P>[] pointArray(int size) {
-        return (Point<P>[]) new Point<?>[size];
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <P extends Position> LineString<P>[] lineArray(int size) {
-        return (LineString<P>[]) new LineString<?>[size];
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <P extends Position> Polygon<P>[] polygonArray(int size) {
-        return (Polygon<P>[]) new Polygon<?>[size];
     }
 }

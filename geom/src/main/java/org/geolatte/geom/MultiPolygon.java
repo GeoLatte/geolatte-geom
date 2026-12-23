@@ -23,6 +23,8 @@ package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
+import java.util.List;
+
 /**
  * A {@code GeometryCollection} of {@code Polygon}s.
  *
@@ -38,6 +40,16 @@ public class MultiPolygon<P extends Position> extends AbstractGeometryCollection
      */
     @SafeVarargs
     public MultiPolygon(Polygon<P>... polygons) {
+        super(polygons);
+    }
+
+    /**
+     * Constructs a <code>MultiPolygon</code> from the specified polygons, in the order of the list.
+     *
+     * @param polygons the elements of the constructed <code>MultiPolygon</code>
+     * @throws IllegalArgumentException if the list is empty. Use the CRS constructor for an empty instance.
+     */
+    public MultiPolygon(List<Polygon<P>> polygons) {
         super(polygons);
     }
 

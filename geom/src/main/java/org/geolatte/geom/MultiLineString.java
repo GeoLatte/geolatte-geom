@@ -23,6 +23,8 @@ package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
+import java.util.List;
+
 /**
  * A {@code GeometryCollection} of {@code LineString}s.
  *
@@ -39,6 +41,16 @@ public class MultiLineString<P extends Position> extends AbstractGeometryCollect
      */
     @SafeVarargs
     public MultiLineString(LineString<P>... lineStrings) {
+        super(lineStrings);
+    }
+
+    /**
+     * Constructs a <code>MultiLineString</code> from the specified line strings, in the order of the list.
+     *
+     * @param lineStrings the elements of the constructed <code>MultiLineString</code>
+     * @throws IllegalArgumentException if the list is empty. Use the CRS constructor for an empty instance.
+     */
+    public MultiLineString(List<LineString<P>> lineStrings) {
         super(lineStrings);
     }
 

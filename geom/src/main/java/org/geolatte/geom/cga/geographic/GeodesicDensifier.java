@@ -1,5 +1,7 @@
 package org.geolatte.geom.cga.geographic;
 
+import java.util.List;
+import java.util.ArrayList;
 import org.geolatte.geom.*;
 import org.geolatte.geom.geodesic.GeodesicData;
 import org.geolatte.geom.geodesic.GeodesicLine;
@@ -128,22 +130,22 @@ public final class GeodesicDensifier {
                     );
                 }
                 if ( geometry instanceof Polygon<P> polygon ) {
-                    LinearRing<P>[] rings = polygon.components();
+                    List<LinearRing<P>> rings = new ArrayList<>( polygon.getNumGeometries() );
                     boolean changed = false;
-                    for ( int i = 0; i < rings.length; i++ ) {
-                        LinearRing<P> ring = densify( rings[i] );
-                        changed |= ring != rings[i];
-                        rings[i] = ring;
+                    for ( LinearRing<P> original : polygon ) {
+                        LinearRing<P> ring = densify( original );
+                        changed |= ring != original;
+                        rings.add( ring );
                     }
                     return changed ? (G) Geometries.mkPolygon( rings ) : geometry;
                 }
                 AbstractGeometryCollection<P, ?> collection = (AbstractGeometryCollection<P, ?>) geometry;
-                Geometry<P>[] elements = collection.components();
+                List<Geometry<P>> elements = new ArrayList<>( collection.getNumGeometries() );
                 boolean changed = false;
-                for ( int i = 0; i < elements.length; i++ ) {
-                    Geometry<P> element = densify( elements[i] );
-                    changed |= element != elements[i];
-                    elements[i] = element;
+                for ( Geometry<P> original : collection.components() ) {
+                    Geometry<P> element = densify( original );
+                    changed |= element != original;
+                    elements.add( element );
                 }
                 return changed ? (G) Geometries.mkGeometry( geometry.getClass(), elements ) : geometry;
             }

@@ -66,26 +66,26 @@ public final class PostGisOrientation {
     private static <P extends Position> Geometry<P> orient(Geometry<P> geometry, Frame frame) {
         if (geometry.isEmpty()) return geometry;
         if ( geometry instanceof Polygon<P> polygon ) {
-			LinearRing<P>[] rings = polygon.components();
+            List<LinearRing<P>> rings = new ArrayList<>(polygon.components());
             boolean changed = false;
-            for (int i = 0; i < rings.length; i++) {
-                double turning = turning(rings[i], frame);
+            for (int i = 0; i < rings.size(); i++) {
+                double turning = turning(rings.get(i), frame);
                 // the exterior ring has its smaller region to the left (positive turning), holes to the right
                 boolean reverse = i == 0 ? turning < 0 : turning > 0;
                 if (reverse) {
-                    rings[i] = Reverse.of(rings[i]);
+                    rings.set(i, Reverse.of(rings.get(i)));
                     changed = true;
                 }
             }
             return changed ? Geometries.mkPolygon(rings) : polygon;
         }
         if ( geometry instanceof AbstractGeometryCollection<P, ?> collection ) {
-			Geometry<P>[] elements = collection.components();
-            Geometry<P>[] oriented = elements.clone();
+            List<Geometry<P>> oriented = new ArrayList<>(collection.getNumGeometries());
             boolean changed = false;
-            for (int i = 0; i < elements.length; i++) {
-                oriented[i] = orient(elements[i], frame);
-                changed |= oriented[i] != elements[i];
+            for (Geometry<P> element : collection.components()) {
+                Geometry<P> result = orient(element, frame);
+                changed |= result != element;
+                oriented.add(result);
             }
             return changed ? Geometries.mkGeometry(geometry.getClass(), oriented) : geometry;
         }

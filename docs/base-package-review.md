@@ -484,11 +484,10 @@ intended.
    reorganisation of section 1 does not wait for it.
 2. Whether to rename the internal packages under `org.geolatte.geom.internal` (section 1).
 3. Whether 2.0 must read directly serialized position sequences under their old class names (section 1).
-4. Whether public signatures use `List` in place of arrays, for example for polygon rings and collection members.
-5. Whether `Complex` stays. It provides ordered components for CRS copying, structural equality and GeoJSON
+4. Whether `Complex` stays. It provides ordered components for CRS copying, structural equality and GeoJSON
    encoding.
-6. The items of section 2.
-7. The input contracts recorded in section 8: the live list held by `Choice`, and the precedence of conflicting
+5. The items of section 2.
+6. The input contracts recorded in section 8: the live list held by `Choice`, and the precedence of conflicting
    projection metadata.
 
 Record package and signature changes in [the migration guide](migration.md) as they are implemented.

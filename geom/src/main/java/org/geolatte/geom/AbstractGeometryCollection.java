@@ -25,7 +25,7 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
 import java.util.Arrays;
 import java.util.Iterator;
-import java.util.NoSuchElementException;
+import java.util.List;
 
 /**
  * A <code>Geometry</code> that is an ordered collection of some number of <code>Geometry</code>s.
@@ -37,7 +37,7 @@ import java.util.NoSuchElementException;
  */
 abstract public class AbstractGeometryCollection<P extends Position, G extends Geometry<P>> extends Geometry<P> implements Complex<P,G> {
 
-    protected final Geometry<P>[] geometries;
+    private final List<G> geometries;
 
     /**
      * Constructs a <code>GeometryCollection</code> from the specified <code>Geometry</code>s.
@@ -47,19 +47,28 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
      */
     @SafeVarargs
     public AbstractGeometryCollection(G... geometries) {
-        super(nestPositionSequences(geometries), getCrs(geometries));
-        check(geometries);
-        this.geometries = Arrays.copyOf(geometries, geometries.length);
+        this(geometries == null ? null : Arrays.asList(geometries));
+    }
+
+    /**
+     * Constructs a <code>GeometryCollection</code> from the specified <code>Geometry</code>s, in the order of the list.
+     *
+     * @param geometries the <code>Geometry</code>s that are the elements of the constructed <code>GeometryCollection</code>.
+     * @throws IllegalArgumentException if no members are supplied. Use the CRS constructor for an empty collection.
+     * @throws IllegalStateException if a member is null or the members have different coordinate reference systems
+     */
+    public AbstractGeometryCollection(List<? extends G> geometries) {
+        super(nestPositionSequences(checked(geometries)), getCrs(geometries));
+        this.geometries = List.copyOf(geometries);
     }
 
     /**
      * Constructs an empty <code>GeometryCollection</code>
      *
      */
-    @SuppressWarnings("unchecked")
     public AbstractGeometryCollection(CoordinateReferenceSystem<P> crs) {
         super(crs);
-        this.geometries = (Geometry<P>[])new Geometry[0];
+        this.geometries = List.of();
     }
 
 
@@ -69,7 +78,7 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
      * @return the number of elements of this instance.
      */
     public int getNumGeometries() {
-        return geometries.length;
+        return geometries.size();
     }
 
     @Override
@@ -79,14 +88,13 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
     }
 
     /**
-     * Returns the components
+     * Returns the elements of this collection in order.
      *
-     * @return an array containing all component objects
+     * @return an unmodifiable list of the elements
      */
     @Override
-    @SuppressWarnings("unchecked")
-    public G[] components() {
-        return (G[]) Arrays.copyOf(this.geometries, this.geometries.length);
+    public List<G> components() {
+        return this.geometries;
     }
 
     /**
@@ -95,13 +103,12 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
      * @param num the position in the collection of the requested <code>Geometry</code>
      * @return the element <code>Geometry</code> at the position specified by the num parameter.
      */
-    @SuppressWarnings("unchecked")
     public G getGeometryN(int num) {
-        if (num < 0 || num >= geometries.length) {
+        if (num < 0 || num >= geometries.size()) {
             throw new IndexOutOfBoundsException(String.format(
-                    "Index %d out of bounds for a collection with %d elements", num, geometries.length));
+                    "Index %d out of bounds for a collection with %d elements", num, geometries.size()));
         }
-        return (G) geometries[num];
+        return geometries.get(num);
     }
 
     @Override
@@ -124,26 +131,7 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
      * @return an <code>Iterator</code> over the elements of this <code>GeometryCollection</code>.
      */
     public Iterator<G> iterator() {
-        return new Iterator<>() {
-            private int index = 0;
-
-            @Override
-            public boolean hasNext() {
-                return this.index < geometries.length;
-            }
-
-            @Override
-            @SuppressWarnings("unchecked")
-            public G next() {
-                if (!hasNext()) throw new NoSuchElementException();
-                return (G) geometries[index++];
-            }
-
-            @Override
-            public void remove() {
-                throw new UnsupportedOperationException();
-            }
-        };
+        return geometries.iterator();
     }
 
     /**
@@ -158,17 +146,20 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
         visitor.endVisit(this);
     }
 
-    private void check(G[] geometries) {
-        if (geometries == null || geometries.length == 0) return;
+    // Runs before the positions of the members are read, so that a null member is reported as such.
+    private static <P extends Position, G extends Geometry<P>> List<G> checked(List<G> geometries) {
+        if (geometries == null) return null;
         String msg = "NULL element not allowed in Geometry array";
-        if (geometries[0] == null) throw new IllegalStateException(msg);
-        CoordinateReferenceSystem<P> crs = geometries[0].getCoordinateReferenceSystem();
-        for (int i = 1; i < geometries.length; i++) {
-            if (geometries[i] == null) throw new IllegalStateException(msg);
-            if (!crs.equals(geometries[i].getCoordinateReferenceSystem())) {
+        CoordinateReferenceSystem<P> crs = null;
+        for (Geometry<P> geometry : geometries) {
+            if (geometry == null) throw new IllegalStateException(msg);
+            if (crs == null) {
+                crs = geometry.getCoordinateReferenceSystem();
+            } else if (!crs.equals(geometry.getCoordinateReferenceSystem())) {
                 throw new IllegalStateException("All collection members must share the same coordinate reference system.");
             }
         }
+        return geometries;
     }
 
 }

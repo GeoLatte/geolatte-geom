@@ -1,5 +1,6 @@
 package org.geolatte.geom.json;
 
+import java.util.List;
 import org.geolatte.geom.AbstractGeometryCollection;
 import org.geolatte.geom.Complex;
 import org.geolatte.geom.Geometry;
@@ -55,7 +56,7 @@ public final class GeoJsonGeometryWriter {
         out.writeEndObject();
     }
 
-    private <P extends Position> void writeGeometries(GeoJsonWriter out, Geometry<P>[] geometries) {
+    private <P extends Position> void writeGeometries(GeoJsonWriter out, List<Geometry<P>> geometries) {
         out.writeName("geometries");
         out.writeStartArray();
         for (Geometry<P> g : geometries) {
@@ -79,7 +80,9 @@ public final class GeoJsonGeometryWriter {
             writeLinear(out, geom, buf);
         }
         if (type == POLYGON || type == MULTILINESTRING) {
-            writeListOfLinear(out, (Complex) geom, buf);
+            @SuppressWarnings("unchecked")
+            Complex<P, ? extends Geometry<P>> parts = (Complex<P, ? extends Geometry<P>>) geom;
+            writeListOfLinear(out, parts, buf);
         }
         if (type == MULTIPOLYGON) {
             @SuppressWarnings("unchecked")
@@ -96,11 +99,10 @@ public final class GeoJsonGeometryWriter {
         out.writeEndArray();
     }
 
-    private <P extends Position> void writeListOfLinear(GeoJsonWriter out, Complex geom, double[] buf) {
+    private <P extends Position> void writeListOfLinear(GeoJsonWriter out, Complex<P, ? extends Geometry<P>> geom,
+                                                        double[] buf) {
         out.writeStartArray();
-        @SuppressWarnings("unchecked")
-        Geometry<P>[] components = (Geometry<P>[]) geom.components();
-        for (Geometry<P> c : components) {
+        for (Geometry<P> c : geom.components()) {
             writeLinear(out, c, buf);
         }
         out.writeEndArray();

@@ -23,6 +23,8 @@ package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
+import java.util.List;
+
 /**
  * A {@code GeometryCollection} of {@code Point}s.
  *
@@ -38,6 +40,16 @@ public class MultiPoint<P extends Position> extends AbstractGeometryCollection<P
      */
     @SafeVarargs
     public MultiPoint(Point<P>... points) {
+        super(points);
+    }
+
+    /**
+     * Constructs a <code>MultiPoint</code> from the specified points, in the order of the list.
+     *
+     * @param points the elements of the constructed <code>MultiPoint</code>
+     * @throws IllegalArgumentException if the list is empty. Use the CRS constructor for an empty instance.
+     */
+    public MultiPoint(List<Point<P>> points) {
         super(points);
     }
 

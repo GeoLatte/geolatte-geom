@@ -21,6 +21,8 @@
 
 package org.geolatte.geom;
 
+import java.util.List;
+
 /**
  * Interface for {@code Geometry}s that are composed of {@code Geometry}s.
  *
@@ -45,11 +47,10 @@ public interface Complex<P extends Position, G extends Geometry<P>> extends Iter
 	Class<? extends Geometry> getComponentType();
 
 	/**
-	 * Returns the components
+	 * Returns the components in order.
 	 *
-	 * @return an array containing all component objects
-	 *
+	 * @return an unmodifiable list of the component geometries
 	 */
-	G[] components();
+	List<G> components();
 
 }

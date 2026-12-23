@@ -634,6 +634,23 @@ In a `Point` or `LineString` subclass whose constructor called `super(source)`, 
 Use `new LinearRing<>(line)` to turn a line string into a ring with the same positions and CRS.
 The constructor checks closure and minimum size for non-empty rings.
 
+## Components are lists
+
+`Polygon.components()` and the `components()` method of the geometry collections return an unmodifiable
+`List` in place of an array: `List<LinearRing<P>>` for a polygon and `List<G>` for a collection of `G`.
+The list is not a copy. Replace `components().length` with `components().size()` and `components()[i]`
+with `components().get(i)`. To change the components, copy the list first, for example with
+`new ArrayList<>(polygon.components())`.
+
+`Polygon`, `MultiPoint`, `MultiLineString`, `MultiPolygon` and `GeometryCollection` each have a
+constructor that takes a `List`. For a polygon the first ring of the list is the exterior ring. An
+empty list is rejected, as an empty argument list is: use the constructor that takes a CRS.
+A null member of a collection now throws `IllegalStateException`, where it threw
+`NullPointerException` before.
+
+The protected field `AbstractGeometryCollection.geometries` is private. The protected static methods
+`Geometry.nestPositionSequences` and `Geometry.getCrs` take a `List` in place of an array.
+
 ## Simple geometry marker removal
 
 For the built-in geometries, replace `geometry instanceof Simple` with

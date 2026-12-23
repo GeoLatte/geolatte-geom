@@ -29,8 +29,9 @@ import org.geolatte.geom.crs.CoordinateReferenceSystems;
 import org.geolatte.geom.crs.CrsRegistry;
 
 import java.io.*;
-import java.lang.reflect.Array;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import static java.lang.String.format;
 
@@ -78,23 +79,21 @@ public abstract class Geometry<P extends Position> implements Serializable {
     }
 
     @SuppressWarnings("unchecked")
-    protected static <T extends Position> PositionSequence<T> nestPositionSequences(Geometry<T>[] geometries) {
-        if (geometries == null || geometries.length == 0) {
-            return new NestedPositionSequence<>((PositionSequence<T>[])new PositionSequence[0]);
-        }
-        PositionSequence<T>[] sequences = (PositionSequence<T>[]) (new PositionSequence[geometries.length]);
-        int i = 0;
-        for (Geometry<T> g : geometries) {
-            sequences[i++] = g.getPositions();
+    protected static <T extends Position> PositionSequence<T> nestPositionSequences(
+            List<? extends Geometry<T>> geometries) {
+        int size = geometries == null ? 0 : geometries.size();
+        PositionSequence<T>[] sequences = (PositionSequence<T>[]) (new PositionSequence[size]);
+        for (int i = 0; i < size; i++) {
+            sequences[i] = geometries.get(i).getPositions();
         }
         return new NestedPositionSequence<>(sequences);
     }
 
-    protected static <T extends Position> CoordinateReferenceSystem<T> getCrs(Geometry<T>[] geometries) {
-        if (geometries == null || geometries.length == 0) {
+    protected static <T extends Position> CoordinateReferenceSystem<T> getCrs(List<? extends Geometry<T>> geometries) {
+        if (geometries == null || geometries.isEmpty()) {
             throw new IllegalArgumentException("An explicit CRS is required when there are no geometry members");
         }
-        return geometries[0].getCoordinateReferenceSystem();
+        return geometries.get(0).getCoordinateReferenceSystem();
     }
 
     /**
@@ -315,10 +314,9 @@ public abstract class Geometry<P extends Position> implements Serializable {
             return Geometries.mkGeometry(getClass(), copied, crs);
         }
         if (complex.getNumGeometries() == 0) return Geometries.mkGeometry(getClass(), crs);
-        Geometry<Q>[] parts = (Geometry<Q>[]) Array.newInstance(complex.getComponentType(), complex.getNumGeometries());
-        int index = 0;
+        List<Geometry<Q>> parts = new ArrayList<>(complex.getNumGeometries());
         for (Geometry<?> part : complex) {
-            parts[index++] = part.toCrs(crs, defaultCoordinateValue);
+            parts.add(part.toCrs(crs, defaultCoordinateValue));
         }
         return Geometries.mkGeometry(getClass(), parts);
     }

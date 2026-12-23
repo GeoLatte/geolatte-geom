@@ -23,9 +23,10 @@ package org.geolatte.geom;
 
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
-import java.util.NoSuchElementException;
+import java.util.List;
 
 /**
  * A planar surface defined by 1 exterior boundary and 0 or more interior boundaries. Each interior boundary defines a
@@ -54,11 +55,11 @@ import java.util.NoSuchElementException;
 public class Polygon<P extends Position> extends Geometry<P> implements Polygonal<P>, Complex<P, LinearRing<P>> {
 
 
-	private final LinearRing<P>[] rings;
+	private final List<LinearRing<P>> rings;
 
 
 	public Polygon(CoordinateReferenceSystem<P> crs) {
-		this( Geometries.ringArray( 0 ), crs );
+		this( List.of(), crs );
 	}
 
 	/**
@@ -73,13 +74,11 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 		this( ringsFromPositions( positionSequence, crs ), crs );
 	}
 
-	private static <P extends Position> LinearRing<P>[] ringsFromPositions(PositionSequence<P> positions,
+	private static <P extends Position> List<LinearRing<P>> ringsFromPositions(PositionSequence<P> positions,
 			CoordinateReferenceSystem<P> crs) {
 		if ( positions == null ) throw new IllegalArgumentException( "Null positions argument." );
-		if ( positions.isEmpty() ) return Geometries.ringArray( 0 );
-		LinearRing<P>[] rings = Geometries.ringArray( 1 );
-		rings[0] = new LinearRing<>( positions, crs );
-		return rings;
+		if ( positions.isEmpty() ) return List.of();
+		return List.of( new LinearRing<>( positions, crs ) );
 	}
 
 	/**
@@ -92,27 +91,48 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 	 */
 	@SafeVarargs
 	public Polygon(LinearRing<P> exteriorRing, LinearRing<P>... interiorRings) {
-		this( collectRings( exteriorRing, interiorRings ), exteriorRing.getCoordinateReferenceSystem() );
+		this( collectRings( exteriorRing, interiorRings == null ? null : Arrays.asList( interiorRings ) ),
+				exteriorRing.getCoordinateReferenceSystem() );
 	}
 
-	private Polygon(LinearRing<P>[] rings, CoordinateReferenceSystem<P> crs) {
-		super( rings.length == 0 ? emptyPositions( crs ) : nestPositionSequences( rings ), crs );
+	/**
+	 * Creates a polygon from its rings. The first ring is the exterior boundary, and the others
+	 * are the boundaries of the holes, in order.
+	 * Use {@link #Polygon(CoordinateReferenceSystem)} to create an empty polygon.
+	 *
+	 * @param rings the exterior ring followed by the interior rings
+	 * @throws IllegalArgumentException if the list is null or empty, a ring is null or empty,
+	 *                                  or the rings have different CRSs
+	 */
+	public Polygon(List<LinearRing<P>> rings) {
+		this( collectRings( first( rings ), rings.subList( 1, rings.size() ) ),
+				rings.get( 0 ).getCoordinateReferenceSystem() );
+	}
+
+	private Polygon(List<LinearRing<P>> rings, CoordinateReferenceSystem<P> crs) {
+		super( rings.isEmpty() ? emptyPositions( crs ) : nestPositionSequences( rings ), crs );
 		this.rings = rings;
 	}
 
-	private static <P extends Position> LinearRing<P>[] collectRings(
+	private static <P extends Position> LinearRing<P> first(List<LinearRing<P>> rings) {
+		if ( rings == null || rings.isEmpty() ) {
+			throw new IllegalArgumentException( "An explicit CRS is required when there are no rings" );
+		}
+		return rings.get( 0 );
+	}
+
+	private static <P extends Position> List<LinearRing<P>> collectRings(
 			LinearRing<P> exteriorRing,
-			LinearRing<P>[] interiorRings) {
+			List<LinearRing<P>> interiorRings) {
 		if ( exteriorRing == null || exteriorRing.isEmpty() ) {
 			throw new IllegalArgumentException( "A polygon requires a non-empty exterior ring." );
 		}
         if ( interiorRings == null ) {
             throw new IllegalArgumentException( "Null interior ring array." );
         }
-		LinearRing<P>[] rings = Geometries.ringArray( 1 + interiorRings.length );
-		rings[0] = exteriorRing;
-		for ( int i = 0; i < interiorRings.length; i++ ) {
-			LinearRing<P> ring = interiorRings[i];
+		List<LinearRing<P>> rings = new ArrayList<>( 1 + interiorRings.size() );
+		rings.add( exteriorRing );
+		for ( LinearRing<P> ring : interiorRings ) {
             if ( ring == null || ring.isEmpty() ) {
                 throw new IllegalArgumentException(
                         "Interior rings must be non-empty." );
@@ -120,9 +140,9 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 			if ( !ring.getCoordinateReferenceSystem().equals( exteriorRing.getCoordinateReferenceSystem() ) ) {
 				throw new IllegalArgumentException( "Linear ring with different CRS than exterior boundary." );
 			}
-			rings[i + 1] = ring;
+			rings.add( ring );
 		}
-		return rings;
+		return List.copyOf( rings );
 	}
 
 	/**
@@ -133,7 +153,7 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 	public LinearRing<P> getExteriorRing() {
 		return this.isEmpty() ?
 				new LinearRing<>( getPositions(), getCoordinateReferenceSystem() ) :
-				this.rings[0];
+				this.rings.get( 0 );
 	}
 
 	/**
@@ -144,7 +164,7 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 	public int getNumInteriorRing() {
 		return this.isEmpty() ?
 				0 :
-				this.rings.length - 1;
+				this.rings.size() - 1;
 	}
 
 	/**
@@ -158,7 +178,7 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 			throw new IndexOutOfBoundsException( String.format(
 					"Index %d out of bounds for a polygon with %d interior rings", index, getNumInteriorRing() ) );
 		}
-		return this.rings[index + 1];
+		return this.rings.get( index + 1 );
 	}
 
 
@@ -180,25 +200,7 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 	 * @return an <code>Iterator</code> over the boundaries of this <code>Polygon</code>.
 	 */
 	public Iterator<LinearRing<P>> iterator() {
-		return new Iterator<>() {
-			private int index = 0;
-
-			@Override
-			public boolean hasNext() {
-				return index < rings.length;
-			}
-
-			@Override
-			public LinearRing<P> next() {
-				if (!hasNext()) throw new NoSuchElementException();
-				return rings[index++];
-			}
-
-			@Override
-			public void remove() {
-				throw new UnsupportedOperationException();
-			}
-		};
+		return rings.iterator();
 	}
 
 	@Override
@@ -208,7 +210,7 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 
 	@Override
 	public int getNumGeometries() {
-		return rings.length;
+		return rings.size();
 	}
 
 	@Override
@@ -223,8 +225,8 @@ public class Polygon<P extends Position> extends Geometry<P> implements Polygona
 	 * @return an array containing all component objects
 	 */
 	@Override
-	public LinearRing<P>[] components() {
-		return Arrays.copyOf( this.rings, this.rings.length );
+	public List<LinearRing<P>> components() {
+		return this.rings;
 	}
 
 	@Override

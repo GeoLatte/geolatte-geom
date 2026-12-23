@@ -1,5 +1,7 @@
 package org.geolatte.geom.cga;
 
+import java.util.List;
+import java.util.ArrayList;
 import org.geolatte.geom.*;
 
 /**
@@ -28,15 +30,15 @@ public final class Reverse {
                     geometry.getCoordinateReferenceSystem());
         }
         if ( geometry instanceof Polygon<P> polygon ) {
-			LinearRing<P>[] rings = polygon.components();
-            for (int i = 0; i < rings.length; i++) rings[i] = of(rings[i]);
+            List<LinearRing<P>> rings = new ArrayList<>(polygon.getNumGeometries());
+            for (LinearRing<P> ring : polygon) rings.add(of(ring));
             return (G) Geometries.mkPolygon(rings);
         }
         AbstractGeometryCollection<P, ?> collection = (AbstractGeometryCollection<P, ?>) geometry;
-        Geometry<P>[] elements = collection.components();
-        int n = elements.length;
-        Geometry<P>[] reversed = elements.clone();
-        for (int i = 0; i < n; i++) reversed[i] = of(elements[n - 1 - i]);
+        List<? extends Geometry<P>> elements = collection.components();
+        int n = elements.size();
+        List<Geometry<P>> reversed = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) reversed.add(of(elements.get(n - 1 - i)));
         return (G) Geometries.mkGeometry(geometry.getClass(), reversed);
     }
 }

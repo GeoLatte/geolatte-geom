@@ -236,9 +236,10 @@ The subclasses add type-specific accessors:
 - `Point`: `getPosition()`
 - `LineString` and `MultiLineString`: `getStartPosition()`, `getEndPosition()`, `getStartPoint()`, `getEndPoint()`,
   `isClosed()`, `is3DClosed()`; `LineString` also has `isRing()` (closed and simple)
-- `Polygon`: `getExteriorRing()`, `getNumInteriorRing()`, `getInteriorRingN(i)`
+- `Polygon`: `getExteriorRing()`, `getNumInteriorRing()`, `getInteriorRingN(i)`, and `components()`, the
+  unmodifiable list of its rings with the exterior ring first
 - `MultiPoint`, `MultiLineString`, `MultiPolygon`, `GeometryCollection`: `getNumGeometries()`, `getGeometryN(i)`,
-  `components()`, and they are `Iterable` over their components
+  `components()` (an unmodifiable list), and they are `Iterable` over their components
 
 ### Empty geometries
 
