@@ -8,6 +8,7 @@ import org.geolatte.geom.geodesic.GeodesicData;
 import org.geolatte.geom.geodesic.GeodesicMask;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Random;
 
 import static org.geolatte.geom.builder.DSL.*;
@@ -392,7 +393,7 @@ public class GeographicDistanceTest {
             double[] p0 = {random.nextDouble() * 360 - 180, Math.toDegrees(Math.asin(1.9 * random.nextDouble() - 0.95))};
             double heading = random.nextDouble() * 360, length = Math.pow(10, 2 + 4 * random.nextDouble());
             double[] p1 = direct(p0, heading, length);
-            double offset = Math.pow(10, -6 + 8.85 * random.nextDouble()), side = heading + (random.nextBoolean() ? 90 : -90);
+            double offset = Math.pow(10, -6 + 10.6 * random.nextDouble()), side = heading + (random.nextBoolean() ? 90 : -90);
             double skew = k % 4 == 0 ? 0.3 : 1e-4;
             double[] q0 = direct(p0, side + 360 * skew * (random.nextDouble() - 0.5), offset * (1 + skew * random.nextDouble()));
             // one in four crosses the first edge
@@ -410,8 +411,13 @@ public class GeographicDistanceTest {
             double max = Math.max(Math.max(chord(x0, y0), chord(x0, y1)), Math.max(chord(x1, y0), chord(x1, y1)))
                     + kappa * Math.pow(rho * (s1 - s0), 2) / 8 + kappa * Math.pow(rho * (t1 - t0), 2) / 8 + 1e-8;
             double fmax = kappa * max / 2 >= 1 ? Double.POSITIVE_INFINITY : 2 / kappa * Math.asin(kappa * max / 2);
-            double bound = Math.max(GeographicDistance.plane(ua, 0, x0, x1, y0, y1, fmax, kappa, A2, B2, 3e-8),
-                    GeographicDistance.plane(ub, 0, y0, y1, x0, x1, fmax, kappa, A2, B2, 3e-8));
+            double zlo = Math.min(Math.min(x0[2], x1[2]), Math.min(y0[2], y1[2]));
+            double zhi = Math.max(Math.max(x0[2], x1[2]), Math.max(y0[2], y1[2]));
+            double sag = kappa * Math.pow(rho * (s1 - s0), 2) / 8 + kappa * Math.pow(rho * (t1 - t0), 2) / 8 + 1e-8;
+            // the chord is at least the height above either plane, as in the search
+            double clo = Math.max(height(ua, y0, y1), height(ub, x0, x1)) - 3e-8;
+            double bound = Math.max(GeographicDistance.plane(ua, 0, x0, x1, s1 - s0, y0, y1, zlo, zhi, sag, clo, fmax, a, b, 3e-8, null),
+                    GeographicDistance.plane(ub, 0, y0, y1, t1 - t0, x0, x1, zlo, zhi, sag, clo, fmax, a, b, 3e-8, null));
             // the geodesic distance at the closest pair found, both ways: at least the smallest distance in the cell
             double[] c = closest(pa, 0, s0, s1, pb, 0, t0, t1, 16), d = closest(pb, 0, t0, t1, pa, 0, s0, s1, 16);
             double[] u = new double[2], v = new double[2];
@@ -427,7 +433,145 @@ public class GeographicDistanceTest {
             if (bound > found - 1e-6) tight++;
         }
         // most cells of nearly parallel pieces are bounded within a micrometre
-        assertTrue("tight " + tight, tight > 600);
+        assertTrue("tight " + tight, tight > 1100);
+    }
+
+    @Test
+    public void planeBoundsAreTightBetweenCopies() {
+        // an edge and its copy moved perpendicular to it by 1 m to 20 km: the distance between the copied vertices
+        // is an upper bound of the smallest distance, and the plane bound must come within half the tolerance of it,
+        // for the search to settle the pair at once
+        double a = 6378137, f = 1 / 298.257223563, b = a * (1 - f), kappa = a / (b * b), rho = a * a / b;
+        Random random = new Random(67);
+        for (int k = 0; k < 400; k++) {
+            double[] p0 = {random.nextDouble() * 360 - 180, Math.toDegrees(Math.asin(1.9 * random.nextDouble() - 0.95))};
+            // along parallels and meridians, and at any azimuth
+            double heading = k % 3 == 0 ? 90 : k % 3 == 1 ? 0 : random.nextDouble() * 360;
+            double length = Math.pow(10, 1 + 1.5 * random.nextDouble()), offset = Math.pow(10, 4.3 * random.nextDouble());
+            double[] p1 = direct(p0, heading, length);
+            double side = heading + (random.nextBoolean() ? 90 : -90);
+            double[] q0 = direct(p0, side, offset), q1 = direct(p1, azimuth(p1, p0) + 180 + (side - heading), offset);
+            GeographicDistance.Primitives pa = primitives(line(p0, p1)), pb = primitives(line(q0, q1));
+            double ta = pa.theta[0], tb = pb.theta[0];
+            double[] x0 = pa.ecef(0, 0, A2, B2), x1 = pa.ecef(0, ta, A2, B2), y0 = pb.ecef(0, 0, A2, B2), y1 = pb.ecef(0, tb, A2, B2);
+            double[] ua = GeographicDistance.planes(pa, A2, B2), ub = GeographicDistance.planes(pb, A2, B2);
+            double sag = kappa * Math.pow(rho * ta, 2) / 8 + kappa * Math.pow(rho * tb, 2) / 8 + 1e-8;
+            double max = Math.max(Math.max(chord(x0, y0), chord(x0, y1)), Math.max(chord(x1, y0), chord(x1, y1))) + sag;
+            double fmax = 2 / kappa * Math.asin(kappa * max / 2);
+            double zlo = Math.min(Math.min(x0[2], x1[2]), Math.min(y0[2], y1[2]));
+            double zhi = Math.max(Math.max(x0[2], x1[2]), Math.max(y0[2], y1[2]));
+            double clo = Math.max(height(ua, y0, y1), height(ub, x0, x1)) - 3e-8;
+            double bound = Math.max(GeographicDistance.plane(ua, 0, x0, x1, ta, y0, y1, zlo, zhi, sag, clo, fmax, a, b, 3e-8, null),
+                    GeographicDistance.plane(ub, 0, y0, y1, tb, x0, x1, zlo, zhi, sag, clo, fmax, a, b, 3e-8, null));
+            // the distance at the closest pair in space, both ways, and at the vertices
+            double upper = Math.min(geodesic(p0, q0), geodesic(p1, q1));
+            double[] c = closest(pa, 0, 0, ta, pb, 0, 0, tb, 16), e = closest(pb, 0, 0, tb, pa, 0, 0, ta, 16);
+            double[] u = new double[2], v = new double[2];
+            pa.position(0, c[1], u);
+            pb.position(0, c[2], v);
+            upper = Math.min(upper, geodesic(u, v));
+            pb.position(0, e[1], v);
+            pa.position(0, e[2], u);
+            upper = Math.min(upper, geodesic(u, v));
+            String message = k + ": heading " + heading + " length " + length + " offset " + offset + " bound " + bound + " upper " + upper;
+            assertTrue(message, bound <= upper + 1e-9);
+            // in a search, the bound only needs to reach the best value less the tolerance
+            double target = upper - tolerance(upper) / 2;
+            double settled = Math.max(GeographicDistance.plane(ua, 0, x0, x1, ta, y0, y1, zlo, zhi, sag, clo, fmax, a, b, 3e-8, target),
+                    GeographicDistance.plane(ub, 0, y0, y1, tb, x0, x1, zlo, zhi, sag, clo, fmax, a, b, 3e-8, target));
+            assertTrue(message + " settled " + settled, settled >= target && settled <= upper + 1e-9);
+        }
+    }
+
+    @Test
+    public void planeBoundsHoldAcrossTheCurvature() {
+        // edges along a parallel against their copies moved 5 km to 20 km toward the pole or the equator: the normal
+        // curvature across them changes along the geodesics between them, and the bound must take the smallest
+        double a = 6378137, f = 1 / 298.257223563, b = a * (1 - f), kappa = a / (b * b), rho = a * a / b;
+        Random random = new Random(71);
+        double worst = Double.NEGATIVE_INFINITY;
+        for (int k = 0; k < 200; k++) {
+            double lat = (random.nextBoolean() ? 1 : -1) * (10 + 70 * random.nextDouble());
+            double[] p0 = {random.nextDouble() * 360 - 180, lat}, p1 = direct(p0, 90, 20 + 280 * random.nextDouble());
+            double offset = 5000 + 15000 * random.nextDouble(), side = random.nextBoolean() ? 0 : 180;
+            double[] q0 = direct(p0, side, offset), q1 = direct(p1, azimuth(p1, p0) + 180 + side - 90, offset);
+            GeographicDistance.Primitives pa = primitives(line(p0, p1)), pb = primitives(line(q0, q1));
+            double ta = pa.theta[0], tb = pb.theta[0];
+            double[] x0 = pa.ecef(0, 0, A2, B2), x1 = pa.ecef(0, ta, A2, B2), y0 = pb.ecef(0, 0, A2, B2), y1 = pb.ecef(0, tb, A2, B2);
+            double[] ua = GeographicDistance.planes(pa, A2, B2), ub = GeographicDistance.planes(pb, A2, B2);
+            double sag = kappa * Math.pow(rho * ta, 2) / 8 + kappa * Math.pow(rho * tb, 2) / 8 + 1e-8;
+            double max = Math.max(Math.max(chord(x0, y0), chord(x0, y1)), Math.max(chord(x1, y0), chord(x1, y1))) + sag;
+            double fmax = 2 / kappa * Math.asin(kappa * max / 2);
+            double zlo = Math.min(Math.min(x0[2], x1[2]), Math.min(y0[2], y1[2]));
+            double zhi = Math.max(Math.max(x0[2], x1[2]), Math.max(y0[2], y1[2]));
+            double clo = Math.max(height(ua, y0, y1), height(ub, x0, x1)) - 3e-8;
+            double bound = Math.max(GeographicDistance.plane(ua, 0, x0, x1, ta, y0, y1, zlo, zhi, sag, clo, fmax, a, b, 3e-8, null),
+                    GeographicDistance.plane(ub, 0, y0, y1, tb, x0, x1, zlo, zhi, sag, clo, fmax, a, b, 3e-8, null));
+            double upper = Math.min(geodesic(p0, q0), geodesic(p1, q1));
+            double[] c = closest(pa, 0, 0, ta, pb, 0, 0, tb, 16), e = closest(pb, 0, 0, tb, pa, 0, 0, ta, 16);
+            double[] u = new double[2], v = new double[2];
+            pa.position(0, c[1], u);
+            pb.position(0, c[2], v);
+            upper = Math.min(upper, geodesic(u, v));
+            pb.position(0, e[1], v);
+            pa.position(0, e[2], u);
+            upper = Math.min(upper, geodesic(u, v));
+            worst = Math.max(worst, (bound - upper) / tolerance(upper));
+            assertTrue(k + ": lat " + lat + " offset " + offset + " side " + side + " bound " + bound + " upper " + upper,
+                    bound <= upper + 1e-9);
+        }
+        if (System.getProperty("curvature") != null) System.out.println("CURVATURE worst (bound - upper) / tol " + worst);
+    }
+
+    @Test
+    public void curvatureBoundsHold() {
+        // the second fundamental form straight from A^-1, at random points and directions, against the bounds for
+        // boxes of N.u and z around them, for WGS84 and a much flatter ellipsoid
+        Random random = new Random(73);
+        for (double flattening : new double[]{1 / 298.257223563, 0.2}) {
+            double a = 6378137, b = a * (1 - flattening), d = a * a / (b * b) - 1;
+            for (int k = 0; k < 20000; k++) {
+                double z = b * (2 * random.nextDouble() - 1), lon = 2 * Math.PI * random.nextDouble();
+                double r = a * Math.sqrt(1 - z * z / (b * b));
+                double[] p = {r * Math.cos(lon), r * Math.sin(lon), z};
+                double[] n = normalize(new double[]{p[0] / (a * a), p[1] / (a * a), p[2] / (b * b)});
+                double[] u = normalize(new double[]{random.nextGaussian(), random.nextGaussian(), random.nextGaussian()});
+                double g = dot(n, u);
+                if (Math.abs(g) > 0.999) continue;
+                double[] w = normalize(new double[]{u[0] - g * n[0], u[1] - g * n[1], u[2] - g * n[2]});
+                double[] v = {n[1] * w[2] - n[2] * w[1], n[2] * w[0] - n[0] * w[2], n[0] * w[1] - n[1] * w[0]};
+                double scale = Math.sqrt(p[0] * p[0] / Math.pow(a, 4) + p[1] * p[1] / Math.pow(a, 4) + p[2] * p[2] / Math.pow(b, 4));
+                double kappa = second(w, w, a, b) / scale, twist = Math.abs(second(v, w, a, b) / scale);
+                // boxes from a point to a tenth of the whole range
+                double width = k % 4 == 0 ? 0 : Math.pow(10, -6 + 5 * random.nextDouble());
+                double glo = Math.max(-1, g - width * random.nextDouble()), ghi = Math.min(1, g + width * random.nextDouble());
+                double zlo = z - width * b * random.nextDouble(), zhi = z + width * b * random.nextDouble();
+                double[] bounds = GeographicDistance.curvatures(u[2], glo, ghi, zlo, zhi, a, d);
+                String message = "flattening " + flattening + " case " + k + ": kappa " + kappa + " twist " + twist
+                        + " bounds " + Arrays.toString(bounds);
+                assertTrue(message, bounds[0] <= kappa && kappa <= bounds[1] && twist <= bounds[2]);
+            }
+        }
+    }
+
+    // s^T A^-1 t
+    private static double second(double[] s, double[] t, double a, double b) {
+        return (s[0] * t[0] + s[1] * t[1]) / (a * a) + s[2] * t[2] / (b * b);
+    }
+
+    private static double[] normalize(double[] v) {
+        double l = Math.sqrt(dot(v, v));
+        return new double[]{v[0] / l, v[1] / l, v[2] / l};
+    }
+
+    private static double dot(double[] u, double[] v) {
+        return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    }
+
+    // the smallest height of the piece y0y1 above the plane u, or 0 if it may change sign
+    private static double height(double[] u, double[] y0, double[] y1) {
+        double h0 = u[0] * y0[0] + u[1] * y0[1] + u[2] * y0[2], h1 = u[0] * y1[0] + u[1] * y1[1] + u[2] * y1[2];
+        return h0 * h1 > 0 ? Math.min(Math.abs(h0), Math.abs(h1)) : 0;
     }
 
     private static double[] ecef(double[] p, double a, double e2) {
