@@ -323,6 +323,72 @@ public class SnapPredicatesTest {
         assertTrue(exceeds > 100);
     }
 
+    /**
+     * Where the filter of the envelope orientation decides, it agrees with the reference: three positions near an
+     * edge, spaced rho to a third of the edge apart, at heights up to a thousand times rho, with the middle one off
+     * the segment between the other two by a relative 10^-17 to 10^-3, across the threshold of the filter.
+     */
+    @Test
+    public void envelopeFilterAgreesWithTheReference() {
+        Random random = new Random(7);
+        int decided = 0, cases = 0;
+        for (int k = 0; k < 6000; k++) {
+            NVector[] e = edge(random, k);
+            NVector a = e[0], d = e[1];
+            double len = length(a, d);
+            double spacing = Math.min(0.3 * len, RHO * Math.pow(10, 14 * random.nextDouble()));
+            double height = RHO * Math.pow(10, 3 * random.nextDouble());
+            double tx = len * (0.1 + 0.5 * random.nextDouble()), tz = tx + spacing * (0.2 + random.nextDouble());
+            double hx = height * (2 * random.nextDouble() - 1), hz = height * (2 * random.nextDouble() - 1);
+            NVector x = near(a, d, tx, hx), z = near(a, d, tz, hz);
+            double mu = random.nextDouble(), ty = tx + mu * (tz - tx);
+            double h2 = (1 - mu) * hx * hx + mu * hz * hz + (ty - tx) * (tz - ty);
+            double off = Math.pow(10, -17 + 14 * random.nextDouble()) * (random.nextBoolean() ? 1 : -1);
+            NVector y = near(a, d, ty, Math.sqrt(h2 * (1 + off)) * (random.nextBoolean() ? 1 : -1));
+            if (EllipsoidPredicates.samePosition(x, y) || EllipsoidPredicates.samePosition(y, z)
+                    || EllipsoidPredicates.samePosition(x, z)) {
+                continue;
+            }
+            cases++;
+            int f = SnapFilter.envelopeOrientation(a, d, x, y, z);
+            if (f == org.geolatte.geom.cga.exact.Interval.UNDECIDED) continue;
+            decided++;
+            assertEquals("k=" + k, refEnvelope(a, d, x, y, z), f);
+        }
+        assertTrue(decided + " of " + cases, decided > cases / 10 && decided < cases);
+    }
+
+    /**
+     * Where the filter of the foot distances decides, it agrees with the reference: t about as far from the foot of
+     * s as s, by a relative 10^-17 to 10^-3, at heights of rho to 10^12 rho, in both orders. For positions less than
+     * about 10^-7 apart the difference of the distances lies below the bound, so the filter decides only the others.
+     */
+    @Test
+    public void footFilterAgreesWithTheReference() {
+        Random random = new Random(8);
+        int decided = 0, cases = 0;
+        for (int k = 0; k < 6000; k++) {
+            NVector[] e = edge(random, k);
+            NVector a = e[0], d = e[1];
+            double len = length(a, d);
+            double hs = RHO * Math.pow(10, 12 * random.nextDouble()) * (random.nextBoolean() ? 1 : -1);
+            double ts = len * (0.1 + 0.5 * random.nextDouble()), ht = hs * 0.99 * (2 * random.nextDouble() - 1);
+            double off = Math.pow(10, -17 + 14 * random.nextDouble()) * (random.nextBoolean() ? 1 : -1);
+            double dt = Math.sqrt(hs * hs * (1 + off) - ht * ht) * (random.nextBoolean() ? 1 : -1);
+            NVector s = near(a, d, ts, hs), t = near(a, d, ts + dt, ht);
+            if (EllipsoidPredicates.samePosition(s, t)) continue;
+            for (int order = 0; order < 2; order++) {
+                NVector p = order == 0 ? s : t, q = order == 0 ? t : s;
+                cases++;
+                int f = SnapFilter.compareFootDistances(a, d, p, q);
+                if (f == org.geolatte.geom.cga.exact.Interval.UNDECIDED) continue;
+                decided++;
+                assertEquals("k=" + k, refFoot(a, d, p, q), f);
+            }
+        }
+        assertTrue(decided + " of " + cases, decided > cases / 10 && decided < cases);
+    }
+
     @Test
     public void bisectorConstruction() {
         Random random = new Random(6);

@@ -52,6 +52,30 @@ public class IntervalTest {
         }
     }
 
+    /**
+     * The product by the signs of the bounds is the hull of the four corner products, each rounded outward: for
+     * intervals of every sign, with zero and signed zero bounds, point intervals and intervals that contain zero.
+     */
+    @Test
+    public void productIsTheHullOfTheCorners() {
+        double[] special = {0, -0.0, 1, -1, 0.75, -2.5, 1e-300, -1e-300, 3e300, -3e300};
+        for (int k = 0; k < 200_000; k++) {
+            double p = k % 3 == 0 ? special[random.nextInt(special.length)] : randomDouble() * (random.nextBoolean() ? 1 : -1);
+            double q = k % 5 == 0 ? special[random.nextInt(special.length)] : randomDouble() * (random.nextBoolean() ? 1 : -1);
+            double r = k % 7 == 0 ? p : randomDouble() * (random.nextBoolean() ? 1 : -1);
+            double t = k % 11 == 0 ? special[random.nextInt(special.length)] : randomDouble() * (random.nextBoolean() ? 1 : -1);
+            Interval x = Interval.of(Math.min(p, r), Math.max(p, r)), y = Interval.of(Math.min(q, t), Math.max(q, t));
+            double lo = Math.min(Math.min(Interval.mulDown(x.lo(), y.lo()), Interval.mulDown(x.lo(), y.hi())),
+                    Math.min(Interval.mulDown(x.hi(), y.lo()), Interval.mulDown(x.hi(), y.hi())));
+            double hi = Math.max(Math.max(Interval.mulUp(x.lo(), y.lo()), Interval.mulUp(x.lo(), y.hi())),
+                    Math.max(Interval.mulUp(x.hi(), y.lo()), Interval.mulUp(x.hi(), y.hi())));
+            Interval z = x.mul(y);
+            String message = x + " * " + y + " = " + z;
+            // equal as numbers: the bounds may differ in the sign of a zero
+            assertTrue(message, z.lo() == lo && z.hi() == hi);
+        }
+    }
+
     @Test
     public void overflowKeepsInclusion() {
         Interval s = Interval.of(Double.MAX_VALUE).add(Interval.of(Double.MAX_VALUE));

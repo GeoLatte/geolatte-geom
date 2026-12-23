@@ -595,11 +595,13 @@ final class GeographicSnapRounder {
             }
         }
         for (NVector p : points) site(p);
-        // arcs meet only at their ends, by construction
-        if (!arcs) contacts.find((a, i, b, j, kind) -> {
-            if (kind == SegmentIntersection.CROSSING) {
-                NVector[] ca = chains.get(a), cb = chains.get(b);
-                int s = site(grid.snap(EllipsoidConstructions.crossing(ca[i], ca[i + 1], cb[j], cb[j + 1])));
+        // arcs meet only at their ends, by construction; edges with a common vertex do not cross
+        if (!arcs) contacts.candidates((a, i, b, j) -> {
+            NVector[] ca = chains.get(a), cb = chains.get(b);
+            NVector p = ca[i], q = ca[i + 1], r = cb[j], s0 = cb[j + 1];
+            if (EdgeContacts.sharedVertex(p, q, r, s0) < 0
+                    && EllipsoidPredicates.edgeIntersection(p, q, r, s0) == SegmentIntersection.CROSSING) {
+                int s = site(grid.snap(EllipsoidConstructions.crossing(p, q, r, s0)));
                 // a crossing site lies within CROSSING_ERROR + SNAP_RADIUS < rho of both edges
                 addNear(offsets[a] + i, s, true);
                 addNear(offsets[b] + j, s, true);
@@ -976,11 +978,20 @@ final class GeographicSnapRounder {
     }
 
     // the snapped edges must meet only in shared vertices or along shared edges
-    private static void check(List<Chain> result) {
+    static void check(List<Chain> result) {
         List<NVector[]> vs = new ArrayList<>(result.size());
         for (Chain c : result) vs.add(c.vertices);
-        new EdgeContacts(vs).find((a, i, b, j, kind) -> {
+        new EdgeContacts(vs).candidates((a, i, b, j) -> {
             NVector p = vs.get(a)[i], q = vs.get(a)[i + 1], r = vs.get(b)[j], s = vs.get(b)[j + 1];
+            // edges with a common vertex x and their other ends u and w meet only in x if x, u and w are not on one
+            // great ellipse; most pairs are consecutive edges
+            int shared = EdgeContacts.sharedVertex(p, q, r, s);
+            if (shared >= 0) {
+                NVector x = shared == 0 ? p : q, u = shared == 0 ? q : p, w = x.sameFactors(r) ? s : r;
+                if (EllipsoidPredicates.orientation(x, u, w) != 0) return false;
+            }
+            SegmentIntersection kind = EllipsoidPredicates.edgeIntersection(p, q, r, s);
+            if (kind == SegmentIntersection.DISJOINT) return false;
             boolean ok;
             if (kind == SegmentIntersection.TOUCHING) {
                 ok = same(p, r) || same(p, s) || same(q, r) || same(q, s);

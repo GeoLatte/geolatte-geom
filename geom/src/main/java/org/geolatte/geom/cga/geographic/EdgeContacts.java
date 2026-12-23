@@ -43,6 +43,15 @@ final class EdgeContacts {
         boolean contact(int a, int i, int b, int j, SegmentIntersection kind);
     }
 
+    interface Candidate {
+        /**
+         * A pair of edges whose boxes meet: edge i of chain a and edge j of chain b, with (a, i) before (b, j)
+         *
+         * @return true to stop
+         */
+        boolean pair(int a, int i, int b, int j);
+    }
+
     interface EdgeConsumer {
         void accept(int chain, int edge);
     }
@@ -84,21 +93,42 @@ final class EdgeContacts {
      * @return true if the visitor stopped
      */
     boolean find(Visitor visitor) {
+        return candidates((a, i, b, j) -> {
+            NVector[] ca = chains.get(a), cb = chains.get(b);
+            SegmentIntersection kind = EllipsoidPredicates.edgeIntersection(ca[i], ca[i + 1], cb[j], cb[j + 1]);
+            return kind != SegmentIntersection.DISJOINT && visitor.contact(a, i, b, j, kind);
+        });
+    }
+
+    /**
+     * Calls the visitor for each pair of edges whose boxes meet, in the order of {@link #find}, until it returns
+     * true: for callers that can tell some pairs apart without classifying them
+     *
+     * @return true if the visitor stopped
+     */
+    boolean candidates(Candidate visitor) {
         boolean[] stopped = {false};
         tree.selfJoin((x, y) -> {
             int a = chainOf(x), b = chainOf(y);
             int i = x - offsets[a], j = y - offsets[b];
-            NVector[] ca = chains.get(a), cb = chains.get(b);
-            SegmentIntersection kind = EllipsoidPredicates.edgeIntersection(ca[i], ca[i + 1], cb[j], cb[j + 1]);
-            if (kind == SegmentIntersection.DISJOINT) return false;
             if (a > b || (a == b && i > j)) {
-                stopped[0] = visitor.contact(b, j, a, i, kind);
+                stopped[0] = visitor.pair(b, j, a, i);
             } else {
-                stopped[0] = visitor.contact(a, i, b, j, kind);
+                stopped[0] = visitor.pair(a, i, b, j);
             }
             return stopped[0];
         });
         return stopped[0];
+    }
+
+    /**
+     * The common vertex of the edges p-q and r-s, if they have one with the same factors: 0 for p, 1 for q, or -1.
+     * Such edges do not cross: they meet only in that vertex, or lie on one great ellipse.
+     */
+    static int sharedVertex(NVector p, NVector q, NVector r, NVector s) {
+        if (p.sameFactors(r) || p.sameFactors(s)) return 0;
+        if (q.sameFactors(r) || q.sameFactors(s)) return 1;
+        return -1;
     }
 
     /**

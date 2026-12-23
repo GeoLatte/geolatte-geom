@@ -126,11 +126,23 @@ public final class Interval {
     }
 
     public Interval mul(Interval o) {
-        // general case; using the sign-based case distinction would save multiplications, but
-        // this keeps the implementation obviously correct.
-        double l = Math.min(Math.min(mulDown(lo, o.lo), mulDown(lo, o.hi)), Math.min(mulDown(hi, o.lo), mulDown(hi, o.hi)));
-        double h = Math.max(Math.max(mulUp(lo, o.lo), mulUp(lo, o.hi)), Math.max(mulUp(hi, o.lo), mulUp(hi, o.hi)));
-        return new Interval(l, h);
+        // By the signs of the bounds, the extremes of the products are known corners: two directed products instead
+        // of eight. Where both intervals contain zero in their interior, they are the extremes of two corners each.
+        double a = lo, b = hi, c = o.lo, d = o.hi;
+        if (a >= 0) {
+            if (c >= 0) return new Interval(mulDown(a, c), mulUp(b, d));
+            if (d <= 0) return new Interval(mulDown(b, c), mulUp(a, d));
+            return new Interval(mulDown(b, c), mulUp(b, d));
+        }
+        if (b <= 0) {
+            if (c >= 0) return new Interval(mulDown(a, d), mulUp(b, c));
+            if (d <= 0) return new Interval(mulDown(b, d), mulUp(a, c));
+            return new Interval(mulDown(a, d), mulUp(a, c));
+        }
+        if (c >= 0) return new Interval(mulDown(a, d), mulUp(b, d));
+        if (d <= 0) return new Interval(mulDown(b, c), mulUp(a, c));
+        // both contain zero in their interior; also NaN bounds, which give NaN
+        return new Interval(Math.min(mulDown(a, d), mulDown(b, c)), Math.max(mulUp(a, c), mulUp(b, d)));
     }
 
     /**

@@ -296,13 +296,25 @@ final class BoxTree {
             }
         } else {
             int jFrom = j * NODE_CAPACITY, jTo = Math.min(jFrom + NODE_CAPACITY, count);
-            for (int a = iFrom; a < iTo; a++) {
-                for (int b = jFrom; b < jTo; b++) {
+            // only the children that meet the box of the other node can meet one of its children
+            double[] nodes = levels[level];
+            int meetI = meeting(boxes, jFrom, jTo, nodes, 6 * i);
+            for (int a = iFrom; a < iTo && meetI != 0; a++) {
+                if (!intersects(boxes, 6 * a, nodes, 6 * j)) continue;
+                for (int m = meetI; m != 0; m &= m - 1) {
+                    int b = jFrom + Integer.numberOfTrailingZeros(m);
                     if (intersects(boxes, 6 * a, boxes, 6 * b) && selfJoin(child, a, b, action)) return true;
                 }
             }
         }
         return false;
+    }
+
+    // the children from..to - 1 (at most NODE_CAPACITY) whose boxes meet the box at o, as bits from the first
+    private static int meeting(double[] boxes, int from, int to, double[] other, int o) {
+        int mask = 0;
+        for (int c = from; c < to; c++) if (intersects(boxes, 6 * c, other, o)) mask |= 1 << (c - from);
+        return mask;
     }
 
     // as selfJoin, without the pairs of nodes whose items are all in one group
@@ -323,8 +335,12 @@ final class BoxTree {
             }
         } else {
             int jFrom = j * NODE_CAPACITY, jTo = Math.min(jFrom + NODE_CAPACITY, count);
-            for (int a = iFrom; a < iTo; a++) {
-                for (int b = jFrom; b < jTo; b++) {
+            double[] nodes = levels[level];
+            int meetI = meeting(boxes, jFrom, jTo, nodes, 6 * i);
+            for (int a = iFrom; a < iTo && meetI != 0; a++) {
+                if (!intersects(boxes, 6 * a, nodes, 6 * j)) continue;
+                for (int m = meetI; m != 0; m &= m - 1) {
+                    int b = jFrom + Integer.numberOfTrailingZeros(m);
                     if (intersects(boxes, 6 * a, boxes, 6 * b) && !sameGroup(child, a, b)
                             && groupedSelfJoin(child, a, b, action)) return true;
                 }

@@ -39,7 +39,9 @@ import static org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates.*;
  *
  * <p>Every predicate first evaluates its expression in interval arithmetic, and only if that is inconclusive
  * computes the sign exactly. The derivations are in {@code docs/geographic-snap-rounding.md}, &sect;4, &sect;6 and
- * &sect;9.</p>
+ * &sect;9. The envelope orientation and the comparison of foot distances, which the snap rounding evaluates for every
+ * site near an edge, have a floating point filter with a proven error bound before that ({@link SnapFilter});
+ * the heights have {@link HeightFilter}.</p>
  */
 public final class SnapPredicates {
 
@@ -57,6 +59,8 @@ public final class SnapPredicates {
      */
     public static int envelopeOrientation(NVector a, NVector d, NVector x, NVector y, NVector z) {
         checkEdge(a, d);
+        int f = SnapFilter.envelopeOrientation(a, d, x, y, z);
+        if (f != Interval.UNDECIDED) return f;
         Interval[] n = crossI(a, d);
         Interval xx = dotI(x, x), yy = dotI(y, y), zz = dotI(z, z);
         Interval v = dotI(crossI(y, z), n).mul(RootSigns.sqrt(xx))
@@ -117,6 +121,8 @@ public final class SnapPredicates {
      */
     public static int compareFootDistances(NVector a, NVector d, NVector s, NVector t) {
         checkEdge(a, d);
+        int f = SnapFilter.compareFootDistances(a, d, s, t);
+        if (f != Interval.UNDECIDED) return f;
         // F = s (n.n) - n (s.n); cos(F, s) - cos(F, t) has the sign of (F.s) |t| - (F.t) |s|, with
         // F.s = |s|^2 |n|^2 - (s.n)^2 and F.t = (s.t) |n|^2 - (s.n)(t.n)
         Interval[] n = crossI(a, d);

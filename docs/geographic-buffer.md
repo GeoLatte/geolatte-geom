@@ -3,7 +3,9 @@
 *Design note for phase G8 of [`geographic-operations.md`](geographic-operations.md), 3 December 2026. Status:
 implemented. Completed 22 December 2026: the containment proof of §2 is closed (item R9 of the plan). The defects
 of §1 are fixed in G11. Timings measured again on 23 December 2026 (§6): noisy input was slower since G12, and is
-faster than at G8 since `Summation` multiplies two sums as integers, on the same day.*
+faster than at G8 since `Summation` multiplies two sums as integers, on the same day. Later that day the snap
+rounding got static filters and cheaper contact searches, and the simplification skips distances it does not need:
+noisy input takes 2.0–2.2× the planar buffer (§6, at steady state).*
 
 This note covers the buffer of geographic geometries. It follows the planar `Buffer`
 ([`exact-cga.md`](exact-cga.md), §`Buffer`) on the ellipsoid:
@@ -610,3 +612,51 @@ The point and the smooth line cost about 3× the planar buffer, as at G8. Noisy 
   doubles. The values are exact as before, so the predicates are unchanged; only the cost is. The two exact
   stages now take about 6.5 µs and 4.5 µs, less than before G12. The overlay with many crossings gains a tenth
   ([`geographic-overlay.md`](geographic-overlay.md), §9); relate does not change.
+
+**Performance at steady state** (later on 23 December 2026). Each case is repeated for 8 s in its own JVM, and the
+best run counts. The table above, with three runs of warm-up, timed the small cases before the JIT had compiled
+them: the point took 0.6 ms there and 0.02 ms here, the smooth line 3.6 ms and 1.2 ms, and the planar buffer 0.22 ms
+and 1.3 ms against 0.01 ms and 0.13 ms. "Before" is the code before the changes below, measured the same way.
+
+| Input | Geographic | Before | Planar | Ratio |
+|---|---|---|---|---|
+| point, d 1 km | 0.02 ms | 0.02 ms | 0.01 ms | 2 |
+| 1k-vertex line, 10 m spacing, d 100 m | 0.68 ms | 1.22 ms | 0.13 ms | 5.2 |
+| 1k-vertex noisy line, d 1 km | 13.4 ms | 20.8 ms | 7.1 ms | 1.9 |
+| the same, no simplification | 60 ms | 89 ms | 28 ms | 2.1 |
+| 10k-vertex noisy line, d 1 km | 161 ms | 241 ms | 81 ms | 2.0 |
+| the same, no simplification | 0.70 s | 1.02 s | 0.33 s | 2.1 |
+| 2k-vertex noisy ring, d 1 km | 60 ms | 91 ms | 30 ms | 2.0 |
+| 2k-vertex noisy ring, d −500 m | 63 ms | 91 ms | 31 ms | 2.0 |
+
+In a profile of the unsimplified 1k-vertex noisy line, 77 % of the time went to the snap rounding: the search for
+crossings and the check of the output, each a self-join of the box tree with `edgeIntersection` on every pair, 36 %;
+the envelope orientations and foot distances of the hot test, 21 %, almost all in their interval filters; and the
+box queries of the sites, 8 %. The changes, none of which changes a result:
+- **Pairs with a common vertex** (most pairs are consecutive edges) are not classified in the search for crossings,
+  as they cannot cross, and the check settles them with one orientation (`geographic-snap-rounding.md` §10).
+- **The join of two nodes** of the box tree tests only the children of each that meet the box of the other
+  (`geographic-relate.md` §5).
+- **Static filters** for the envelope orientation and the foot distances, with proven bounds, decide 98 % of the
+  calls; on average they take 150 ns and 115 ns instead of 1.1 µs and 0.6 µs (`geographic-kernel.md` §3.5).
+  `Interval.mul` takes two corners where it took four.
+- **The orientation** gets a second stage with the normal of the first two vectors, which decides short edges that
+  the filter leaves (`geographic-kernel.md` §3.1).
+- **The simplification** computed the distances from every vertex to both ends of the chord, where the distance
+  to the arc only needs them outside its lune, and found the farthest vertex twice for each range. The smooth line
+  spent half its time there.
+
+The results of 3,000 random buffers of lines and rings, overlays of buffers, relates and validity checks are the same
+to the bit as before. `isValid` of a 100,000-vertex polygon went from 65 to 55 ms, and the overlays of
+`geographic-overlay.md` §9 gained up to a tenth.
+
+**What is left.** In the unsimplified 1k-vertex noisy line, now 60 ms:
+- the exact crossing construction, 11 %: 4,000 crossings at 1.7 µs each, mostly the two exact determinants;
+- the exact orientations of the check, 7 %: consecutive edges of the output, collinear to within the snap radius
+  (heights of 10⁻¹⁵ to 10⁻¹⁸ rad), which no double precision filter decides;
+- the box joins and queries, about 20 %, and the labelling of the overlay, 13 %.
+
+The first two need a double-double stage with a proven bound: a determinant to about 10⁻³⁰, and a crossing whose
+correct rounding is certified from it, with the exact stage behind both. The smooth line, at 5× the planar buffer,
+spends 20 % in the same crossing construction, at the inside joins of the offset curve, 22 % in the simplification,
+and 13 % in the offset points (`Direct`).

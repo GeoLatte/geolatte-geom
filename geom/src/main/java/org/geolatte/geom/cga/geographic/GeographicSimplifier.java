@@ -137,11 +137,12 @@ final class GeographicSimplifier {
             int[] range = stack.pop();
             int a = range[0], b = range[1];
             if (b - a < 2) continue;
+            int far = farthest(vs, a, b);
             int split = -1;
             if (samePosition(vs[a], vs[b]) || antipodal(vs[a], vs[b])) {
-                split = farthest(vs, a, b);
-            } else if (!allWithin(vs, a, b)) {
-                split = farthest(vs, a, b);
+                split = far;
+            } else if (!allWithin(vs, a, b, far)) {
+                split = far;
             }
             if (split < 0) continue;
             keep[split] = true;
@@ -150,9 +151,9 @@ final class GeographicSimplifier {
         }
     }
 
-    private boolean allWithin(NVector[] vs, int a, int b) {
-        // a cheap rejection first: the farthest vertex by the approximate distance
-        int far = farthest(vs, a, b);
+    // far: the vertex strictly between a and b farthest from the arc, by the approximate distance
+    private boolean allWithin(NVector[] vs, int a, int b, int far) {
+        // a cheap rejection first
         if (approximateDistance(vs[far], vs[a], vs[b]) > 2 * angle + 1e-15) return false;
         // the azimuths of the replaced part along the chord stay within a half turn
         if (!(GeographicOffsets.angle(vs[a], vs[b]) < Math.PI - 4 * angle - 1e-9)) return false;
@@ -170,8 +171,9 @@ final class GeographicSimplifier {
     private static int farthest(NVector[] vs, int a, int b) {
         int best = (a + b) >>> 1;
         double max = -1;
+        double[] u = BoxTree.unit(vs[a]), w = BoxTree.unit(vs[b]);
         for (int v = a + 1; v < b; v++) {
-            double dist = approximateDistance(vs[v], vs[a], vs[b]);
+            double dist = approximateDistance(vs[v], vs[a], vs[b], u, w);
             if (dist > max) {
                 max = dist;
                 best = v;
@@ -182,15 +184,22 @@ final class GeographicSimplifier {
 
     // the angle from x to the arc a-b, approximately (from x to a if the arc degenerates)
     private static double approximateDistance(NVector x, NVector a, NVector b) {
-        double[] p = BoxTree.unit(x), u = BoxTree.unit(a), w = BoxTree.unit(b);
+        return approximateDistance(x, a, b, BoxTree.unit(a), BoxTree.unit(b));
+    }
+
+    // the same, with the unit vectors u and w of a and b
+    private static double approximateDistance(NVector x, NVector a, NVector b, double[] u, double[] w) {
+        double[] p = BoxTree.unit(x);
         double nx = u[1] * w[2] - u[2] * w[1], ny = u[2] * w[0] - u[0] * w[2], nz = u[0] * w[1] - u[1] * w[0];
         double nn = Math.sqrt(nx * nx + ny * ny + nz * nz);
-        double toA = GeographicOffsets.angle(x, a), toB = GeographicOffsets.angle(x, b);
-        if (!(nn > 1e-300)) return Math.min(toA, toB);
-        // inside the lune of the arc if a x p and p x b point along n
-        double ap = nx * (u[1] * p[2] - u[2] * p[1]) + ny * (u[2] * p[0] - u[0] * p[2]) + nz * (u[0] * p[1] - u[1] * p[0]);
-        double pb = nx * (p[1] * w[2] - p[2] * w[1]) + ny * (p[2] * w[0] - p[0] * w[2]) + nz * (p[0] * w[1] - p[1] * w[0]);
-        if (ap >= 0 && pb >= 0) return Math.asin(Math.min(1, Math.abs(p[0] * nx + p[1] * ny + p[2] * nz) / nn));
-        return Math.min(toA, toB);
+        if (nn > 1e-300) {
+            // inside the lune of the arc if a x p and p x b point along n
+            double ap = nx * (u[1] * p[2] - u[2] * p[1]) + ny * (u[2] * p[0] - u[0] * p[2])
+                    + nz * (u[0] * p[1] - u[1] * p[0]);
+            double pb = nx * (p[1] * w[2] - p[2] * w[1]) + ny * (p[2] * w[0] - p[0] * w[2])
+                    + nz * (p[0] * w[1] - p[1] * w[0]);
+            if (ap >= 0 && pb >= 0) return Math.asin(Math.min(1, Math.abs(p[0] * nx + p[1] * ny + p[2] * nz) / nn));
+        }
+        return Math.min(GeographicOffsets.angle(x, a), GeographicOffsets.angle(x, b));
     }
 }

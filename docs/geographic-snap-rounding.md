@@ -337,7 +337,8 @@ as a `Summation`.
 ## 10. Algorithm
 
 1. **Crossings:** contacts from `EdgeContacts`, crossing sites from `LonLatGrid.snap(crossing(...))`, then
-   deduplicate the sites.
+   deduplicate the sites. Pairs of edges with a vertex of the same factors are not classified: they meet only in
+   that vertex, or lie on one great ellipse, and do not cross.
 2. **Chains.** For each edge:
    - the candidates are the sites within ρ of it (`BoxTree`, then `compareEdgeDistance`), restricted to azimuths in
      (0, L) and sorted by azimuth with `compareAlong`;
@@ -352,7 +353,11 @@ as a `Summation`.
      violate ES for another chord.
    - Repeat until no chord triggers.
 4. **Output** the chains with the origin edge of each vertex. An exact post-check of guarantee 2 throws
-   `IllegalStateException`. It is unreachable by §5.
+   `IllegalStateException`. It is unreachable by §5. Most of the pairs it meets are consecutive edges, which share
+   a vertex x; with u and w their other ends, they meet only in x when [x u w] ≠ 0, so one orientation settles them,
+   and only the others are classified with `edgeIntersection`. `GeographicSnapRounderTest` gives the check edges
+   that fold back on a meridian, the equator and another great ellipse, a crossing and common edges; making the
+   orientation skip the pairs with [x u w] = 0, or all pairs with a common vertex, fails that test.
 
 Without crossings or near-coincidences, every chain is {a, d}, nothing triggers, and the output equals the input
 (guarantee 6).

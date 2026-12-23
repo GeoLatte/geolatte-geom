@@ -1,7 +1,8 @@
 # The ellipsoid kernel
 
 *Research note for phase G3 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Since 23
-December 2026 `Summation` multiplies two sums as integers (§3.3).*
+December 2026 `Summation` multiplies two sums as integers (§3.3), and the envelope orientation and the foot
+distances of the snap rounding have floating point filters with proven bounds (§3.5).*
 
 This note covers layer L1 of the plan: the representation of positions, the exact predicates on positions and
 edges, the exactly rounded crossing construction, and the snapping of vectors to the lon/lat grid. The code:
@@ -13,6 +14,7 @@ edges, the exactly rounded crossing construction, and the snapping of vectors to
 | `EllipsoidConstructions` | same | the exactly rounded crossing point; the anchor point of the snap rounding (G5) |
 | `SnapPredicates`, `RootSigns` | same | the predicates of the snap rounding, and exact signs of sums with square roots (G5) |
 | `HeightFilter` | same | a floating point filter for heights above the plane of an edge, and for distances (fixed grids) |
+| `SnapFilter` | same | floating point filters for the envelope orientation and the foot distances of the snap rounding |
 | `LonLatGrid` | same | SnapPoint |
 | `Summation` (extended) | `org.geolatte.geom.cga.exact` | exact sums of products of up to four doubles, products of sums, the exponent of the exact value |
 
@@ -263,6 +265,11 @@ those go to the exact stage.
 
 **Exact zeros and the exact stage.** When the filter does not decide:
 - two vectors with the same factors give 0 (a shared vertex);
+- the sign of c·(a × b) with the normal of a and b (§3.4), whose error is relative to |a × b| where that of the
+  filter is relative to the permanent, about |a||b||c|: for an edge of 10 m a million times smaller. It decides
+  1,600 of the 9,600 orientations per buffer of a 1,000-vertex noisy line that the filter leaves; the others are
+  consecutive edges of the snapped output, collinear to within the snap radius (heights of 10⁻¹⁵ to 10⁻¹⁸ rad),
+  which no double precision filter decides (since 23 December 2026);
 - three vectors with z = 0 give 0 (the equator);
 - otherwise the determinant is expanded along the third column:
 
@@ -277,7 +284,8 @@ those go to the exact stage.
 
 The other predicates use machine interval arithmetic (`Interval`), which needs no derivation: each operation
 encloses the exact result. They are called less often. G6 benchmarks will show whether a static bound is worth
-deriving for any of them.
+deriving for any of them. Two of the snap rounding were (§3.5). Since 23 December 2026 `Interval.mul` takes the two
+corners that the signs of the bounds select, where it took the extremes of all four, each rounded both ways.
 
 Two additions from the G4 benchmarks, where edges that share a vertex are compared all the time:
 - **Equal factors.** When the filter does not decide, and two of the vectors have identical factors (a
@@ -446,6 +454,58 @@ lies between (|n̂| ∓ Σeᵢ) / (|x̂||ŷ|), up to the slack. Before that, the
 
 On 10⁻³ part of the gain came from the owners of vertices, which were compared with `compareDistances` on the
 exact vector, without a filter; the vertex itself now goes to the filtered predicate.
+
+### 3.5 The filters of the envelope and the feet
+
+The snap rounding evaluates `envelopeOrientation` for every triple of its stack scan, and `compareFootDistances`
+twice for every site of the envelope, on every edge with sites near it (`geographic-snap-rounding.md` §6). On the
+offset curves of a noisy line, whose vertices are dense, these were a fifth of a buffer: 1.0 µs and 0.6 µs a call,
+almost all in the interval filters, which allocate an interval for every operation. `SnapFilter` decides them in
+floating point with a proven bound; where it does not, the interval and exact stages follow unchanged. With it the
+calls take 150 ns and 115 ns on average, those left to the other stages included. Write u and η as in §3.4.
+
+**The ingredients**, from §3.4, for vectors with exact errors (`hasErrors()`):
+- the normal n = a × d is `normal(a, d)`, each component within eᵢ of the exact one; the cross product w = y × z of
+  two positions the same way, within fᵢ;
+- a position and a normal: |fl(x̂·n̂) − X·N| ≤ 4.001uΣ|x̂ᵢn̂ᵢ| + 1.001Σ|x̂ᵢ|eᵢ + η;
+- two positions: |fl(x̂·ŷ) − X·Y| ≤ 5.1uΣ|x̂ᵢŷᵢ| + η (the distances of §3.4);
+- two normals: W·N − ŵ·n̂ = ŵ·(N − n̂) + (W − ŵ)·N, and the computed sum adds γ₃Σ|ŵᵢn̂ᵢ| with γ₃ < 3.001u, so
+  |fl(ŵ·n̂) − W·N| ≤ Σ|ŵᵢ|eᵢ + Σfᵢ(|n̂ᵢ| + eᵢ) + 3.001uΣ|ŵᵢn̂ᵢ| + η; for |N|² the same with w = n;
+- a length: |X| lies within 1.001u of |x̂|, the computed sum of squares within γ₃ of |x̂|², its square root within
+  1.501u, and the rounding of the root adds u. So |X| = ℓ(1 + δ) with |δ| ≤ 4u for ℓ = fl(√fl(x̂·x̂)).
+
+**Propagation.** For values A and B within E_A and E_B of computed â and b̂,
+
+  |AB − fl(âb̂)| ≤ |â|E_B + |b̂|E_A + E_AE_B + u|fl(âb̂)| + η,  |(A ± B) − fl(â ± b̂)| ≤ E_A + E_B + u|fl(â ± b̂)|,
+
+and for a length, |AL − fl(âℓ)| ≤ (1 + 4u)ℓE_A + 4uℓ|â| + u|fl(âℓ)|.
+
+**The envelope**: V = |X|[Y Z N] + |Y|[Z X N] + |Z|[X Y N], with [Y Z N] = (Y × Z)·N, the dot product of two
+normals. Each term is a length times such a product; the sum of the three adds 2.001uΣ|t̂ₖ| for its two roundings.
+
+**The feet**: Q = (F·S)|T| − (F·T)|S|, with F·S = |S|²|N|² − (S·N)² and F·T = (S·T)|N|² − (S·N)(T·N). Every value is
+one of the ingredients, and every step one of the propagations.
+
+**The rounding of the bound.** The bound is a sum of products of non-negative computed numbers, with at most 40
+roundings in a row, each low by at most a relative u. The factor 1 + 2⁻⁴⁵ = 1 + 256u covers them six times over.
+The constants are those of the derivation, not the step factor 1 ± 2⁻⁴⁵ of §3.4: both values cancel, and a bound
+256u times their terms would leave more to the interval stage than its own width.
+
+**Underflow.** η covers the absolute errors of products below the normal range at each step, as in §3.4. Like the
+height filter, the filters leave vectors without exact errors, and edges whose normal has all components below
+2⁻⁴⁵⁰, to the other stages.
+
+**The width.** The bounds are a few u times the sums of the magnitudes of the terms, about the width of the interval
+filters. In a buffer of a 1,000-vertex noisy line the filters decide 98.4 % of the envelope orientations and 98.0 %
+of the foot comparisons; the interval stage after them decides 0.06 % and 0.3 % more. The others need the exact
+stage, as before: in the foot comparison the value is at most about θ²/2 times its terms for positions θ apart,
+and the bound about 35u times them, so positions less than about 10⁻⁷ rad (60 cm) apart are left to it.
+
+**Tests.** `envelopeFilterAgreesWithTheReference` and `footFilterAgreesWithTheReference` compare the decisions with
+references in 300 digits: positions near an edge, up to a third of the edge apart, off a tie by a relative 10⁻¹⁷ to
+10⁻³, so that the filters decide some and not others. Mutations caught: either bound a tenth of its value; the
+error of the normals left out; the wrong cyclic order; the sign of the feet reversed; t·n in the place of s·n. Not
+caught, as the computed values lie well inside the bounds: the errors of the lengths, of s·t or of |s|² left out.
 
 ## 4. The crossing construction
 

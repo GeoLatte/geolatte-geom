@@ -134,6 +134,33 @@ public class EllipsoidPredicatesTest {
         assertTrue("too few degenerate cases: " + zero, zero > 10000);
     }
 
+    /**
+     * The sign of the filtered predicate is the exact sign for short edges, 10^-4 to 10^-11 degrees long, and a third
+     * position within 10^-9 to 10^-17 degrees of their line in longitude and latitude: the cases that the first
+     * filter leaves to the normal of the edge, and from 10^-15 or so to the exact stage.
+     */
+    @Test
+    public void orientationOfShortEdgesMatchesBigDecimal() {
+        SplittableRandom rnd = new SplittableRandom(17);
+        int positive = 0, negative = 0;
+        for (int i = 0; i < 100000; i++) {
+            double lon = rnd.nextDouble(-180, 180), lat = rnd.nextDouble(-85, 85);
+            double length = Math.pow(10, -rnd.nextDouble(4, 11)), azimuth = rnd.nextDouble(0, 2 * Math.PI);
+            double dlon = length * Math.cos(azimuth), dlat = length * Math.sin(azimuth);
+            double t = rnd.nextDouble(-1, 2), off = Math.pow(10, -rnd.nextDouble(9, 17)) * (rnd.nextBoolean() ? 1 : -1);
+            NVector a = v(lon, lat), b = v(lon + dlon, lat + dlat);
+            NVector c = v(lon + t * dlon - off * Math.sin(azimuth), lat + t * dlat + off * Math.cos(azimuth));
+            if (samePosition(a, b) || samePosition(a, c) || samePosition(b, c)) continue;
+            int expected = Ref.det(a, b, c).signum();
+            assertEquals(a + " " + b + " " + c, expected, orientation(a, b, c));
+            assertEquals(expected, orientation(c, a, b));
+            assertEquals(-expected, orientation(b, a, c));
+            if (expected > 0) positive++;
+            if (expected < 0) negative++;
+        }
+        assertTrue(positive > 10000 && negative > 10000);
+    }
+
     private static double step(SplittableRandom rnd, double x) {
         switch (rnd.nextInt(4)) {
             case 0:

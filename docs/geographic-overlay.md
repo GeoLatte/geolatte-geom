@@ -437,6 +437,13 @@ planar.
 The planar figures are from the first measurement of that day; the planar code did not change, and the later
 runs gave the same figures within their noise.
 
+**Later on 23 December 2026** the snap rounding got static filters for its hot test, its contact searches skip
+pairs with a common vertex, and the box join is pruned ([`geographic-buffer.md`](geographic-buffer.md), §6). On the
+same shapes, measured against the code just before: the wavy polygons at 10,000 vertices 8.6 and 10.0 ms (9.1 and
+10.7), at 100,000 vertices 103 and 127 ms (109 and 136); the concentric ones at 10,000 vertices 16.5 ms for both
+(18.0 and 17.7), at 100,000 vertices 310 and 304 ms (313 and 316); the 10,000 squares 56 ms (62). The results are
+the same to the bit.
+
 Analysis:
 - The geographic overlay costs 1.0–1.5× the planar one with few crossings, and 1.1–1.6× with many. At G6 it was
   1.3–2× and 2–3×. Earlier on the same day, before the integer products of sums, it was 1.0–1.7× and 1.4–2.1×:

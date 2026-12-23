@@ -89,6 +89,13 @@ public final class EllipsoidPredicates {
         if (det < -err) return -1;
         // two equal rows (a shared vertex): exactly zero, without the exact evaluation
         if (identical(c, a) || identical(c, b) || identical(a, b)) return 0;
+        // det(a, b, c) = c.(a x b), with the normal of a and b, whose error is relative to its own length: this
+        // decides short edges, whose determinant is small next to the permanent (docs/geographic-kernel.md, 3.4)
+        HeightFilter normal = HeightFilter.of(a, b);
+        if (normal != null) {
+            int side = normal.side(c);
+            if (side != 0) return side;
+        }
         // three positions on the equator
         if (az == 0 && bz == 0 && cz == 0) return 0;
         return det(a, b, c).signum();

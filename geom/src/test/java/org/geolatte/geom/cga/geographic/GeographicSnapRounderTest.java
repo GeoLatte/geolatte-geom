@@ -414,4 +414,50 @@ public class GeographicSnapRounderTest {
             assertEquals(snapped.sites.get(chain[i]), other.sites.get(other.chains[0][i]));
         }
     }
+
+    /**
+     * The check of the output rejects edges that meet in their interior, also consecutive edges that fold back on
+     * a meridian, the equator or another great ellipse, where their common vertex and their other ends are on it; it
+     * accepts edges that meet in a common vertex or along a common edge.
+     */
+    @Test
+    public void checkRejectsEdgesThatMeetInTheirInterior() {
+        // consecutive edges of one chain
+        assertRejected(line(0, 0, 2, 0, 1, 0));
+        assertRejected(line(10, -1, 10, 2, 10, 1));
+        // off the axes: a + b is on the arc from a to b
+        NVector a = new NVector(0.25, 0.25, 0.25), b = new NVector(0.25, 0.5, 0.75), ab = new NVector(0.5, 0.75, 1);
+        assertRejected(new NVector[]{a, b, ab});
+        assertAccepted(new NVector[]{a, ab, b});
+        // lines of constant slope in degrees are not on one great ellipse: they meet only in their common vertex
+        assertAccepted(line(5, 5, 6, 6, 7, 7, 6.5, 6.5));
+        assertAccepted(line(0, 0, 1, 0, 2, 0));
+        assertAccepted(line(10, -1, 10, 1, 10, 2));
+        assertAccepted(line(0, 0, 1, 0, 1, 1, 0, 1, 0, 0));
+        // edges of two chains: a common vertex with the other end on the other edge, a crossing, a common edge
+        assertRejected(line(0, 0, 2, 0), line(2, 0, 1, 0));
+        assertRejected(line(0, 0, 2, 0), line(0, 0, 1, 0));
+        assertRejected(line(0, -1, 0, 1), line(-1, 0, 1, 0));
+        assertAccepted(line(0, 0, 1, 0), line(1, 0, 0, 0));
+        assertAccepted(line(0, 0, 1, 0, 2, 0), line(1, 0, 1, 1));
+    }
+
+    private static List<Chain> chains(NVector[]... vertices) {
+        List<Chain> result = new ArrayList<>();
+        for (NVector[] vs : vertices) result.add(new Chain(vs, new int[vs.length], new int[vs.length]));
+        return result;
+    }
+
+    private static void assertRejected(NVector[]... vertices) {
+        try {
+            GeographicSnapRounder.check(chains(vertices));
+            fail("accepted " + Arrays.deepToString(vertices));
+        } catch (IllegalStateException expected) {
+            // edges that meet in their interior
+        }
+    }
+
+    private static void assertAccepted(NVector[]... vertices) {
+        GeographicSnapRounder.check(chains(vertices));
+    }
 }

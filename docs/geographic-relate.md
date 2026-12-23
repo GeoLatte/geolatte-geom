@@ -93,6 +93,8 @@ The reference is only used when a connected component of the relate graph is not
 1. **Contacts.** A 3D box tree (`BoxTree`, on normals, with Hilbert order on the cube faces) is joined with itself
    for each operand (A×A, B×B) and with the other (A×B). Each pair is classified with `edgeIntersection`. Consecutive
    segments of a chain only count when they overlap.
+   - **The join** of two nodes tests only the children of each that meet the box of the other, against each
+     other; it reports the same pairs in the same order as testing all pairs of children (since 23 December 2026).
    - **Edge boxes** are padded by the sagitta bound chord²/4. An arc can bulge beyond its endpoints, toward a pole
      or across the antimeridian, and the padding covers that.
    - **The rings of one polygon are not tested against each other,** as in the planar engine. Their segments form
@@ -278,4 +280,7 @@ against each other (§5, step 1), and the incidences along a segment are sorted 
   with its proof, is still to be derived; a run within one octant of the normals, monotone in two coordinates, is a
   candidate. Since relate no longer tests the rings of one polygon against each other, chains would only shorten
   the join of A with B (7 % of relate at 100,000 vertices) and the self-join of `isValid` (§9). Not planned.
-- **Static filters** for `crossDotSign` and the degree-8 expressions, if G6 profiles show them.
+- **Static filters** for `crossDotSign` and the degree-8 expressions, if G6 profiles show them. `crossDotSign` has
+  one; the envelope orientation and the foot distances of the snap rounding have them since 23 December 2026
+  (`geographic-kernel.md` §3.5), and `isValid` of a 100,000-vertex polygon went from 65 to 55 ms with the pruned
+  join (§5).

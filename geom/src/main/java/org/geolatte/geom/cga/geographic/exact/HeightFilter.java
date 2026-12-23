@@ -101,6 +101,15 @@ final class HeightFilter {
     }
 
     /**
+     * @return the sign of x&middot;n for the exact vectors, if the filter decides it: 1 or -1, or 0 if it does not
+     */
+    int side(NVector x) {
+        double xx = x.getX(), xy = x.getY(), xz = x.getZ();
+        double g = xx * nx + xy * ny + xz * nz, error = error(xx, xy, xz);
+        return g > error ? 1 : g < -error ? -1 : 0;
+    }
+
+    /**
      * @return a lower bound on the sine of the height of x above the plane of the edge, possibly 0
      */
     double lower(NVector x) {
