@@ -103,4 +103,26 @@ public class BoxTreeTest {
     private static long key(int i, int j) {
         return ((long) i << 32) | j;
     }
+
+    /** The items below a node are those below its children, down to level 0, for trees of 1 to 5,000 items. */
+    @Test
+    public void itemRangesOfNodes() {
+        Random random = new Random(5);
+        for (int k = 0; k < 60; k++) {
+            int n = k < 40 ? 1 + k : 1 + random.nextInt(5000);
+            BoxTree tree = new BoxTree(randomBoxes(random, n));
+            for (int level = 0; level <= tree.height(); level++) {
+                int count = tree.boxes(level).length / 6;
+                for (int i = 0; i < count; i++) {
+                    int from = i, to = i + 1;
+                    for (int l = level; l > 0; l--) {
+                        from = tree.childFrom(l, from);
+                        to = tree.childTo(l, to - 1);
+                    }
+                    assertEquals(n + " " + level + " " + i, from, tree.itemFrom(level, i));
+                    assertEquals(n + " " + level + " " + i, to, tree.itemTo(level, i));
+                }
+            }
+        }
+    }
 }

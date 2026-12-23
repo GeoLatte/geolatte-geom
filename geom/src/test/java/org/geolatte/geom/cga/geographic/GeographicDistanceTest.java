@@ -232,6 +232,20 @@ public class GeographicDistanceTest {
         }
     }
 
+    /**
+     * The bound of a link sees both ends of every piece: a line or an edge, more than {@code LINKS} away from the
+     * other geometry, ends in a short edge towards it, whose margin (the sagitta) is below the tolerance.
+     */
+    @Test
+    public void linksSeeBothEndsOfThePieces() {
+        double[] end = {1.00005, 0}, beyond = {1.5, 0.01};
+        assertEquals(geodesic(end, beyond), distance(line(new double[]{0, 0}, new double[]{1, 0}, end), pt(beyond[0], beyond[1])),
+                tolerance(geodesic(end, beyond)));
+        double[] start = {30, 41}, near = {30.00005, 41}, b0 = {31, 40}, b1 = {31, 42};
+        double expected = brute(near, near, b0, b1);
+        assertEquals(expected, distance(line(start, near), line(b0, b1)), tolerance(expected));
+    }
+
     @Test
     public void wholeLinesAgainstTheirEdgePairs() {
         // the bounds of tree nodes against the searches of single edge pairs, which have no pruning above the edges:
@@ -281,6 +295,50 @@ public class GeographicDistanceTest {
             double cheap = GeographicDistance.chordBound(chord, chord, kappa, kappaMin);
             assertTrue(k + ": " + s + " " + cheap, s >= cheap - 2e-8);
         }
+    }
+
+    /**
+     * The bound of a link P0Q0 (GeographicDistance.linkBound), point by point against GeographicLib: P and Q are
+     * moved from P0 and Q0 in random directions, sideways together (where the distance shrinks with the curvature),
+     * towards each other, and along the link, by up to half its length.
+     */
+    @Test
+    public void linkBoundsHold() {
+        double a = 6378137, f = 1 / 298.257223563, b = a * (1 - f), e2 = f * (2 - f);
+        double kappa = a / (b * b), sqrtK = 1 / b, reach = Math.PI / 2 * b * (1 - 1e-12);
+        Random random = new Random(43);
+        double worstTogether = 0;
+        for (int k = 0; k < 40_000; k++) {
+            double[] p0 = {random.nextDouble() * 360 - 180, Math.toDegrees(Math.asin(1.98 * random.nextDouble() - 0.99))};
+            double f0 = Math.pow(10, 4 + 2.95 * random.nextDouble());
+            double[] q0 = direct(p0, random.nextDouble() * 360, f0);
+            GeodesicData link = Geodesic.WGS84.Inverse(p0[1], p0[0], q0[1], q0[0],
+                    GeodesicMask.DISTANCE | GeodesicMask.AZIMUTH);
+            f0 = link.s12;
+            double[] tp = GeographicDistance.tangent(p0, link.azi1), tq = GeographicDistance.tangent(q0, link.azi2);
+            int kind = k % 4;
+            double side = random.nextBoolean() ? 90 : -90;
+            double azA = kind == 1 ? link.azi1 + side : kind == 2 ? link.azi1 : kind == 3 ? link.azi1 + 180 : random.nextDouble() * 360;
+            double azB = kind == 1 ? link.azi2 + side : kind == 2 ? link.azi2 + 180 : kind == 3 ? link.azi2 : random.nextDouble() * 360;
+            double scale = f0 * Math.pow(10, -6 * random.nextDouble()) / 2;
+            double da = scale * random.nextDouble(), db = kind == 1 ? da : scale * random.nextDouble();
+            double[] p = direct(p0, azA, da), q = direct(q0, azB, db);
+            double[] x0 = ecef(p0, a, e2), y0 = ecef(q0, a, e2), x = ecef(p, a, e2), y = ecef(q, a, e2);
+            double linearA = 0, linearB = 0, chordA = 0, chordB = 0;
+            for (int d = 0; d < 3; d++) {
+                linearA -= tp[d] * (x[d] - x0[d]);
+                linearB += tq[d] * (y[d] - y0[d]);
+                chordA += (x[d] - x0[d]) * (x[d] - x0[d]);
+                chordB += (y[d] - y0[d]) * (y[d] - y0[d]);
+            }
+            double bound = GeographicDistance.linkBound(f0, linearA, linearB, Math.sqrt(chordA), Math.sqrt(chordB),
+                    kappa, sqrtK, reach, 1e-8);
+            double s = geodesic(p, q);
+            assertTrue(k + ": kind " + kind + ", " + f0 + " " + da + " " + db + ": " + s + " < " + bound, s >= bound - 3e-8);
+            // sideways together, by up to 1/10,000 of the length, the bound lies within 0.3 mm per 1,000 km
+            if (kind == 1 && da <= f0 / 1e4) worstTogether = Math.max(worstTogether, (s - bound) / f0);
+        }
+        assertTrue("together: " + worstTogether, worstTogether < 3e-10);
     }
 
     // ---- a reference for nearly coincident lines: projections ----------------------------------------------------

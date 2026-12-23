@@ -242,6 +242,22 @@ final class BoxTree {
         return ids[i];
     }
 
+    /** The first item (at level 0) below node i at a level. */
+    int itemFrom(int level, int i) {
+        if (level == levels.length) return 0;
+        int k = i;
+        for (int l = 0; l < level; l++) k *= NODE_CAPACITY;
+        return k;
+    }
+
+    /** One past the last item (at level 0) below node i at a level. */
+    int itemTo(int level, int i) {
+        if (level == levels.length) return ids.length;
+        long k = i + 1;
+        for (int l = 0; l < level && k < ids.length; l++) k *= NODE_CAPACITY;
+        return (int) Math.min(k, ids.length);
+    }
+
     /** The Euclidean distance between box i of a and box j of b (0 if they meet). */
     static double distance(double[] a, int i, double[] b, int j) {
         double sum = 0;

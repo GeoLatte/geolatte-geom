@@ -50,8 +50,8 @@ import java.util.PriorityQueue;
  *     with a bound on how much the geodesic exceeds the chord, and from the height of one piece above the plane of
  *     the great ellipse of the other, with the curvature of the ellipsoid along the way (for pieces closer than
  *     20 km); and from the distance and its gradient at the centre or the corners of a pair of pieces, with a bound
- *     on its second
- *     derivative from the curvature of the ellipsoid (see {@code docs/geographic-area-distance.md}). The result is
+ *     on its second derivative from the curvature of the ellipsoid. Pairs of tree nodes far apart are also bounded
+ *     from a geodesic between a vertex of each (see {@code docs/geographic-area-distance.md}). The result is
  *     a geodesic distance between a point of each geometry, and exceeds the exact minimum by at most
  *     {@value #TOLERANCE} m or a relative {@value #RELATIVE_TOLERANCE}, whichever is larger, plus the accuracy of
  *     the geodesic computation (15 nm, which GeographicLib states for distances and azimuths).</li>
@@ -127,6 +127,41 @@ public final class GeographicDistance {
         if (!(c > 0) || !(kappa * far <= 1)) return c;
         double y = kappa * 1.0472 * far, k = kappaMin * (1 - y * y / 8);
         return c + k * k * c * c * c / 24 * (1 - 1e-12);
+    }
+
+    /** U(c) = (2/&kappa;) asin(&kappa;c/2): the longest curve of curvature at most &kappa; with chord c. */
+    static double upper(double c, double kappa) {
+        double x = kappa * c / 2;
+        return x >= 1 ? Double.POSITIVE_INFINITY : 2 / kappa * Math.asin(x);
+    }
+
+    /**
+     * The bound of a link (see {@code Search.linkBound}), for points P and Q with &minus;&lang;T<sub>P</sub>, P
+     * &minus; P<sub>0</sub>&rang; &ge; linearA, &lang;T<sub>Q</sub>, Q &minus; Q<sub>0</sub>&rang; &ge; linearB,
+     * |P &minus; P<sub>0</sub>| &le; chordA and |Q &minus; Q<sub>0</sub>| &le; chordB, with &radic;K = k = 1/b and
+     * reach = &pi;b/2 (less a margin); &minus;&infin; where the lemma does not apply. The error of the positions is
+     * at most &epsilon; per point.
+     */
+    static double linkBound(double f0, double linearA, double linearB, double chordA, double chordB, double kappa,
+                            double sqrtK, double reach, double epsilon) {
+        double ra = upper(chordA, kappa) * (1 + 1e-12), rb = upper(chordB, kappa) * (1 + 1e-12);
+        double lo = f0 - ra - rb, hi = f0 + ra + rb;
+        if (!(lo > 0) || !(hi <= reach)) return Double.NEGATIVE_INFINITY;
+        double bend = sqrtK * Math.tan(sqrtK * hi / 2) * (1 + 1e-12) * 0.5 * (ra * ra + rb * rb);
+        double turn = kappa * kappa * (ra * ra * ra + rb * rb * rb) / 6 * (1 + 1e-12);
+        double error = (Search.AZIMUTH * Math.PI / 2 / f0 + 1e-13) * (chordA + chordB) + 4 * epsilon;
+        return (f0 + linearA + linearB - bend - turn - error) * (1 - 1e-12);
+    }
+
+    /**
+     * The unit vector in space at the position {lon, lat} (degrees, geodetic) in the direction of the azimuth in
+     * degrees.
+     */
+    static double[] tangent(double[] lonLat, double azimuth) {
+        double lon = Math.toRadians(lonLat[0]), lat = Math.toRadians(lonLat[1]), az = Math.toRadians(azimuth);
+        double sinLon = Math.sin(lon), cosLon = Math.cos(lon), sinLat = Math.sin(lat), cosLat = Math.cos(lat);
+        double e = Math.sin(az), n = Math.cos(az);
+        return new double[]{-e * sinLon - n * sinLat * cosLon, e * cosLon - n * sinLat * sinLon, n * cosLat};
     }
 
     /**
@@ -481,6 +516,9 @@ public final class GeographicDistance {
      * when a line is copied a little along itself; each corner of one piece projected on the other then gives a point
      * of the valley ({@link #project}). There the chord bound U(c) is offered, or, where it may exceed the distance by
      * more than &tau;/8, the geodesic distance itself.</p>
+     *
+     * <p>Node pairs more than {@value #LINKS} m apart also get a bound from a link: a geodesic between a vertex of
+     * each node, and its tangents ({@link #linkBound}). Their children try their parent's link before their own.</p>
      */
     private static final class Search {
 
@@ -491,6 +529,11 @@ public final class GeographicDistance {
         static final double NEAR = 20000;
         /** The distance beyond which node pairs also get the chord bound of their boxes. */
         static final double NODES = 1000;
+        /**
+         * The distance beyond which node pairs also get the bound from a link. Its error terms grow with the size of
+         * the nodes and its use costs a geodesic, while closer the bounds of the cells are cheap and good.
+         */
+        static final double LINKS = 10000;
         /** A margin for the rounding of geocentric coordinates (about 6.4&middot;10<sup>6</sup> m). */
         static final double EPSILON = 1e-8;
         /**
@@ -529,6 +572,13 @@ public final class GeographicDistance {
         final double[][] spaceA, spaceB;
         /** per primitive, the unit normal of the plane of its great ellipse; zero for a point (spheroid only) */
         final double[] planeA, planeB;
+        /**
+         * per item of the tree (in the order of level 0), the geocentric positions of the ends of the piece, and its
+         * margin: the sagitta plus &epsilon; (spheroid only)
+         */
+        final double[] endsA, endsB, marginA, marginB;
+        /** scratch for the link bounds: the smallest linear term and the largest chord of one node */
+        private double linear, reachOf;
         /** set by the plane bounds: an estimate of the distance where the plane bound is taken */
         final double[] estimate = new double[1];
         /** scratch for the plane bounds */
@@ -554,8 +604,12 @@ public final class GeographicDistance {
             this.sqrtK = 1 / eb;
             this.reach = Math.PI / 2 * eb * (1 - 1e-12);
             this.e2 = e2;
-            this.spaceA = sphere ? null : spaceBoxes(a);
-            this.spaceB = sphere ? null : spaceBoxes(b);
+            this.endsA = sphere ? null : ends(a);
+            this.endsB = sphere ? null : ends(b);
+            this.marginA = sphere ? null : margins(a);
+            this.marginB = sphere ? null : margins(b);
+            this.spaceA = sphere ? null : spaceBoxes(a, endsA, marginA);
+            this.spaceB = sphere ? null : spaceBoxes(b, endsB, marginB);
             this.planeA = sphere ? null : planes(a, a2, b2);
             this.planeB = sphere ? null : planes(b, a2, b2);
         }
@@ -564,19 +618,17 @@ public final class GeographicDistance {
          * Boxes of the geocentric positions of the nodes of the tree of the primitives, per level. A piece lies within
          * its sagitta of the segment between its ends.
          */
-        private double[][] spaceBoxes(Primitives p) {
+        private double[][] spaceBoxes(Primitives p, double[] ends, double[] margins) {
             BoxTree tree = p.tree;
             double[][] levels = new double[tree.height() + 1][];
             int n = tree.boxes(0).length / 6;
             double[] items = new double[6 * n];
             for (int k = 0; k < n; k++) {
-                int i = tree.id(k);
-                double t = p.theta[i];
-                double[] x = p.ecef(i, 0, a2, b2), y = t == 0 ? x : p.ecef(i, t, a2, b2);
-                double pad = sagitta(t) + EPSILON + 1e-15 * Math.max(a2, b2) / frame.a;
+                double pad = margins[k] + 1e-15 * Math.max(a2, b2) / frame.a;
                 for (int d = 0; d < 3; d++) {
-                    items[6 * k + d] = Math.min(x[d], y[d]) - pad;
-                    items[6 * k + 3 + d] = Math.max(x[d], y[d]) + pad;
+                    double x = ends[6 * k + d], y = ends[6 * k + 3 + d];
+                    items[6 * k + d] = Math.min(x, y) - pad;
+                    items[6 * k + 3 + d] = Math.max(x, y) + pad;
                 }
             }
             levels[0] = items;
@@ -600,6 +652,28 @@ public final class GeographicDistance {
             return levels;
         }
 
+        // per item of the tree, the geocentric positions of the ends of its piece
+        private double[] ends(Primitives p) {
+            int n = p.theta.length;
+            double[] ends = new double[6 * n];
+            for (int k = 0; k < n; k++) {
+                int i = p.tree.id(k);
+                double t = p.theta[i];
+                double[] x = p.ecef(i, 0, a2, b2), y = t == 0 ? x : p.ecef(i, t, a2, b2);
+                System.arraycopy(x, 0, ends, 6 * k, 3);
+                System.arraycopy(y, 0, ends, 6 * k + 3, 3);
+            }
+            return ends;
+        }
+
+        // per item of the tree, the sagitta of its piece plus the rounding margin
+        private double[] margins(Primitives p) {
+            int n = p.theta.length;
+            double[] margins = new double[n];
+            for (int k = 0; k < n; k++) margins[k] = sagitta(p.theta[p.tree.id(k)]) + EPSILON;
+            return margins;
+        }
+
         // the largest distance between points of two boxes
         private static double farthest(double[] p, int i, double[] q, int j) {
             double sum = 0;
@@ -615,7 +689,7 @@ public final class GeographicDistance {
         }
 
         double run() {
-            push(a.tree.height(), 0, b.tree.height(), 0);
+            push(a.tree.height(), 0, b.tree.height(), 0, null);
             while (!queue.isEmpty()) {
                 Entry e = queue.poll();
                 if (e.lb >= best - tolerance()) break;
@@ -631,7 +705,8 @@ public final class GeographicDistance {
             return best;
         }
 
-        private void push(int la, int i, int lb, int j) {
+        /** Queues a pair of nodes, unless its bound settles it; the link of the parent pair, if any, is inherited. */
+        private void push(int la, int i, int lb, int j, Link inherited) {
             double chord = BoxTree.distance(a.tree.boxes(la), 6 * i, b.tree.boxes(lb), 6 * j);
             double bound = scale(a.tree.boxes(la), 6 * i, b.tree.boxes(lb), 6 * j) * 2 * Math.asin(Math.min(1, chord / 2));
             // the chord bound exceeds the bound from the normals by up to 0.7 % (b²/a against a on the equator); for
@@ -640,7 +715,16 @@ public final class GeographicDistance {
                 double[] p = spaceA[la], q = spaceB[lb];
                 bound = Math.max(bound, chordBound(BoxTree.distance(p, 6 * i, q, 6 * j), farthest(p, 6 * i, q, 6 * j)));
             }
-            if (bound < best - tolerance()) queue.add(new NodePair(la, i, lb, j, bound));
+            Link link = inherited;
+            boolean own = false;
+            if (link != null && bound < best - tolerance()) bound = Math.max(bound, linkBound(link, la, i, lb, j));
+            // a link of its own once a distance is known: before, it is made when the pair is expanded, if still needed
+            if (!sphere && bound > LINKS && bound < best - tolerance() && best < Double.POSITIVE_INFINITY) {
+                link = link(la, i, lb, j);
+                own = true;
+                bound = Math.max(bound, linkBound(link, la, i, lb, j));
+            }
+            if (bound < best - tolerance()) queue.add(new NodePair(la, i, lb, j, bound, link, own));
         }
 
         /**
@@ -684,13 +768,97 @@ public final class GeographicDistance {
         }
 
         private void expand(NodePair e) {
+            Link link = e.link;
+            if (!sphere && !e.ownLink && e.lb > LINKS) {
+                link = link(e.la, e.i, e.lv, e.j);
+                if (linkBound(link, e.la, e.i, e.lv, e.j) >= best - tolerance()) return;
+            }
             if (e.la == 0 && e.lv == 0) {
                 leaf(a.tree.id(e.i), b.tree.id(e.j));
             } else if (e.la >= e.lv) {
-                for (int c = a.tree.childFrom(e.la, e.i); c < a.tree.childTo(e.la, e.i); c++) push(e.la - 1, c, e.lv, e.j);
+                for (int c = a.tree.childFrom(e.la, e.i); c < a.tree.childTo(e.la, e.i); c++) {
+                    push(e.la - 1, c, e.lv, e.j, link);
+                }
             } else {
-                for (int c = b.tree.childFrom(e.lv, e.j); c < b.tree.childTo(e.lv, e.j); c++) push(e.la, e.i, e.lv - 1, c);
+                for (int c = b.tree.childFrom(e.lv, e.j); c < b.tree.childTo(e.lv, e.j); c++) {
+                    push(e.la, e.i, e.lv - 1, c, link);
+                }
             }
+        }
+
+        /**
+         * The link of two nodes: the geodesic between the first vertex of the middle item of each, with its length
+         * F<sub>0</sub>, which is offered as the best distance, and the unit tangents T<sub>P</sub> and T<sub>Q</sub>
+         * at its ends, both in the direction from a to b.
+         */
+        private Link link(int la, int i, int lb, int j) {
+            int ia = a.tree.id((a.tree.itemFrom(la, i) + a.tree.itemTo(la, i)) / 2);
+            int ib = b.tree.id((b.tree.itemFrom(lb, j) + b.tree.itemTo(lb, j)) / 2);
+            a.position(ia, 0, u);
+            b.position(ib, 0, v);
+            GeodesicData g = frame.geodesic.Inverse(u[1], u[0], v[1], v[0], GeodesicMask.DISTANCE | GeodesicMask.AZIMUTH);
+            update(g.s12, true, ia, 0, ib, 0);
+            return new Link(g.s12, a.ecef(ia, 0, a2, b2), b.ecef(ib, 0, a2, b2), tangent(u, g.azi1), tangent(v, g.azi2));
+        }
+
+        /**
+         * The bound of a pair of nodes from a link P<sub>0</sub>Q<sub>0</sub>, of length F<sub>0</sub>.
+         * <p>
+         * <b>Lemma.</b> Let P and Q lie at geodesic distances of at most r<sub>a</sub> from P<sub>0</sub> and
+         * r<sub>b</sub> from Q<sub>0</sub>, with lo = F<sub>0</sub> &minus; r<sub>a</sub> &minus; r<sub>b</sub> &gt; 0
+         * and hi = F<sub>0</sub> + r<sub>a</sub> + r<sub>b</sub> &le; &pi;b/2. Then
+         * <p>
+         * F(P, Q) &ge; F<sub>0</sub> &minus; &lang;T<sub>P</sub>, P &minus; P<sub>0</sub>&rang; +
+         * &lang;T<sub>Q</sub>, Q &minus; Q<sub>0</sub>&rang; &minus; &frac12;k tan(k hi/2)(r<sub>a</sub>&sup2; +
+         * r<sub>b</sub>&sup2;) &minus; &kappa;&sup2;(r<sub>a</sub>&sup3; + r<sub>b</sub>&sup3;)/6.
+         * <ul>
+         *     <li>Join P<sub>0</sub> to P and Q<sub>0</sub> to Q by shortest geodesics P(t), Q(t), t in [0, 1], of
+         *     constant speeds d<sub>a</sub> &le; r<sub>a</sub> and d<sub>b</sub> &le; r<sub>b</sub>. By the triangle
+         *     inequality, f(t) = F(P(t), Q(t)) lies in [lo, hi], where F is smooth (see {@link #expansion}).</li>
+         *     <li>f&prime;(0) = &minus;&lang;T<sub>P</sub>, P&prime;(0)&rang; + &lang;T<sub>Q</sub>, Q&prime;(0)&rang;.
+         *     f&Prime; is the index form of the Jacobi field whose ends are the normal components of P&prime; and
+         *     Q&prime;, of at most d<sub>a</sub> and d<sub>b</sub>: the ends move along geodesics, without
+         *     acceleration. By the comparison of {@link #expansion}, f&Prime; &ge; &minus;k tan(k hi/2)
+         *     (d<sub>a</sub>&sup2; + d<sub>b</sub>&sup2;).</li>
+         *     <li>In space, P &minus; P<sub>0</sub> = P&prime;(0) + &int;(1 &minus; t) P&Prime;(t) dt, and P&Prime; is
+         *     d<sub>a</sub>&sup2; times the normal curvature, at most &kappa;, along the normal N of the surface. N
+         *     turns at most &kappa; per metre, and is orthogonal to T<sub>P</sub> at P<sub>0</sub>: |&lang;T<sub>P</sub>,
+         *     N(P(t))&rang;| &le; &kappa;t d<sub>a</sub>. So &lang;T<sub>P</sub>, P &minus; P<sub>0</sub>&rang; is
+         *     within &kappa;&sup2;d<sub>a</sub>&sup3;/6 of &lang;T<sub>P</sub>, P&prime;(0)&rang;, and so for Q.</li>
+         * </ul>
+         * Over a node, each piece lies within its margin m of the segment between its ends: the linear terms are at
+         * least their values at the ends less m, and the chords from P<sub>0</sub> at most the largest at the ends
+         * plus m. With r = U(chord) (Schur, see {@link #upper}), the bound holds for every pair of points of the
+         * nodes. The tangents have an error of at most {@link #AZIMUTH} &pi;/(2F<sub>0</sub>) (the reduced length is at
+         * least 2F<sub>0</sub>/&pi;), which costs that times the chords.
+         */
+        double linkBound(Link x, int la, int i, int lb, int j) {
+            side(endsA, marginA, a.tree.itemFrom(la, i), a.tree.itemTo(la, i), x.p0, x.tp, -1);
+            double linearA = linear, chordA = reachOf;
+            side(endsB, marginB, b.tree.itemFrom(lb, j), b.tree.itemTo(lb, j), x.q0, x.tq, 1);
+            double linearB = linear, chordB = reachOf;
+            return GeographicDistance.linkBound(x.f0, linearA, linearB, chordA, chordB, kappa, sqrtK, reach, EPSILON);
+        }
+
+        /**
+         * Over the items from to to &minus; 1 of a tree with the ends and margins given: sets linear to the smallest
+         * value of sign &lang;t, x &minus; o&rang; and reachOf to the largest distance |x &minus; o|, for the points x
+         * of their pieces.
+         */
+        private void side(double[] ends, double[] margins, int from, int to, double[] o, double[] t, double sign) {
+            double tx = sign * t[0], ty = sign * t[1], tz = sign * t[2], ox = o[0], oy = o[1], oz = o[2];
+            double min = Double.POSITIVE_INFINITY, max = 0;
+            for (int k = from; k < to; k++) {
+                double m = margins[k];
+                for (int e = 6 * k; e < 6 * k + 6; e += 3) {
+                    double dx = ends[e] - ox, dy = ends[e + 1] - oy, dz = ends[e + 2] - oz;
+                    double l = tx * dx + ty * dy + tz * dz - m, r = Math.sqrt(dx * dx + dy * dy + dz * dz) + m;
+                    if (l < min) min = l;
+                    if (r > max) max = r;
+                }
+            }
+            linear = min;
+            reachOf = max;
         }
 
         private void leaf(int i, int j) {
@@ -1033,14 +1201,6 @@ public final class GeographicDistance {
             update(k.f, true, i, ta, j, tb);
         }
 
-        // the unit vector in space at the position {lon, lat} in the direction of the azimuth in degrees
-        private static double[] tangent(double[] lonLat, double azimuth) {
-            double lon = Math.toRadians(lonLat[0]), lat = Math.toRadians(lonLat[1]), az = Math.toRadians(azimuth);
-            double sinLon = Math.sin(lon), cosLon = Math.cos(lon), sinLat = Math.sin(lat), cosLat = Math.cos(lat);
-            double e = Math.sin(az), n = Math.cos(az);
-            return new double[]{-e * sinLon - n * sinLat * cosLon, e * cosLon - n * sinLat * sinLon, n * cosLat};
-        }
-
         private static double dot(double[] x, double[] y) {
             return x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
         }
@@ -1058,8 +1218,7 @@ public final class GeographicDistance {
 
         /** U(c) = (2/&kappa;) asin(&kappa;c/2): the longest curve of curvature at most &kappa; with chord c. */
         private double upper(double c) {
-            double x = kappa * c / 2;
-            return x >= 1 ? Double.POSITIVE_INFINITY : 2 / kappa * Math.asin(x);
+            return GeographicDistance.upper(c, kappa);
         }
 
         private double sagitta(double dt) {
@@ -1183,13 +1342,35 @@ public final class GeographicDistance {
 
     private static final class NodePair extends Entry {
         final int la, i, lv, j;   // the levels and indices of the nodes in the trees of a and b
+        final Link link;          // the link of the bound: its own, or that of its parent pair; or null
+        final boolean ownLink;
 
-        NodePair(int la, int i, int lv, int j, double bound) {
+        NodePair(int la, int i, int lv, int j, double bound, Link link, boolean ownLink) {
             this.la = la;
             this.i = i;
             this.lv = lv;
             this.j = j;
             this.lb = bound;
+            this.link = link;
+            this.ownLink = ownLink;
+        }
+    }
+
+    /**
+     * A geodesic from a point P<sub>0</sub> of geometry a to a point Q<sub>0</sub> of geometry b: its length, the
+     * geocentric positions of its ends, and the unit tangents at them, in the direction from P<sub>0</sub> to
+     * Q<sub>0</sub>.
+     */
+    private static final class Link {
+        final double f0;
+        final double[] p0, q0, tp, tq;
+
+        Link(double f0, double[] p0, double[] q0, double[] tp, double[] tq) {
+            this.f0 = f0;
+            this.p0 = p0;
+            this.q0 = q0;
+            this.tp = tp;
+            this.tq = tq;
         }
     }
 

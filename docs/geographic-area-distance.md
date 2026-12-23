@@ -7,7 +7,9 @@ a half-turn (R7) and the `SPHERE` point–arc angle (R8) are resolved (§2.3, §
 bounds, for long, nearly parallel lines (§3.1, §3.3, §3.5). Updated 23 December 2026: near cells get a bound from the
 planes of the great ellipses, and a point of the valley as an upper bound, for lines very close together (§3.3,
 §3.5). Updated 23 December 2026 (second update): the plane bound follows the curvature of the surface, so that it
-holds lines up to 20 km apart, and near cells end at 20 km (§3.1, §3.3, §3.5).*
+holds lines up to 20 km apart, and near cells end at 20 km (§3.1, §3.3, §3.5). Updated 23 December 2026 (third
+update): node pairs more than 10 km apart get a bound from a link, a geodesic between a vertex of each, for lines
+far apart (§3.1, §3.3, §3.5).*
 
 This note covers two measures of geographic geometries whose edges are great elliptic arcs (decision D1):
 - the **area** of polygons, which resolves research item R1;
@@ -212,7 +214,7 @@ are not needed: the correction per edge relative to the geodesic polygon, and de
 - pairs of tree nodes;
 - below the leaves, cells of parameter rectangles.
 
-**The node lower bound** is the larger of two bounds (on the sphere only the first, with scale = R₁).
+**The node lower bound** is the largest of three bounds (on the sphere only the first, with scale = R₁).
 - **From the normals:** scale · 2 asin(boxDist/2), with boxDist the distance between the boxes of normals. Along a
   geodesic the normal turns at most 1/M(φ) per metre, with M(φ) = (b²/a)/(1 − e² sin²φ)^{3/2} the meridional
   radius of curvature, the smaller of the two. M grows with |φ|. If both boxes lie in one open hemisphere, scale =
@@ -226,6 +228,8 @@ are not needed: the correction per edge relative to the geodesic polygon, and de
 - **From the chords:** each node also has a box of the geocentric positions of its pieces (each piece lies within its
   sagitta of the segment between its ends). The distance c between two such boxes bounds the chord, and the lemma
   below gives F ≥ L(c).
+- **From a link**, for node pairs more than 10 km apart: a geodesic between a vertex of each node, its tangents, and
+  the positions of the pieces (§3.3, node pairs far apart).
 
 **Lemma (chord and curvature).** Let a shortest geodesic of length F ≤ F_max join two points at least c apart in
 space. With κ_min = b/a² the smallest normal curvature and k = κ_min cos(κF_max/2) (κF_max < π):
@@ -395,6 +399,59 @@ Alone, this bound keeps the cells small along the whole valley.
   not finish in two minutes. The near-cell bound fixes this.
 - Far apart: two 10,000-vertex lines 1,000 km apart took 3.5 s (a wavy line) to 58 s (along a parallel). The bound
   from the gradient fixes this (§3.5).
+
+#### Node pairs far apart: the bound from a link
+
+**The weakness of the cheap node bounds far apart.** The chord bound L(c) takes the smallest normal curvature
+anywhere, and a cosine for the turn of the normal. At 1,000 km it lies about 15 m below the distance, while τ is
+1 mm there. A line and its copy 1,000 km away then pair each edge with about 140 edges of the other line: 2 million
+leaves and 1.5 million cells, each settled by a geodesic at its centre, 5 s. A tighter chord bound cannot close
+that: the curvature that matters is that in the direction of the geodesic.
+
+**A link** of a node pair is the shortest geodesic from a vertex P₀ of one node to a vertex Q₀ of the other (the first
+vertex of the middle item of each), with its length F₀ and the unit tangents T_P at P₀ and T_Q at Q₀, both in the
+direction from P₀ to Q₀. F₀ is offered as the best distance.
+
+**Lemma (link).** Let P and Q lie at geodesic distances of at most r_a from P₀ and r_b from Q₀, with lo = F₀ − r_a −
+r_b > 0 and hi = F₀ + r_a + r_b ≤ πb/2. Then
+
+  F(P, Q) ≥ F₀ − ⟨T_P, P − P₀⟩ + ⟨T_Q, Q − Q₀⟩ − ½k tan(k hi/2)(r_a² + r_b²) − κ²(r_a³ + r_b³)/6.
+
+- *Proof.*
+  1. Join P₀ to P and Q₀ to Q by shortest geodesics P(t) and Q(t), t ∈ [0, 1], of constant speeds d_a ≤ r_a and
+     d_b ≤ r_b. By the triangle inequality, f(t) = F(P(t), Q(t)) lies in [lo, hi], where F is smooth (as in the
+     second-order lemma).
+  2. f′(0) = −⟨T_P, P′(0)⟩ + ⟨T_Q, Q′(0)⟩: the first variation.
+  3. f″ is the index form of the Jacobi field whose ends are the normal components of P′ and Q′, of at most d_a and
+     d_b. The ends move along geodesics, so there are no terms from their accelerations. By the comparison of the
+     second-order lemma, f″ ≥ −k tan(ks/2)(j₀² + j₁²) ≥ −k tan(k hi/2)(d_a² + d_b²). Integrating twice, f(1) ≥ f(0)
+     + f′(0) − ½k tan(k hi/2)(d_a² + d_b²).
+  4. In space, P − P₀ = P′(0) + ∫₀¹ (1 − t) P″(t) dt. P″ is d_a² times the normal curvature, at most κ, along the
+     normal N of the surface. N turns at most κ per metre and is orthogonal to T_P at P₀, so |⟨T_P, N(P(t))⟩| ≤
+     κt d_a, and ⟨T_P, P − P₀⟩ lies within κ²d_a³/6 of ⟨T_P, P′(0)⟩. The same holds at Q.
+- *Over a node pair.* Each piece lies within its sagitta of the segment between its ends. So the linear terms are at
+  least their smallest values at the ends of the pieces, less the sagitta, and the chords from P₀ and Q₀ at most the
+  largest at the ends, plus the sagitta; r = U(chord) (Schur, as for the near cells). That takes one pass over the
+  ends of the items of both nodes, which are consecutive at level 0 of the tree.
+- *Errors.* The tangents come from the azimuths, with an error of at most 10⁻⁷ m over the reduced length (`AZIMUTH`,
+  as for the far cells), which is at least 2F₀/π. That costs 10⁻⁷ π/(2F₀) times the chords. The positions cost 4ε.
+- *What it loses.* The curvature of the lines towards each other is in the linear terms: a node of 1.3 km along the
+  45° parallel bends 3 cm towards its copy to the north. The second-order term loses about ½k²F₀(r_a² + r_b²) where
+  both ends move sideways together, 0.1 mm for pieces of 100 m at 1,000 km. The cubic term is at most a fraction
+  r/(3F₀) of it.
+- The second-order lemma also has the positive term (αΔ_a − βΔ_b)²/(2 hi) of the valley. With the linear terms taken
+  separately for the two nodes, it saved 8 % of the geodesics and no time, so the bound leaves it out.
+
+**Use.**
+- A node pair whose other bounds lie beyond `LINKS` = 10 km, and below best − τ, gets a link of its own once a
+  distance is known. Pairs queued before that get one when they are expanded. Closer, the bounds of the cells are
+  cheap and good, and the error terms of a link grow with the size of the nodes. From 10 km or from 20 km makes no
+  difference at 10 km; from 20 km is 10 to 20 % slower at 15 and 20 km.
+- The children of a pair first try the link of their parent, which costs no geodesic, and get their own only if
+  that does not settle them.
+- A line and its copy 1,000 km away along the 45° parallel: 2.4 million expanded node pairs become 97,000, 2 million
+  leaves 19,000, and 1.6 million geodesics 390,000, of which 295,000 for links. The remaining cells are the edge
+  pairs that face each other, or nearly.
 
 #### Near cells (chord below 20 km): the chord bound
 
@@ -646,40 +703,60 @@ When our result lies below the brute force, the brute force stopped in a local m
   20 km, which moves the bound by about 3 µm, less than it already loses there (9 µm). Above the target, the bound
   holds only for the geodesics no longer than the target, and real geodesics are no shorter than the bound.
 
+**The bound from a link** (third update) was checked in four ways:
+- **Point by point:** `linkBoundsHold` moves P and Q from the ends of 40,000 links of 10 km to 9,000 km by up to half
+  their length: in random directions, sideways together, towards each other, and along the link. The bound never
+  exceeds the geodesic distance. Sideways together, by up to 1/10,000 of the length, it lies within 0.08 mm per
+  1,000 km of the distance.
+- **Against the previous version,** on 3,000 random configurations (lines of 2 to 600 vertices, 10 µm to 5,000 km
+  apart), 800 with lines of up to 2,000 vertices 5 km to 5,000 km apart, and 600 long, nearly straight lines and
+  their copies 5 km to 3,000 km away. The results differ by at most 0.83 τ.
+- **The nodes:** `itemRangesOfNodes` checks the items below each node of trees of 1 to 5,000 items, and
+  `linksSeeBothEndsOfThePieces` lines that end, more than 10 km away, in a short edge towards the other geometry.
+- **Mutations** caught by the tests: no second-order term, or half of it; the sign of the linear term of one node;
+  the tangent at Q₀ reversed; only the first end of each piece; the range of a node one item short. Four change no
+  result, and are not caught: the cubic term and the error term left out, which are small next to the second-order
+  term; no sagittas in the linear terms; and no condition lo > 0, which the proof needs for the smoothness of F, but
+  which no configuration of the tests violates where the bound could prune.
+
 **Timings** (best of several runs; 10,000-vertex lines unless stated; the wavy line meanders around the 45°
 parallel with 1 km edges; the line along the parallel spans 10° of longitude at 45°, the meridian 10° of latitude
-from 30°; "before" is the version of the first update of 23 December, with the plane bound without the curvature of
-the surface):
+from 30°; "before" is the version of the second update of 23 December, without links):
 
 | Case | Spheroid before | Spheroid | Sphere |
 |---|---|---|---|
-| point 51 km north of the middle of the wavy line | 2.5 ms | 2.5 ms | 2.3 ms |
-| wavy line to its copy 10 m north | 22 ms | 26 ms | 18 ms |
-| wavy line to its copy 1 km north | 46 ms | 44 ms | 38 ms |
-| wavy line to its copy 100 km north | 30 ms | 27 ms | 23 ms |
-| wavy line to its copy 300 km north | 22 ms | 20 ms | 17 ms |
-| wavy line to its copy 1000 km north | 30 ms | 29 ms | 16 ms |
-| line along the 45° parallel to its copy 10 µm north | 44 ms | 47 ms | 35 ms |
-| line along the 45° parallel to its copy 10 m north | 32 ms | 30 ms | 26 ms |
-| line along the 45° parallel to its copy 300 m north | 806 ms | 61 ms | 45 ms |
-| line along the 45° parallel to its copy 1 km north | 908 ms | 68 ms | 52 ms |
-| line along the 45° parallel to its copy 5 km north | 910 ms | 98 ms | 77 ms |
-| line along the 45° parallel to its copy 10 km north | 764 ms | 119 ms | 94 ms |
-| line along the 45° parallel to its copy 20 km north | 1.1 s | 151 ms | 125 ms |
-| line along the 45° parallel to its copy 30 km north | 1.6 s | 250 ms | 154 ms |
-| line along the 45° parallel to its copy 50 km north | 341 ms | 308 ms | 198 ms |
-| line along the 45° parallel to its copy 100 km north | 467 ms | 409 ms | 293 ms |
-| line along the 45° parallel to its copy 1000 km north | 5.1 s | 5.2 s | 1.1 s |
-| line along a meridian to its copy 10 m east | 46 ms | 44 ms | 41 ms |
-| line along a meridian to its copy 1 km east | 2.0 s | 98 ms | 70 ms |
-| line along a meridian to its copy 5 km east | 1.3 s | 133 ms | 103 ms |
-| line along a meridian to its copy 20 km east | 1.8 s | 209 ms | 163 ms |
-| line along a meridian to its copy 30 km east | 2.6 s | 232 ms | 188 ms |
-| line along a meridian to its copy 100 km east | 584 ms | 415 ms | 203 ms |
-| line along a meridian to its copy 1000 km east | 4.0 s | 3.7 s | 340 ms |
-| 1,000-vertex line (100 m edges) to a copy offset by 10 m | 1.9 ms | 2.2 ms | 1.6 ms |
-| squares 11 m apart along a shared parallel edge | < 0.05 ms | < 0.05 ms | < 0.05 ms |
+| point 51 km north of the middle of the wavy line | 2.5 ms | 2.6 ms | 2.2 ms |
+| wavy line to its copy 10 m north | 26 ms | 27 ms | 18 ms |
+| wavy line to its copy 1 km north | 46 ms | 48 ms | 40 ms |
+| wavy line to its copy 100 km north | 28 ms | 26 ms | 24 ms |
+| wavy line to its copy 300 km north | 21 ms | 21 ms | 17 ms |
+| wavy line to its copy 1000 km north | 30 ms | 16 ms | 16 ms |
+| line along the 45° parallel to its copy 10 µm north | 47 ms | 46 ms | 33 ms |
+| line along the 45° parallel to its copy 10 m north | 30 ms | 32 ms | 26 ms |
+| line along the 45° parallel to its copy 300 m north | 62 ms | 65 ms | 47 ms |
+| line along the 45° parallel to its copy 1 km north | 70 ms | 73 ms | 54 ms |
+| line along the 45° parallel to its copy 5 km north | 101 ms | 105 ms | 81 ms |
+| line along the 45° parallel to its copy 10 km north | 129 ms | 137 ms | 100 ms |
+| line along the 45° parallel to its copy 20 km north | 163 ms | 141 ms | 131 ms |
+| line along the 45° parallel to its copy 30 km north | 268 ms | 210 ms | 166 ms |
+| line along the 45° parallel to its copy 50 km north | 322 ms | 224 ms | 215 ms |
+| line along the 45° parallel to its copy 100 km north | 432 ms | 252 ms | 323 ms |
+| line along the 45° parallel to its copy 300 km north | 926 ms | 284 ms | 581 ms |
+| line along the 45° parallel to its copy 1000 km north | 5.1 s | 296 ms | 1.2 s |
+| line along a meridian to its copy 10 m east | 44 ms | 42 ms | 38 ms |
+| line along a meridian to its copy 1 km east | 97 ms | 99 ms | 69 ms |
+| line along a meridian to its copy 5 km east | 139 ms | 139 ms | 112 ms |
+| line along a meridian to its copy 20 km east | 221 ms | 177 ms | 175 ms |
+| line along a meridian to its copy 30 km east | 260 ms | 190 ms | 201 ms |
+| line along a meridian to its copy 100 km east | 442 ms | 221 ms | 215 ms |
+| line along a meridian to its copy 300 km east | 1.0 s | 378 ms | 299 ms |
+| line along a meridian to its copy 1000 km east | 3.8 s | 360 ms | 345 ms |
+| 1,000-vertex line (100 m edges) to a copy offset by 10 m | 2.2 ms | 2.3 ms | 1.6 ms |
+| squares 11 m apart along a shared parallel edge | 0.1 ms | 0.1 ms | < 0.05 ms |
 | 12 vertices with 930 km edges, to a copy 28 µm away | < 0.05 ms | < 0.05 ms | < 0.05 ms |
+
+The copy 10 km away along the parallel is within the noise: a direct comparison of links from 10 km and from 20 km
+gave 130 and 132 ms against 128 and 132 ms.
 
 Before the first update, the copies 10 µm and 10 m away took 563 ms and 640 ms, the 1,000-vertex line 47 ms, the
 squares 4.2 ms, and the 12 long edges 13.2 s.
@@ -689,6 +766,8 @@ a meridian is the hardest case: every pair of facing edges is within τ of the m
 - Up to 20 km, the plane bound settles whole edge pairs at once: a line and its copy need one near cell and at most
   two geodesic evaluations, and the spheroid is 1.2 to 1.4 times slower than the sphere. The time goes to the 30,000 to
   220,000 leaves that the boxes of the nodes let through (§3.3, what is left).
-- At 30 km, beyond the near range, the far cells take over: 1.2 to 1.6 times the sphere.
-- Far apart, the centre of almost every cell settles it (1.5 million cells at 1,000 km). The far cells are unchanged;
-  the differences there are those between runs.
+- From 20 km, the links settle the node pairs that do not face each other: at most 1.3 times the sphere, and from
+  100 km along the parallel faster than the sphere, whose node bounds are as before (it has no links; its closed
+  form at the leaves is cheap, but the boxes of the nodes let through a million leaves at 1,000 km). Before, the
+  spheroid took up to 11 times the sphere at 1,000 km: the cheap bounds left 1.5 million cells, each settled by the
+  geodesic at its centre.
