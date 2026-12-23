@@ -58,16 +58,16 @@ public class Db2ClobEncoderDecoderTest {
     }
 
     @Test
-    public void rejectsNullAndUnsupportedTypes() {
-        var curve = new Point<>(WGS84) {
+    public void rejectsNullAndPointsThatClaimToBeCollections() {
+        var misreportedPoint = new Point<>(point.getPosition(), WGS84) {
             @Override
             public GeometryType getGeometryType() {
-                return GeometryType.CURVE;
+                return GeometryType.GEOMETRYCOLLECTION;
             }
         };
         assertFalse(encoder.accepts(null));
-        assertFalse(encoder.accepts(curve));
-        assertFalse(encoder.accepts(geometrycollection(point, curve)));
+        assertFalse(encoder.accepts(misreportedPoint));
+        assertFalse(encoder.accepts(geometrycollection(point, misreportedPoint)));
     }
 
     @Test

@@ -107,7 +107,7 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 | `Geometry.forceToCrs` (static) and `Geometry.toCrs` (instance) | Two entry points for the same operation. | Retained the instance method with default and explicit fill overloads. |
 | Axis-based position accessors | A position cannot validate CRS membership, and normal order may differ from component index. | Removed both overloads. Resolve axes using the coordinate system’s `getComponentIndex(axis)` and read the position by index. |
 | `Position` constructor | The original constructor contained a dead fill of a zero-length array. | **Done.** Empty positions share a zero-length array. Non-empty horizontal ordinates are validated in their native units. |
-| `GeometryType.CURVE`, `SURFACE` and the commented-out constants | Never used. The `camelCased` field is not final. | Remove them, or model them properly. |
+| `GeometryType.CURVE` and `SURFACE` | Neither constant identified a concrete geometry in the library. | Removed both constants and the commented-out entries. The eight concrete types retain their names, and the `camelCased` field is final. |
 | `DefaultMeasureGeometryOperations.pntEq` | Unused equality strategy field. | **Partly done.** The field was removed in `c4545bb`. The unused `DecimalDegree` import in `crs/trans/projections/PseudoMercator.java` remains. |
 | `package.html` | A stub with empty headings and a TODO. | Replace with a `package-info.java` with real content. |
 | `as(Class)` | Overridden in the 8 concrete geometry classes only to narrow the return type. | Keep it on `Geometry` only, or accept the boilerplate as the price of covariance. |

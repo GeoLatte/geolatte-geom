@@ -86,6 +86,9 @@ keeps working without changes, but some results differ, and two interfaces have 
 
 19. Non-empty positions and sequences require finite X and Y. Geographic positions also validate latitude
     and normalize longitude in the angular units of the construction API.
+20. `GeometryType.CURVE` and `GeometryType.SURFACE` were removed. No built-in geometry returned either
+    value. Remove those cases from switches and recompile. If you persisted enum ordinals, migrate them
+    using the version 1 mapping, since ordinals after `POINT` have shifted. The surviving names are unchanged.
 
 ## Constructing geographic positions and sequences
 

@@ -22,37 +22,29 @@
 package org.geolatte.geom;
 
 /**
- * Enumerates the instantiable <code>Geometry</code> types.
+ * Identifies the concrete geometry types returned by {@link Geometry#getGeometryType()}.
  *
  * @author Karel Maesen, Geovise BVBA, 2011
  */
 public enum GeometryType {
 
     POINT("Point"),
-    CURVE("Curve"),
-    SURFACE("Surface"),
     GEOMETRYCOLLECTION("GeometryCollection"),
     LINESTRING("LineString"),
-//    LINE,
     LINEARRING("LinearRing"),
     POLYGON("Polygon"),
-//    POLYHEDRAL_SURFACE,
-//    MULTI_SURFACE,
-//    MULTI_CURVE,
     MULTIPOINT("MultiPoint"),
-//    TIN,
     MULTIPOLYGON("MultiPolygon"),
     MULTILINESTRING("MultiLineString");
 
-    private GeometryType(String camelCased){
+    private final String camelCased;
+
+    GeometryType(String camelCased) {
         this.camelCased = camelCased;
-    };
-
-    private String camelCased; //and consistent with GeoJson spec RFC 7946
-
-    public String getCamelCased() {
-        return this.camelCased;
     }
 
-
+    /** @return the geometry type name in upper camel case, for example {@code MultiLineString} */
+    public String getCamelCased() {
+        return camelCased;
+    }
 }

@@ -30,7 +30,6 @@ public class Db2ClobEncoder implements Encoder<String> {
             case POINT, LINESTRING, LINEARRING, POLYGON -> true;
             case MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION ->
                     geom instanceof AbstractGeometryCollection<?, ?> collection && acceptsMembers(collection);
-            case CURVE, SURFACE -> false;
         };
     }
 
