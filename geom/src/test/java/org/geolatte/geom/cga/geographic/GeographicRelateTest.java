@@ -404,8 +404,8 @@ public class GeographicRelateTest {
                 {"0F2FF1FF2", "POINT(9 7)"}};
         for (int s = 0; s < shell.length; s++) {
             for (int h = 0; h < 3; h++) {
-                Polygon<G2D> p = new Polygon<>(new LinearRing[]{closed(shell, s), closed(hole1, h),
-                        closed(hole2, (h + 1) % 3)});
+                Polygon<G2D> p = new Polygon<>(closed(shell, s), closed(hole1, h),
+                        closed(hole2, (h + 1) % 3));
                 assertTrue(GeographicValidity.isValid(p));
                 for (String[] e : expected) {
                     Geometry<G2D> b = wkt(e[1]);

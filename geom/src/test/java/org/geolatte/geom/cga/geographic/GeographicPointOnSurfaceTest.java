@@ -3,7 +3,7 @@ package org.geolatte.geom.cga.geographic;
 import org.geolatte.geom.*;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
 import org.geolatte.geom.crs.CrsRegistry;
-import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.Units;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -181,7 +181,7 @@ public class GeographicPointOnSurfaceTest {
 
     @Test
     public void otherCoordinatesAreNaN() {
-        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Unit.METER, G3D.class);
+        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Units.METER, G3D.class);
         Polygon<G3D> square = polygon(crs, ring(g(0, 0, 5), g(2, 0, 5), g(2, 2, 5), g(0, 2, 5), g(0, 0, 5)));
         Point<G3D> point = GeographicPointOnSurface.of(square);
         assertEquals(crs, point.getCoordinateReferenceSystem());

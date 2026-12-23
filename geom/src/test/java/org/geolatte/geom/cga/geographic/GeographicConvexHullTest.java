@@ -2,7 +2,7 @@ package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.*;
 import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.Unit;
+import org.geolatte.geom.crs.Units;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -105,7 +105,7 @@ public class GeographicConvexHullTest {
 
     @Test
     public void measuresArePreserved() {
-        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Unit.METER, G3D.class);
+        CoordinateReferenceSystem<G3D> crs = WGS84.addVerticalSystem(Units.METER, G3D.class);
         Geometry<G3D> hull = GeographicConvexHull.of(multipoint(crs, g(0, 0, 1), g(1, 0, 2), g(0, 1, 3),
                 g(0.2, 0.2, 4)));
         assertEquals(polygon(crs, ring(g(0, 0, 1), g(1, 0, 2), g(0, 1, 3), g(0, 0, 1))), hull);
