@@ -4,7 +4,7 @@
 structure and the move to Java 25. Written 18 November 2026 on branch `2.0` (after commit 6ffdce2); revised 2 December
 2026 with the design for value classes (section 6) and corrections, and expanded 21 December 2026 with the JUnit 6
 review (section 9) and Hegel property-based testing evaluation (section 10). The review changed no code; the status column of
-the bug table tracks the fixes. Implementation notes below cover work through commit `4bdf7b8`. Conceptual designs and source inventories retain their original review baselines.*
+the bug table tracks the fixes. Sections 2 and 3 reflect the base-package work through `313b3a9`. Later sections give their own review baselines.*
 
 Build and release baseline checked 22 December 2026 at `b7e4ddf`. The branch POMs specify 2.0 for the parent and
 geometry library and 2.0.2 for the three GeoJSON modules. The latest release tags in this checkout are
@@ -115,38 +115,106 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 
 ## 3. Proposed package structure
 
-Today the base package depends on `cga` (`LineSegment`, `LineString.isRing`, `DefaultProjectedGeometryOperations` and the geographic algorithms used by `DefaultGeographicGeometryOperations`),
-`codec` (`Geometry.toString`, serialization) and `jts` (`JTSGeometryOperations`), and each of these depends back on
-it. The target is that the base package holds the model, and everything else depends on it.
+**Recommendation.** Keep `org.geolatte.geom` as the public entry point for geometry values, construction,
+and equality. Group positions, their factories, and their sequences in `org.geolatte.geom.position`,
+and the operations API in `org.geolatte.geom.operations`. Keep algorithms in
+`cga`, `cga.exact`, and `cga.geographic`, formats in `codec`,
+and JTS interoperability in `jts`. Retain the current Maven artifacts. These packages serve distinct callers
+even where their implementation dependencies run in both directions.
 
-```
-org.geolatte.geom          (the model)
-  Position, Cartesian, Geographic (sealed interfaces), Measured, PositionType (enum)
-  C2D, C2DM, C3D, C3DM, G2D, G2DM, G3D, G3DM (records), V, M
-  PositionSequence (sealed: packed, nested), PositionSequenceBuilder
-  Geometry (sealed) + Point, LineString, LinearRing, Polygon,
-           GeometryCollection, MultiPoint, MultiLineString, MultiPolygon
-  Linear, Polygonal (sealed marker interfaces), GeometryType, Envelope, Box, Geometries
-  ProjectedGeometryOperations, MeasureGeometryOperations, GeographicGeometryOperations (interfaces)
-  GeometryEquality
+### What belongs together
 
-moves out of the base package:
-  ByteBuffer, ByteOrder, BufferAccessException        -> codec      (WKB only)
-  JTSGeometryOperations                               -> jts        (the only class that needs the optional JTS)
-  DefaultProjectedGeometryOperations                  -> cga        (package-private, behind a factory method)
-  DefaultMeasureGeometryOperations,
-  MeasureInterpolatingVisitor (public by accident)    -> new package `measure`
-  LineSegment, LineSegments, SegmentIntersection,
-  SegmentIntersectionResult                           -> cga        (LineSegment already imports cga.exact)
-  Feature, FeatureCollection                          -> json-core  (GeoJSON concepts: type "Feature", bbox)
-  DecimalDegree                                       -> crs.trans  (package move proposed; DMS fixed in B3)
-```
+- **Coordinate domains.** Put `CoordinateDomain` in `crs` alongside `CoordinateSystem` and `Unit`. A domain
+  describes the units of the stored ordinates and the rules for validating X/Y and normalizing longitude.
+  Two geographic CRSs with different datums can share a domain when all corresponding units match. Changing
+  latitude from degrees to grads changes the domain even if longitude stays in degrees. Derive the domain once
+  from the coordinate system's mapping of declared axes to stored components. This gives longitude its own
+  unit even in a latitude-first CRS. See the [axis mapping proposal](design-proposals.md#map-declared-axes-to-stored-position-components).
+- **Positions, factories, and sequences.** Move the whole family together. When `PackedPositionSequence.getPositionN`
+  reads a built-in position, its factory passes the shared domain, backing array, and tuple offset to a
+  package-private position constructor. Moving only the supporting classes would split this path across packages.
+  Keep the factory-specific domain lookup now in `CoordinateDomain.of(PositionFactory)` with the factories
+  it inspects. A CRS-aware factory, its positions, and its sequences share one immutable domain. Standalone
+  positions can use a default domain, as `new G2D(lon, lat)` does for degrees. Position equality accounts for
+  the units of every stored axis. See the [version 2 design decisions](design-decisions-version-2.md).
+- **Geometries.** Keep the concrete geometries, `GeometryVisitor`, `GeometryEquality`, `Complex`, `Envelope`,
+  and `Box` together in `geom`. Sealing public types and changing position inheritance are separate
+  compatibility decisions. Today a caller with a `Point<C3D>` can use `point.as(C2D.class)`. Section 6's
+  record design needs a migration for this call and a representation for empty positions and per-axis units.
+- **Operations.** Keep the three operation interfaces, their factory, and their default implementations together
+  in `operations`. The projected and geographic interfaces call algorithms in `cga` and expose types such as
+  `Grid`, `BufferParameters`, and `IntersectionMatrix`. The geographic algorithms also use the choice between
+  sphere and spheroid. Giving `EarthModel` a home in `cga.geographic` lets those algorithms use it independently
+  of the operations API.
 
-Two dependencies would remain, and are acceptable or can be hidden:
-- `Geometry.toString()` uses the WKT codec and serialization uses WKB. Either hide them behind a small internal
-  service, or accept them.
-- `LineString.isRing()` calls `cga.Simplicity`. Either move it to the operations interface (SQL/MM `ST_IsRing`), or
-  accept it.
+### Which moves are worth making?
+
+| Types | Recommendation for 2.0 | Reason |
+|---|---|---|
+| `Position`, the eight Cartesian and geographic layouts, `M`, `V`, `Measured`, `Positions`, `PositionType`, `PositionFactory`, `PositionSequence`, `PositionSequenceBuilder`, `PositionSequenceBuilders` | **Proposed.** Move to `org.geolatte.geom.position` together with the package-private factories, sequence implementations, builder, and iterator. | These types construct, store, and traverse positions. Keeping them together preserves direct reads from packed storage and lets callers implement `PositionSequence` through its public interface. |
+| `GeometryOperations`, `ProjectedGeometryOperations`, `GeographicGeometryOperations`, `MeasureGeometryOperations` | **Decided, implementation pending.** Move the factory and all three interfaces to `org.geolatte.geom.operations`. | Callers can obtain and use projected, geographic, and measure operations through one package. |
+| `DefaultProjectedGeometryOperations`, `DefaultGeographicGeometryOperations`, `DefaultMeasureGeometryOperations`, `MeasureInterpolatingVisitor` | Move to `org.geolatte.geom.operations` as part of the same decision. | The factory and interfaces use the three defaults. The visitor implements measure interpolation for the measure operations. |
+| `JTSGeometryOperations` | Move to `org.geolatte.geom.jts` as part of the operations move. Keep JTS optional. | This puts the explicitly selected JTS implementation alongside its adapter. |
+| `GeographicGeometryOperations.EarthModel` | Extract as the public top-level enum `org.geolatte.geom.cga.geographic.EarthModel` in the same move. | Both the geographic operations API and its underlying algorithms use this type. |
+| `ByteBuffer`, `ByteOrder`, `BufferAccessException` | Move together to `org.geolatte.geom.codec` in one public API change. | The buffer and byte order appear in WKB signatures. Callers can also catch the buffer exception. Preserve byte order, buffer position, hex parsing, and exception behavior. Consumers must update imports and recompile. |
+| `CoordinateDomain`, `CartesianCoordinateDomain`, `GeographicCoordinateDomain` | Move together to `org.geolatte.geom.crs`. Make the immutable base type public and keep both implementations package-private. | The coordinate system interprets its axes once. Factories, positions, and sequences can then use the same domain for validation and unit compatibility. |
+| `LineSegment`, `LineSegments`, `SegmentIntersection`, `SegmentIntersectionResult` | **Decided, implementation pending.** Move all four from `org.geolatte.geom` to `org.geolatte.geom.cga` together. | One package will expose segment traversal, classification, and intersection. Planar and ellipsoidal predicates share the classification enum. `LineSegment.intersection` will continue to construct planar results through `cga.exact.Constructions`. |
+| `Feature`, `FeatureCollection` | Keep the interfaces in `geom`. Keep `GeoJsonFeature`, readers, and writers in `json-core`. | Features expose geometry, ID, properties, and bounds. A caller implementing a feature can do so with the geometry artifact alone. Moving the interfaces into the independently versioned GeoJSON artifact would change that dependency. |
+| `DecimalDegree` | Keep in the root. | It parses a `G2D` and can use the standard geographic degree domain from `crs` to validate and format longitude and latitude. The transformation classes use only `secondsToRadians`. |
+
+### Preparing the position package move
+
+Introduce the following operations while the classes are still in `geom`, then move the family once geometry
+code uses only the public position API.
+
+| Caller | Change needed |
+|---|---|
+| Geometry constructors | Give the position package responsibility for obtaining an immutable sequence for a CRS. For a non-empty input, check its position class and all axis units. Reuse a compatible built-in sequence and snapshot an external implementation through the validating builder. This removes the constructor's dependency on `AbstractPositionSequence` and `PackedPositionSequence.copyOf`. |
+| Polygons and geometry collections | Have `Geometry.nestPositionSequences` pass the member sequences to a sequence concatenation operation. Keep `NestedPositionSequence` package-private and preserve member order and empty sequences without copying ordinates into a flat array. |
+| `Geometry.toCrs` | Provide a `Positions.copy` overload accepting the target CRS and fill value. It can delegate to the existing package-private factory overload, which checks retained axis units and fills newly added axes. |
+| `GeometryEquality.withinTolerance` | Delegate ordered sequence comparison to the position package, where both operands can use the internal coordinate cursor. Preserve linear traversal across differently partitioned sequences and the separate XY, Z, and M tolerances. Geometry type, position class, CRS, and component structure are checked in `geom`. |
+| `Envelope`, `Box`, and `measureAt` | Replace direct reads of `Position.domain` with unit-compatibility operations on `Positions`. Provide a horizontal check for `Envelope` and `measureAt`, and an all-axis check for `Box`. A 2D query position can still be used with a measured geometry. |
+
+Before relocation, verify reuse of built-in sequences and run
+`CoordinateDomainTest.geometryValidatesAndSnapshotsExternalSequence`. Exercise empty and nested sequences,
+comparison across different child boundaries, and CRS copying between XYZ and XYM. After relocation, compile
+the dependent modules and update the package examples and migration guide. Even a caller declaring
+`Point<C2D>` will need to import `C2D` from `position`. Changes to public method signatures require
+downstream binaries to be recompiled.
+
+**Open compatibility decision.** Direct Java serialization of a position sequence records concrete sequence
+and factory class names. Decide whether 2.0 must read these streams under their old names. If so, verify the
+compatibility mechanism against pre-move fixtures. If support is dropped, document it in the migration guide.
+Geometry serialization has its own EWKB proxy and fixtures, including custom CRSs, and needs a separate
+compatibility check.
+
+### Dependencies to preserve and how to verify the moves
+
+`Geometry.toString()` produces WKT. Java geometry serialization uses EWKB and SRID lookup, with CRS metadata
+when lookup cannot restore the definition. The registry itself reads CRS WKT through `CrsWktDecoder`.
+`LineString.isRing()` delegates its XY simplicity test to `cga.Simplicity`. Keep these calls explicit within
+the geometry artifact. A separately distributable model would need a design for each of these entry points.
+
+Introducing `Positions.requireSameHorizontalUnits(crs, position)` before relocating `measureAt` lets the
+operations package move proceed independently of the position and coordinate domain moves.
+
+In a temporary source tree based on `313b3a9`, the proposed operations layout, top-level `EarthModel`,
+and horizontal-unit check compiled with `javac --release 17`. All 88 tests in the projected, geographic,
+measure, and JTS operation suites passed. When implementing the move, document the new imports for callers
+and implementors, including static imports of factory methods and enum constants, and the need to recompile.
+A separate compilation probe confirmed package access for the three buffer types in `codec`.
+
+For the JTS move, check package dependencies with `jdeps`, run the adapter tests with JTS present, and exercise
+default geometry operations without JTS on the runtime classpath. For the WKB move, check the dialect byte fixtures
+and the legacy EWKB-only and custom-CRS object streams. Build the GeoJSON modules and the opt-in benchmarks against
+the changed signatures. For the domain move, verify a latitude-first CRS with different longitude and latitude
+units, equality for Z and M units, and reuse of the factory's domain across positions. Check directly serialized
+position sequences as well, since their factories can carry a domain under its original class name.
+
+After the segment move, `cga` will depend on `cga.exact` because `LineSegment` calls the exact kernel.
+The reverse dependency comes from `Constructions.intersection`, which accepts segments and returns a
+`SegmentIntersectionResult`. Both packages ship in the geometry artifact. When implementing the move,
+document the import change for 1.x callers of `LineSegment` and `LineSegments` and the need to recompile.
 
 ## 4. Adapting to Java 25
 
@@ -210,9 +278,9 @@ decision to raise the library's minimum Java version.
 - **`Linear`.** `MultiLineString` has `getStartPosition` and `getEndPosition`, but SQL/MM `ST_MultiCurve` has no start
   point. Consider separating "curve" (start and end, closed, ring: `LineString`) from "lineal" (the type bound used by
   `length`: `LineString` and `MultiLineString`).
-- **Operations entry points.** Replace the capitalised constant `Default` on `ProjectedGeometryOperations` and
-  `MeasureGeometryOperations`, plus the class `GeometryOperations` that only returns those constants, with a static
-  `defaultOperations()` method on each interface.
+- **Operations entry points.** Section 3 retains `GeometryOperations` and the existing `Default` fields
+  during the package move. Replacing these entry points with `defaultOperations()` on each interface
+  remains a separate API proposal.
 - **`measureAt`.** It throws when the point is outside the tolerance. Decide whether it should return NaN instead, to
   follow the empty-value convention.
 - **Serialization.** `AbstractPositionSequence` and `PositionFactory` are `Serializable` (the sequence with a
@@ -337,8 +405,9 @@ early. Types that exclude null, which would allow larger values to be stored inl
 
 ## 7. Design decisions and open questions
 
-1. How far 2.0 may break the API: moving `ByteBuffer`, `ByteOrder` and `Feature` out of the base package and using `List` instead of arrays in public signatures. All of these need entries in
-   [`migration.md`](migration.md).
+1. Section 3 records the decisions on operations and segments and the proposals for WKB types and coordinate
+   domains. The use of `List` in place of arrays in public signatures is a separate question. Record package
+   and signature changes in [the migration guide](migration.md) as they are implemented.
 2. **Decided.** `Geometry.equals` stays exact. NaNs on optional axes compare equal. Tolerance comparisons use the separate factories in section 2.
 3. Whether the features in section 4 justify raising the production release above 17 and requiring users to upgrade.
 
@@ -349,8 +418,10 @@ early. Types that exclude null, which would allow larger values to be stored inl
 1. **Done.** B1–B22 in section 1 are fixed.
 2. Turn the positions into Java 17 records (section 6).
 3. Seal the geometry hierarchy, and introduce the other records. Defer pattern switches until the production release supports them.
-4. Move classes to their new packages (section 3).
-5. **In progress.** Section 2 records the completed equality and position-factory changes and the remaining proposals.
+4. The package moves in section 3 can proceed independently of steps 2 and 3. Include the JTS implementation,
+   top-level `EarthModel`, and horizontal-unit check in the operations move.
+   Coordinate the domain move with the proposed axis-to-component mapping.
+5. Section 2 records the outcomes of the base-package API review.
 
 ## 9. Upgrading to JUnit 6 and modernising the tests
 
@@ -839,7 +910,7 @@ package, the root itself.
 
 | Package | Finding | Consequence for 2.0 |
 |---|---|---|
-| `cga` | `Overlay`, `Relate`, `Buffer` and their helpers implement planar operations behind the projected API. `Grid` and `SnapRounder` make precision a part of overlay behaviour. Moving segment types here (section 3) affects both the public signatures and the algorithms that consume them. | Start with the public segment API and its callers. Keep algorithm changes separate so that `OverlayPropertyTest` can still compare results with its independent grid-cell model and `LineStringSimplicityCasesTest` with JTS. |
+| `cga` | `Overlay`, `Relate`, `Buffer` and their helpers implement planar operations behind the projected API. `Grid` and `SnapRounder` make precision a part of overlay behaviour. | Section 3 records the decision to move the public segment API here. Keep algorithm changes separate so that `OverlayPropertyTest` can still compare results with its independent grid-cell model and `LineStringSimplicityCasesTest` with JTS. |
 | `cga.exact` | Filtered predicates, constructions and sums answer different questions. An orientation sign, a rounded intersection coordinate and a length sum each have a different correctness criterion. | Preserve the corresponding oracles when changing coordinate access. Use `OrientationDatasetTest`, `SegmentIntersectionDatasetTest` and `LengthSumDatasetTest` alongside the ordinary geometry tests. Agreement on the final geometry alone can hide a changed rounding decision. See [exact CGA](exact-cga.md). |
 | `cga.geographic` | The overlay selects edges on the exact arrangement before rounding the selected result. Moving rounding earlier changes which edges can survive. The proposed user-selectable fixed grid is a further design step. | Keep `GeographicSelectionTest`, `GeographicSnapRounderTest` and `GeographicOverlayTest` at their respective levels. Use the implemented ordering when extending the API to a fixed grid. See [geographic overlay](geographic-overlay.md) and the [fixed-grid proposal](geographic-fixed-grid.md). |
 | `cga.geographic.exact` | `EllipsoidPredicates` decides relations on great elliptic arcs, `EllipsoidConstructions` rounds crossing positions, and `LonLatGrid` and `SnapPredicates` implement grid decisions. These operate on the geographic representation, including `NVector`. | Moving the position hierarchy should leave these numerical inputs and their rounding rules intact. Run the predicate, construction and snap-predicate tests independently. Preserve the derivations alongside changes to the kernel. See the [geographic kernel](geographic-kernel.md). |
