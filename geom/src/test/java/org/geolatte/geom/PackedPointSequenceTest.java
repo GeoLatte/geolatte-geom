@@ -21,11 +21,9 @@
 
 package org.geolatte.geom;
 
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 
-import static junit.framework.Assert.assertEquals;
 import static org.junit.Assert.*;
 
 /**
@@ -33,17 +31,17 @@ import static org.junit.Assert.*;
  */
 public class PackedPointSequenceTest {
 
-    private final static PositionFactory<C2D> des2D = Positions.getFactoryFor(C2D.class);
+    private static final PositionFactory<C2D> des2D = Positions.getFactoryFor(C2D.class);
 
-    private final static PositionFactory<C3D> des3D = Positions.getFactoryFor(C3D.class);
-    private final static PositionFactory<C2DM> des2DM = Positions.getFactoryFor(C2DM.class);
-    private final static PositionFactory<C3DM> des3DM = Positions.getFactoryFor(C3DM.class);
+    private static final PositionFactory<C3D> des3D = Positions.getFactoryFor(C3D.class);
+    private static final PositionFactory<C2DM> des2DM = Positions.getFactoryFor(C2DM.class);
+    private static final PositionFactory<C3DM> des3DM = Positions.getFactoryFor(C3DM.class);
 
-    PackedPositionSequence<C2D> testSeq2D;
-    PackedPositionSequence<C3D> testSeq3D;
-    PackedPositionSequence<C2DM> testSeq2DM;
-    PackedPositionSequence<C3DM> testSeq3DM;
-    PositionSequence<C2D> testEmpty;
+    private PackedPositionSequence<C2D> testSeq2D;
+    private PackedPositionSequence<C3D> testSeq3D;
+    private PackedPositionSequence<C2DM> testSeq2DM;
+    private PackedPositionSequence<C3DM> testSeq3DM;
+    private PositionSequence<C2D> testEmpty;
 
 
     @Before
@@ -58,23 +56,14 @@ public class PackedPointSequenceTest {
 
     @Test
     public void testConstructorThrowsIllegalArgumentOnWrongNumberOfCoordinates() {
-        try {
-            new PackedPositionSequence<>(des2D, new double[]{0, 0, 1, 1, 3});
-            fail();
-        } catch (IllegalArgumentException e) {
-        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new PackedPositionSequence<>(des2D, new double[]{0, 0, 1, 1, 3}));
 
-        try {
-            new PackedPositionSequence<>(des3D, new double[]{0, 0, 0, 1, 1, 1, 1});
-            fail();
-        } catch (IllegalArgumentException e) {
-        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new PackedPositionSequence<>(des3D, new double[]{0, 0, 0, 1, 1, 1, 1}));
 
-        try {
-            new PackedPositionSequence<>(des3D, new double[]{0, 0, 0, 1, 1, 1, 1, 1});
-            fail();
-        } catch (IllegalArgumentException e) {
-        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new PackedPositionSequence<>(des3D, new double[]{0, 0, 0, 1, 1, 1, 1, 1}));
     }
 
 
@@ -87,10 +76,9 @@ public class PackedPointSequenceTest {
     }
 
     @Test
-    public void testGetCoordinates() throws Exception {
+    public void testGetCoordinates() {
         // test2D
-        double[] result;
-        result = new double[2];
+        double[] result = new double[2];
         testSeq2D.getCoordinates(0, result);
         assertArrayEquals(new double[]{0, 0}, result, 0.0);
         testSeq2D.getCoordinates(1, result);
@@ -122,47 +110,28 @@ public class PackedPointSequenceTest {
         testSeq3DM.getCoordinates(2, result);
         assertArrayEquals(new double[]{2, -2, 2, 3}, result, 0.0);
 
-        try {
-            testSeq2D.getCoordinates(3, result);
-            fail();
-        } catch (IndexOutOfBoundsException e) {
-        }
+        assertThrows(IndexOutOfBoundsException.class,
+                () -> testSeq2D.getCoordinates(3, new double[4]));
 
-        try {
-            testSeq3D.getCoordinates(3, result);
-            fail();
-        } catch (IndexOutOfBoundsException e) {
-        }
+        assertThrows(IndexOutOfBoundsException.class,
+                () -> testSeq3D.getCoordinates(3, new double[4]));
 
-        try {
-            testSeq2DM.getCoordinates(3, result);
-            fail();
-        } catch (IndexOutOfBoundsException e) {
-        }
+        assertThrows(IndexOutOfBoundsException.class,
+                () -> testSeq2DM.getCoordinates(3, new double[4]));
 
-        try {
-            testSeq3DM.getCoordinates(3, result);
-            fail();
-        } catch (IndexOutOfBoundsException e) {
-        }
+        assertThrows(IndexOutOfBoundsException.class,
+                () -> testSeq3DM.getCoordinates(3, new double[4]));
 
-        try {
-            testEmpty.getCoordinates(0, result);
-            fail();
-        } catch (IndexOutOfBoundsException e) {
-        }
+        assertThrows(IndexOutOfBoundsException.class,
+                () -> testEmpty.getCoordinates(0, new double[4]));
 
-        result = new double[2];
-        try {
-            testSeq3D.getCoordinates(1, result);
-            fail();
-        } catch (IllegalArgumentException e) {
-        }
+        assertThrows(IllegalArgumentException.class,
+                () -> testSeq3D.getCoordinates(1, new double[2]));
 
     }
 
     @Test
-    public void testSize() throws Exception {
+    public void testSize() {
         assertEquals(3, testSeq2D.size());
         assertEquals(3, testSeq3D.size());
         assertEquals(3, testSeq2DM.size());
@@ -183,14 +152,6 @@ public class PackedPointSequenceTest {
 
 
     @Test
-    public void testClone() {
-        Assert.assertEquals(testSeq2D, testSeq2D.clone());
-        Assert.assertEquals(testSeq2DM, testSeq2DM.clone());
-        Assert.assertEquals(testSeq3D, testSeq3D.clone());
-        Assert.assertEquals(testSeq3DM, testSeq3DM.clone());
-    }
-
-    @Test
     public void testGetCoordinateByIndex() {
         double[] buffer = new double[4];
         PositionSequence<?>[] sequences = {testSeq2D, testSeq3D, testSeq2DM, testSeq3DM};
@@ -206,13 +167,6 @@ public class PackedPointSequenceTest {
             assertThrows(IndexOutOfBoundsException.class, () -> seq.getCoordinate(0, seq.getCoordinateDimension()));
         }
         assertThrows(IndexOutOfBoundsException.class, () -> testEmpty.getCoordinate(0, 0));
-    }
-
-    @Test
-    public void testCloneReturnsEqualSequence() {
-        PositionSequence<?> clone = testSeq2D.clone();
-        assertEquals(testSeq2D, clone);
-        assertNotSame(testSeq2D, clone);
     }
 
 }

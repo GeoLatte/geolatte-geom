@@ -24,12 +24,13 @@ package org.geolatte.geom.builder.client;
 import org.geolatte.geom.*;
 import org.junit.Test;
 
-import java.util.ArrayList;
 import java.util.List;
 
-import static org.geolatte.geom.CrsMock.*;
+import static org.geolatte.geom.CrsMock.WGS84_M;
+import static org.geolatte.geom.CrsMock.WGS84_Z;
+import static org.geolatte.geom.CrsMock.WGS84_ZM;
 import static org.geolatte.geom.builder.DSL.*;
-import static org.geolatte.geom.crs.CoordinateReferenceSystems.*;
+import static org.geolatte.geom.crs.CoordinateReferenceSystems.WEB_MERCATOR;
 import static org.geolatte.geom.crs.CoordinateReferenceSystems.WGS84;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -40,7 +41,7 @@ import static org.junit.Assert.assertTrue;
  */
 public class DslTest {
 
-    static final private double DELTA = 0.00000001;
+    private static final double DELTA = 0.00000001;
 
 
     @Test
@@ -51,13 +52,13 @@ public class DslTest {
         assertEquals(2, ls.getCoordinateDimension());
         assertEquals(WGS84, ls.getCoordinateReferenceSystem());
 
-        ArrayList<G2D> points = new ArrayList<>(ls.getPositions().toList());
-        assertEquals(points.get(0).getLon(), 0, DELTA);
-        assertEquals(points.get(0).getLat(), 0, DELTA);
-        assertEquals(points.get(1).getLon(), 1, DELTA);
-        assertEquals(points.get(1).getLat(), 0, DELTA);
-        assertEquals(points.get(2).getLon(), 2, DELTA);
-        assertEquals(points.get(2).getLat(), 0, DELTA);
+        List<G2D> points = ls.getPositions().stream().toList();
+        assertEquals(0, points.get(0).getLon(), DELTA);
+        assertEquals(0, points.get(0).getLat(), DELTA);
+        assertEquals(1, points.get(1).getLon(), DELTA);
+        assertEquals(0, points.get(1).getLat(), DELTA);
+        assertEquals(2, points.get(2).getLon(), DELTA);
+        assertEquals(0, points.get(2).getLat(), DELTA);
     }
 
     @Test
@@ -75,24 +76,24 @@ public class DslTest {
     public void testLinearRing3D() {
 
         LinearRing<G3D> lr = ring(WGS84_Z, g(0, 0, 0), g(1, 0, 0), g(1, 1, 0), g(0, 1, 0), g(0, 0, 0));
-        assertTrue(hasVerticalAxis(lr.getCoordinateReferenceSystem()));
+        assertTrue(lr.getCoordinateReferenceSystem().hasZ());
 
-        List<G3D> points = lr.getPositions().toList();
-        assertEquals(points.get(0).getLon(), 0, DELTA);
-        assertEquals(points.get(0).getLat(), 0, DELTA);
-        assertEquals(points.get(0).getHeight(), 0, DELTA);
-        assertEquals(points.get(1).getLon(), 1, DELTA);
-        assertEquals(points.get(1).getLat(), 0, DELTA);
-        assertEquals(points.get(1).getHeight(), 0, DELTA);
-        assertEquals(points.get(2).getLon(), 1, DELTA);
-        assertEquals(points.get(2).getLat(), 1, DELTA);
-        assertEquals(points.get(2).getHeight(), 0, DELTA);
-        assertEquals(points.get(3).getLon(), 0, DELTA);
-        assertEquals(points.get(3).getLat(), 1, DELTA);
-        assertEquals(points.get(3).getHeight(), 0, DELTA);
-        assertEquals(points.get(4).getLon(), 0, DELTA);
-        assertEquals(points.get(4).getLat(), 0, DELTA);
-        assertEquals(points.get(4).getHeight(), 0, DELTA);
+        List<G3D> points = lr.getPositions().stream().toList();
+        assertEquals(0, points.get(0).getLon(), DELTA);
+        assertEquals(0, points.get(0).getLat(), DELTA);
+        assertEquals(0, points.get(0).getHeight(), DELTA);
+        assertEquals(1, points.get(1).getLon(), DELTA);
+        assertEquals(0, points.get(1).getLat(), DELTA);
+        assertEquals(0, points.get(1).getHeight(), DELTA);
+        assertEquals(1, points.get(2).getLon(), DELTA);
+        assertEquals(1, points.get(2).getLat(), DELTA);
+        assertEquals(0, points.get(2).getHeight(), DELTA);
+        assertEquals(0, points.get(3).getLon(), DELTA);
+        assertEquals(1, points.get(3).getLat(), DELTA);
+        assertEquals(0, points.get(3).getHeight(), DELTA);
+        assertEquals(0, points.get(4).getLon(), DELTA);
+        assertEquals(0, points.get(4).getLat(), DELTA);
+        assertEquals(0, points.get(4).getHeight(), DELTA);
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -103,8 +104,8 @@ public class DslTest {
     @Test
     public void testValidPolygon() {
         Polygon<G2D> p = polygon(ring(WGS84, g(0, 0), g(0, 1), g(1, 1), g(1, 0), g(0, 0)));
-        assertEquals(p.getSRID(), 4326);
-        assertEquals(p.getNumPositions(), 5);
+        assertEquals(4326, p.getSRID());
+        assertEquals(5, p.getNumPositions());
 
         double[] coords = new double[2];
         p.getPositions().getCoordinates(0, coords);
@@ -140,7 +141,7 @@ public class DslTest {
     public void testValidPolygon2DM() {
         Polygon<G2DM> p = polygon(ring(WGS84_M, gM(0, 0, 2), gM(0, 1, 3), gM(1, 1, 4), gM(1, 0, 3), gM(0, 0, 2)));
         assertEquals(0, p.getNumInteriorRing());
-        assertTrue(hasMeasureAxis(p.getCoordinateReferenceSystem()));
+        assertTrue(p.getCoordinateReferenceSystem().hasM());
         assertEquals(4326, p.getSRID());
 
         double[] coords = new double[3];
@@ -174,9 +175,9 @@ public class DslTest {
     @Test
     public void testvalidPolygonWithInteriorRing() {
         Polygon<G2D> p = polygon(ring(WGS84, g(0, 0), g(0, 10), g(10, 10), g(10, 0), g(0, 0)), ring(WGS84, g(3, 3), g(3, 6), g(6, 6), g(6, 3), g(3, 3)));
-        assertEquals(p.getSRID(), 4326);
-        assertEquals(p.getNumPositions(), 10);
-        assertEquals(p.getNumInteriorRing(), 1);
+        assertEquals(4326, p.getSRID());
+        assertEquals(10, p.getNumPositions());
+        assertEquals(1, p.getNumInteriorRing());
 
         double[] coords = new double[2];
         p.getExteriorRing().getPositions().getCoordinates(0, coords);
@@ -231,25 +232,25 @@ public class DslTest {
     @Test
     public void testvalidPoint2D() {
         Point<G2D> pnt = point(WGS84, g(1, 2));
-        assertEquals(pnt, new Point<>(new G2D(1, 2), WGS84));
+        assertEquals(new Point<>(new G2D(1, 2), WGS84), pnt);
     }
 
     @Test
     public void testvalidPoint3D() {
         Point<G3D> pnt = point(WGS84_Z, g(1, 2, 3));
-        assertEquals(pnt, new Point<>(new G3D(1, 2, 3), WGS84_Z));
+        assertEquals(new Point<>(new G3D(1, 2, 3), WGS84_Z), pnt);
     }
 
     @Test
     public void testvalidPoint2DM() {
         Point<G2DM> pnt = point(WGS84_M, gM(1, 2, 3));
-        assertEquals(pnt, new Point<>(new G2DM(1, 2, 3), WGS84_M));
+        assertEquals(new Point<>(new G2DM(1, 2, 3), WGS84_M), pnt);
     }
 
     @Test
     public void testvalidPoint3DM() {
         Point<G3DM> pnt = point(WGS84_ZM, g(1, 2, 3, 4));
-        assertEquals(pnt, new Point<>(new G3DM(1, 2, 3, 4), WGS84_ZM));
+        assertEquals(new Point<>(new G3DM(1, 2, 3, 4), WGS84_ZM), pnt);
     }
 
     @Test
@@ -416,8 +417,8 @@ public class DslTest {
     @Test
     public void testEmptyPoint(){
         GeometryCollection<G2D> gc = geometrycollection(WGS84, point(g(3.2, 40.2)), emptyPoint());
-        assertEquals(gc.components()[0], point(WGS84, g(3.2, 40.2)));
-        assertTrue(gc.components()[1].isEmpty());
+        assertEquals(point(WGS84, g(3.2, 40.2)), gc.getGeometryN(0));
+        assertTrue(gc.getGeometryN(1).isEmpty());
     }
 
 }

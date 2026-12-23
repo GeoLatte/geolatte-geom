@@ -110,11 +110,6 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
     }
 
     @Override
-    public NestedPositionSequence<P> clone() {
-        return this; //this is correct since this object is immutable.
-    }
-
-    @Override
     public double getCoordinate(int position, int index) {
         int childOffset = position;
         for (PositionSequence<P> child : children) {

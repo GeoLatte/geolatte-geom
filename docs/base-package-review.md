@@ -101,7 +101,7 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 | `GeometryOperation<R>` | Wrapped computations invoked immediately by the measure operations. | Removed. Measure operations return their results directly. |
 | `GeometryVisitor` | The visitor defines type dispatch and ordered collection entry and exit callbacks. | **Retained for Java 17.** The proposed non-preview pattern switch requires Java 21. Revisit if the minimum Java version changes and the geometry hierarchy is sealed. Any replacement must preserve traversal order. |
 | `Simple`, `Complex` | `Simple` was an empty marker. `Complex` provides ordered components for CRS copying, structural equality and GeoJSON encoding. | Removed `Simple`. Retain `Complex` pending a decision on sealing the public geometry hierarchy. |
-| `PositionSequence.clone()`, `splitIterator()`, `toList()` | Sequences are immutable (`NestedPositionSequence.clone()` returns `this`). `splitIterator` is a misnamed duplicate of `Iterable.spliterator()`. `toList` duplicates `Stream.toList()`. | Delete. |
+| `PositionSequence.clone()`, `splitIterator()`, `toList()` | Immutable sequences can be shared and Java provides standard traversal and list collection APIs. | Removed. Use `spliterator()` and `stream().toList()`. |
 | `FixedSizePositionSequenceBuilder`, `VariableSizePositionSequenceBuilder`, `AbstractPositionSequenceBuilder` | Three classes for one builder. | One builder with an optional capacity hint. |
 | `Point(Point)`, `LineString(LineString)` | Copy constructors for immutable objects. | Delete. |
 | `Geometry.forceToCrs` (static) and `Geometry.toCrs` (instance) | Two entry points for the same operation. | Keep one. |

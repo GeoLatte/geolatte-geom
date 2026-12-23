@@ -21,17 +21,15 @@
 
 package org.geolatte.geom;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.Spliterator;
 import java.util.Spliterators;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 /**
- * A <code>PositionSequence</code> is an ordered sequence of <code>Position</code>s.
+ * A <code>PositionSequence</code> is an immutable, ordered sequence of <code>Position</code>s.
  *
  * <p>A <code>PositionSequence</code> is typically used to store the <code>Position</code>s (vertices) that define a
  * curve (a 1-dimensional geometric primitive), with the subtype of the curve specifying the form of interpolation between
@@ -48,8 +46,6 @@ import java.util.stream.StreamSupport;
  * @author Karel Maesen, Geovise BVBA, 2011
  */
 public interface PositionSequence<P extends Position> extends Iterable<P> {
-
-    PositionSequence<P> clone();
 
     Class<P> getPositionClass();
 
@@ -153,11 +149,13 @@ public interface PositionSequence<P extends Position> extends Iterable<P> {
         return StreamSupport.stream(this.spliterator(), false);
     }
 
-    default List<P> toList() {
-        return this.stream().collect(Collectors.toList());
-    }
-
-    default Spliterator<P> splitIterator() {
-        return Spliterators.spliteratorUnknownSize(this.iterator(), Spliterator.ORDERED | Spliterator.IMMUTABLE);
+    /**
+     * Returns an ordered spliterator over the immutable positions in this sequence.
+     *
+     * @return a spliterator in position index order
+     */
+    @Override
+    default Spliterator<P> spliterator() {
+        return Spliterators.spliterator(iterator(), size(), Spliterator.ORDERED | Spliterator.IMMUTABLE);
     }
 }

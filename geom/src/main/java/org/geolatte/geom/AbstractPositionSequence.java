@@ -126,7 +126,4 @@ abstract class AbstractPositionSequence<P extends Position> implements PositionS
         }
     }
 
-    @Override
-    public abstract PositionSequence<P> clone();
-
 }

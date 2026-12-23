@@ -528,6 +528,13 @@ For the built-in geometries, replace `geometry instanceof Simple` with
 Measure methods return their results directly. If your code used `GeometryOperation<R>`
 to defer a calculation, use `Supplier<R>` and invoke it with `get()`.
 
+## Position sequence copies and traversal
+
+Reuse an immutable position sequence wherever you previously called `sequence.clone()`.
+Use `sequence.spliterator()` in place of `sequence.splitIterator()`.
+Replace `sequence.toList()` with `sequence.stream().toList()` for an unmodifiable list.
+If the caller modifies the list, use `sequence.stream().collect(Collectors.toCollection(ArrayList::new))`.
+
 ## Visiting positions
 
 Replace `sequence.accept(visitor)` with `sequence.forEach(action)`. An existing

@@ -31,6 +31,7 @@ import java.util.Objects;
  */
 class PackedPositionSequence<P extends Position> extends AbstractPositionSequence<P> {
 
+    @Serial
     private static final long serialVersionUID = -3107915550483462414L;
 
     private final double[] coordinates;
@@ -84,8 +85,7 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
     /**
      * Creates a new <code>PositionSequence</code> with positions in reverse order.
      *
-     * @return
-     */
+	 */
     @Override
     public PositionSequence<P> reverse() {
         PositionSequenceBuilder<P> builder = new FixedSizePositionSequenceBuilder<>(size(), getPositionFactory());
@@ -114,12 +114,7 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
 
     @Override
     public Iterator<P> iterator() {
-        return new PositionSequenceIterator<P>(this);
-    }
-
-    @Override
-    public PositionSequence<P> clone() {
-        return fromBuilder(getPositionFactory(), coordinates.clone());
+        return new PositionSequenceIterator<>( this );
     }
 
     @Override
@@ -140,9 +135,7 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
         if(coordinates.length < dim) {
             throw new IllegalArgumentException("Position argument must be an array of size at least " + dim);
         }
-        for(int i = 0; i < dim; i++) {
-            coordinates[i] = this.coordinates[position * dim + i];
-        }
+		if ( dim >= 0 ) System.arraycopy( this.coordinates, position * dim, coordinates, 0, dim );
     }
 
 
