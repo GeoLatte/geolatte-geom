@@ -22,7 +22,17 @@
 package org.geolatte.geom;
 
 /**
- * A visitor for <code>Geometry</code>s.
+ * Receives synchronous callbacks during a depth-first traversal of a geometry.
+ * Points, line strings and polygons each receive one callback, even when empty.
+ * For a collection (including a multi-geometry), traversal calls
+ * {@link #visit(AbstractGeometryCollection)}, visits each component in iteration
+ * order with the same visitor, then calls {@link #endVisit(AbstractGeometryCollection)}.
+ * An empty collection receives the two collection callbacks consecutively.
+ *
+ * <p>If a callback throws, the exception propagates from {@code accept} and traversal
+ * stops. Collections still being traversed receive no further callbacks.
+ *
+ * @param <P> the position type of the geometries being visited
  *
  * @see org.geolatte.geom.Geometry#accept(GeometryVisitor)
  *
@@ -32,15 +42,15 @@ package org.geolatte.geom;
 public interface GeometryVisitor<P extends Position> {
 
     /**
-     * Visits a <code>Point</code>
-     * @param point
+     * Visits a point.
+     * @param point the point being visited
      */
     public void visit(Point<P> point);
 
     /**
-     * Visits a <code>LineString</code>.
+     * Visits a line string. A {@link LinearRing} visited directly also uses this callback.
      *
-     * @param lineString
+     * @param lineString the line string being visited
      */
     public void  visit(LineString<P> lineString);
 
@@ -54,15 +64,20 @@ public interface GeometryVisitor<P extends Position> {
     public void visit(Polygon<P> polygon);
 
     /**
-     * Visits a <code>GeometryCollection</code>.
+     * Enters a collection before its first component. Traversal visits the components automatically.
      *
-     * <p>The collection will pass the visitor to it
-     * constituent parts. </p>
-     *
-     * @param collection
+     * @param <G> the component geometry type
+     * @param collection the collection being entered
      */
     public <G extends Geometry<P>> void visit(AbstractGeometryCollection<P,G> collection);
 
+    /**
+     * Leaves a collection after all its components have been visited successfully.
+     * The default implementation does nothing.
+     *
+     * @param <G> the component geometry type
+     * @param collection the same collection passed to the corresponding entry callback
+     */
     default public <G extends Geometry<P>> void endVisit(AbstractGeometryCollection<P,G> collection) {
     }
 

@@ -99,7 +99,7 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 | Raw coordinate traversal | The low-level position visitor duplicated the standard array consumer. The combining visitor only forwarded tuples to a builder. | **Implemented.** `PositionSequence.forEachCoordinates(Consumer<? super double[]>)` supplies tuples in sequence order. Bounds, transformations, copying, and Oracle codecs use the callback. `builder::add` replaces the combining visitor. |
 | `PositionVisitor`, `PositionSequence.accept(PositionVisitor)` | Duplicated `Iterable.forEach`. | Removed. Use `sequence.forEach(action)`. |
 | `GeometryOperation<R>` | Wrapped computations invoked immediately by the measure operations. | Removed. Measure operations return their results directly. |
-| `GeometryVisitor` | Polygon traversal is documented: visitors receive one polygon callback and can iterate its rings. The visitor redesign remains open. | A pattern-matching switch over a sealed hierarchy (section 4). |
+| `GeometryVisitor` | The visitor defines type dispatch and ordered collection entry and exit callbacks. | **Retained for Java 17.** The proposed non-preview pattern switch requires Java 21. Revisit if the minimum Java version changes and the geometry hierarchy is sealed. Any replacement must preserve traversal order. |
 | `Simple`, `Complex` | `Geometry.forceToCrs` uses both interfaces. Structural equality also uses `Complex` to compare ordered components. | Replace with sealed types. |
 | `PositionSequence.clone()`, `splitIterator()`, `toList()` | Sequences are immutable (`NestedPositionSequence.clone()` returns `this`). `splitIterator` is a misnamed duplicate of `Iterable.spliterator()`. `toList` duplicates `Stream.toList()`. | Delete. |
 | `FixedSizePositionSequenceBuilder`, `VariableSizePositionSequenceBuilder`, `AbstractPositionSequenceBuilder` | Three classes for one builder. | One builder with an optional capacity hint. |
@@ -169,7 +169,7 @@ decision to raise the library's minimum Java version.
 
    This replaces `Simple`, `Complex` and `getComponentType()`, and the compiler checks that switches are exhaustive.
 2. **Pattern-matching `switch` over the sealed types.** This replaces:
-   - `GeometryVisitor`;
+   - type dispatch in `GeometryVisitor`, if the Java baseline is raised and collection traversal is preserved;
    - the `Class<?>`/`isAssignableFrom` dispatch in the four `Geometries.mkGeometry` overloads, with their fragile
      casts of generic arrays (used by `forceToCrs` and `cga.Reverse`);
    - `Geometry.forceToCrs`;

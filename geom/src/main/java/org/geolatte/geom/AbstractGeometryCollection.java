@@ -147,10 +147,7 @@ abstract public class AbstractGeometryCollection<P extends Position, G extends G
     }
 
     /**
-     * Accepts the <code>GeometryVisitor</code>, and
-     * will pass it to its constituent <code>Geometries</code>.
-     *
-     * @param visitor the visitor
+     * {@inheritDoc}
      */
     @Override
     public void accept(GeometryVisitor<P> visitor) {

@@ -343,11 +343,11 @@ public abstract class Geometry<P extends Position> implements Serializable {
     }
 
     /**
-     * Accepts a <code>GeometryVisitor</code>.
-     * <p>If this <code>Geometry</code> instance is a <code>GeometryCollection</code> then it will pass the
-     * visitor to its contained <code>Geometries</code>.</p>
+     * Visits this geometry synchronously according to the callback order specified by
+     * {@link GeometryVisitor}. Exceptions thrown by the visitor propagate to the caller.
      *
-     * @param visitor the visitor
+     * @param visitor the visitor receiving the callbacks
+     * @throws NullPointerException if the visitor is null
      */
     public abstract void accept(GeometryVisitor<P> visitor);
 
