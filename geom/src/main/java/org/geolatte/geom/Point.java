@@ -28,7 +28,7 @@ import org.geolatte.geom.crs.CoordinateReferenceSystem;
  * 
  * @author Karel Maesen, Geovise BVBA, 2011
  */
-public class Point<P extends Position> extends Geometry<P> implements Simple {
+public class Point<P extends Position> extends Geometry<P> {
 
     public Point(CoordinateReferenceSystem<P> crs) {
         super(crs);

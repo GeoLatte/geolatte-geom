@@ -67,11 +67,10 @@ public abstract class Geometry<P extends Position> implements Serializable {
     public static <Q extends Position> Geometry<Q> forceToCrs(Geometry<?> geometry, CoordinateReferenceSystem<Q> crs, double coordinateValue) {
         if (crs == null || geometry == null) return (Geometry<Q>) geometry;
         if (crs.equals(geometry.getCoordinateReferenceSystem())) return (Geometry<Q>) geometry;
-        if ( geometry instanceof Simple simple ) {
+        if (!(geometry instanceof Complex<?, ?> complex)) {
 			PositionSequence<Q> positions = Positions.copy(geometry.getPositions(), Positions.getFactoryFor(crs), coordinateValue);
-            return Geometries.mkGeometry(simple.getClass(), positions, crs);
+            return Geometries.mkGeometry(geometry.getClass(), positions, crs);
         } else {
-            Complex<?, ?> complex = (Complex<?, ?>) geometry;
             if (complex.getNumGeometries() == 0) {
                 return Geometries.mkGeometry(complex.getClass(), crs);
             }

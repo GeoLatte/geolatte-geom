@@ -518,6 +518,11 @@ The class `org.geolatte.geom.Circle` was not used by the library, and its API wa
 `PrecisionModel`. Use `cga.CircularArcLinearizer` to linearize circular arcs, and `cga.Circle` for the circle
 through three positions.
 
+## Simple geometry marker removal
+
+For the built-in geometries, replace `geometry instanceof Simple` with
+`!(geometry instanceof Complex<?, ?>)` to identify a point or line string, including a linear ring.
+
 ## GeometryOperation removal
 
 Measure methods return their results directly. If your code used `GeometryOperation<R>`

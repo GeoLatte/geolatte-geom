@@ -100,7 +100,7 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 | `PositionVisitor`, `PositionSequence.accept(PositionVisitor)` | Duplicated `Iterable.forEach`. | Removed. Use `sequence.forEach(action)`. |
 | `GeometryOperation<R>` | Wrapped computations invoked immediately by the measure operations. | Removed. Measure operations return their results directly. |
 | `GeometryVisitor` | The visitor defines type dispatch and ordered collection entry and exit callbacks. | **Retained for Java 17.** The proposed non-preview pattern switch requires Java 21. Revisit if the minimum Java version changes and the geometry hierarchy is sealed. Any replacement must preserve traversal order. |
-| `Simple`, `Complex` | `Geometry.forceToCrs` uses both interfaces. Structural equality also uses `Complex` to compare ordered components. | Replace with sealed types. |
+| `Simple`, `Complex` | `Simple` was an empty marker. `Complex` provides ordered components for CRS copying, structural equality and GeoJSON encoding. | Removed `Simple`. Retain `Complex` pending a decision on sealing the public geometry hierarchy. |
 | `PositionSequence.clone()`, `splitIterator()`, `toList()` | Sequences are immutable (`NestedPositionSequence.clone()` returns `this`). `splitIterator` is a misnamed duplicate of `Iterable.spliterator()`. `toList` duplicates `Stream.toList()`. | Delete. |
 | `FixedSizePositionSequenceBuilder`, `VariableSizePositionSequenceBuilder`, `AbstractPositionSequenceBuilder` | Three classes for one builder. | One builder with an optional capacity hint. |
 | `Point(Point)`, `LineString(LineString)` | Copy constructors for immutable objects. | Delete. |
