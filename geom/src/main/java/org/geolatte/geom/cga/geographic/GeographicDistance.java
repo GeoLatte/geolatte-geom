@@ -93,6 +93,18 @@ public final class GeographicDistance {
     }
 
     /**
+     * The first distance of the search, from vertices of each geometry to the nearest piece of the other (see
+     * {@code Search.dive}), for geometries that do not intersect: a distance between a point of each, so at least the
+     * minimum.
+     */
+    static double firstDistance(Geometry<?> a, Geometry<?> b, EarthModel model) {
+        Search search = new Search(Frame.forTopology(a), model, new Primitives(GeographicElements.of(a)),
+                new Primitives(GeographicElements.of(b)));
+        search.dive();
+        return search.best;
+    }
+
+    /**
      * Metres per radian of the angle between the normals of points in two boxes of normals (6 values from p[i] and
      * q[j]), on an ellipsoid with M(0) = b&sup2;/a and the squared eccentricity e2: M at the smallest |z| of the boxes
      * if they lie in one open hemisphere, else M(0). See {@link Search#scale}.
@@ -517,8 +529,14 @@ public final class GeographicDistance {
      * of the valley ({@link #project}). There the chord bound U(c) is offered, or, where it may exceed the distance by
      * more than &tau;/8, the geodesic distance itself.</p>
      *
-     * <p>Node pairs more than {@value #LINKS} m apart also get a bound from a link: a geodesic between a vertex of
-     * each node, and its tangents ({@link #linkBound}). Their children try their parent's link before their own.</p>
+     * <p>Pairs of nodes above the leaves more than {@value #LINKS} m apart, and pairs with a primitive more than
+     * {@value #LEAF_LINKS} m apart, also get a bound from a link: a geodesic between a vertex of each node, and its
+     * tangents ({@link #linkBound}). Their children try their parent's link before their own.</p>
+     *
+     * <p>Before the search, a first distance comes from vertices of each geometry to the nearest piece of the other
+     * ({@link #dive}), so that from the start only pairs that may lie closer are queued: without it, the search would
+     * queue every pair until it reaches a first pair of primitives, which a best-first search does only after the
+     * upper levels. Pairs of primitives are bounded as they are pushed, and queued as cells.</p>
      */
     private static final class Search {
 
@@ -530,10 +548,15 @@ public final class GeographicDistance {
         /** The distance beyond which node pairs also get the chord bound of their boxes. */
         static final double NODES = 1000;
         /**
-         * The distance beyond which node pairs also get the bound from a link. Its error terms grow with the size of
-         * the nodes and its use costs a geodesic, while closer the bounds of the cells are cheap and good.
+         * The distance beyond which pairs of nodes above the leaves also get the bound from a link. Its use costs a
+         * geodesic, which pays off where it settles a part of the lines that do not face each other.
          */
         static final double LINKS = 10000;
+        /**
+         * The distance beyond which a primitive against a node, and a pair of primitives, also get the bound from a
+         * link: within the near range the chord and plane bounds of the primitives settle their pairs without one.
+         */
+        static final double LEAF_LINKS = NEAR;
         /** A margin for the rounding of geocentric coordinates (about 6.4&middot;10<sup>6</sup> m). */
         static final double EPSILON = 1e-8;
         /**
@@ -577,8 +600,13 @@ public final class GeographicDistance {
          * margin: the sagitta plus &epsilon; (spheroid only)
          */
         final double[] endsA, endsB, marginA, marginB;
+        /** per level of the trees, the longest chord of a piece below each node (spheroid only) */
+        final double[][] longestA, longestB;
         /** scratch for the link bounds: the smallest linear term and the largest chord of one node */
         private double linear, reachOf;
+        /** scratch for the first distance: the smallest angle found, and its item */
+        private double closestAngle;
+        private int closestItem;
         /** set by the plane bounds: an estimate of the distance where the plane bound is taken */
         final double[] estimate = new double[1];
         /** scratch for the plane bounds */
@@ -610,6 +638,8 @@ public final class GeographicDistance {
             this.marginB = sphere ? null : margins(b);
             this.spaceA = sphere ? null : spaceBoxes(a, endsA, marginA);
             this.spaceB = sphere ? null : spaceBoxes(b, endsB, marginB);
+            this.longestA = sphere ? null : longest(a, endsA);
+            this.longestB = sphere ? null : longest(b, endsB);
             this.planeA = sphere ? null : planes(a, a2, b2);
             this.planeB = sphere ? null : planes(b, a2, b2);
         }
@@ -666,6 +696,27 @@ public final class GeographicDistance {
             return ends;
         }
 
+        // per level of the tree, the longest chord of a piece below each node
+        private static double[][] longest(Primitives p, double[] ends) {
+            int h = p.tree.height();
+            double[][] longest = new double[h + 1][];
+            longest[0] = new double[p.theta.length];
+            for (int k = 0; k < longest[0].length; k++) {
+                double x = ends[6 * k + 3] - ends[6 * k], y = ends[6 * k + 4] - ends[6 * k + 1];
+                double z = ends[6 * k + 5] - ends[6 * k + 2];
+                longest[0][k] = Math.sqrt(x * x + y * y + z * z);
+            }
+            for (int l = 1; l <= h; l++) {
+                longest[l] = new double[l == h ? 1 : p.tree.boxes(l).length / 6];
+                for (int i = 0; i < longest[l].length; i++) {
+                    for (int c = p.tree.childFrom(l, i); c < p.tree.childTo(l, i); c++) {
+                        longest[l][i] = Math.max(longest[l][i], longest[l - 1][c]);
+                    }
+                }
+            }
+            return longest;
+        }
+
         // per item of the tree, the sagitta of its piece plus the rounding margin
         private double[] margins(Primitives p) {
             int n = p.theta.length;
@@ -689,6 +740,7 @@ public final class GeographicDistance {
         }
 
         double run() {
+            dive();
             push(a.tree.height(), 0, b.tree.height(), 0, null);
             while (!queue.isEmpty()) {
                 Entry e = queue.poll();
@@ -715,16 +767,36 @@ public final class GeographicDistance {
                 double[] p = spaceA[la], q = spaceB[lb];
                 bound = Math.max(bound, chordBound(BoxTree.distance(p, 6 * i, q, 6 * j), farthest(p, 6 * i, q, 6 * j)));
             }
-            Link link = inherited;
-            boolean own = false;
-            if (link != null && bound < best - tolerance()) bound = Math.max(bound, linkBound(link, la, i, lb, j));
-            // a link of its own once a distance is known: before, it is made when the pair is expanded, if still needed
-            if (!sphere && bound > LINKS && bound < best - tolerance() && best < Double.POSITIVE_INFINITY) {
-                link = link(la, i, lb, j);
-                own = true;
-                bound = Math.max(bound, linkBound(link, la, i, lb, j));
+            if (inherited != null && bound < best - tolerance()) {
+                bound = Math.max(bound, linkBound(inherited, la, i, lb, j));
             }
-            if (bound < best - tolerance()) queue.add(new NodePair(la, i, lb, j, bound, link, own));
+            if (bound >= best - tolerance()) return;
+            if (la == 0 && lb == 0) {
+                leaf(i, j);
+                return;
+            }
+            // a link of its own; for a primitive against a node only where the chord bounds of the primitives cannot
+            // tell pieces a node apart, as otherwise they settle the pairs of the node that do not face each other
+            Link link = inherited;
+            if (!sphere && (la + lb > 1 ? bound > LINKS
+                    : bound > LEAF_LINKS && far(bound, Math.max(longestA[la][i], longestB[lb][j])))) {
+                link = link(la, i, lb, j);
+                bound = Math.max(bound, linkBound(link, la, i, lb, j));
+                if (bound >= best - tolerance()) return;
+            }
+            queue.add(new NodePair(la, i, lb, j, bound, link));
+        }
+
+        /**
+         * Whether the chord bound of two primitives at the chord c cannot tell pieces of length l from those a node
+         * ({@value BoxTree#NODE_CAPACITY} pieces) further. The chord bound lies below the distance by up to about
+         * (&kappa;&sup2; &minus; &kappa;<sub>min</sub>&sup2;)c&sup3;/24 (20 m at 1,000 km), while pieces m pieces
+         * apart along two nearly parallel lines lie about (ml)&sup2;/(2c) further than the facing ones. Beyond, pairs
+         * of primitives try a link before the plane bound, and a primitive against a node gets a link of its own.
+         */
+        private boolean far(double c, double l) {
+            double c2 = c * c, m = BoxTree.NODE_CAPACITY * l;
+            return (kappa * kappa - kappaMin * kappaMin) * c2 * c2 > 12 * m * m;
         }
 
         /**
@@ -767,21 +839,15 @@ public final class GeographicDistance {
                     + margin;
         }
 
+        // pairs of primitives are not queued: the pair has a node above level 0
         private void expand(NodePair e) {
-            Link link = e.link;
-            if (!sphere && !e.ownLink && e.lb > LINKS) {
-                link = link(e.la, e.i, e.lv, e.j);
-                if (linkBound(link, e.la, e.i, e.lv, e.j) >= best - tolerance()) return;
-            }
-            if (e.la == 0 && e.lv == 0) {
-                leaf(a.tree.id(e.i), b.tree.id(e.j));
-            } else if (e.la >= e.lv) {
+            if (e.la >= e.lv) {
                 for (int c = a.tree.childFrom(e.la, e.i); c < a.tree.childTo(e.la, e.i); c++) {
-                    push(e.la - 1, c, e.lv, e.j, link);
+                    push(e.la - 1, c, e.lv, e.j, e.link);
                 }
             } else {
                 for (int c = b.tree.childFrom(e.lv, e.j); c < b.tree.childTo(e.lv, e.j); c++) {
-                    push(e.la, e.i, e.lv - 1, c, link);
+                    push(e.la, e.i, e.lv - 1, c, e.link);
                 }
             }
         }
@@ -861,26 +927,118 @@ public final class GeographicDistance {
             reachOf = max;
         }
 
-        private void leaf(int i, int j) {
+        /**
+         * A pair of primitives, at positions ka and kb of the trees: on the sphere its distance; on the spheroid a cell
+         * of the whole pieces, queued with the chord and plane bounds, and with the bound of a link beyond the near
+         * range, which comes first where the chord bound cannot tell the pieces apart ({@link #far}).
+         */
+        private void leaf(int ka, int kb) {
+            int i = a.tree.id(ka), j = b.tree.id(kb);
             if (sphere) {
                 double d = frame.sphereRadius * angle(i, j);
                 if (d < best) best = d;
                 return;
             }
             double ta = a.theta[i], tb = b.theta[j];
-            double[] pa0 = a.ecef(i, 0, a2, b2), pa1 = ta == 0 ? pa0 : a.ecef(i, ta, a2, b2);
-            double[] pb0 = b.ecef(j, 0, a2, b2), pb1 = tb == 0 ? pb0 : b.ecef(j, tb, a2, b2);
-            Cell c = new Cell(i, j, 0, ta, 0, tb, pa0, pa1, pb0, pb1, null, null, null, null, null, 0);
-            // queued with the chord bound, evaluated when it comes first
+            double[] pa0 = end(endsA, ka, 0), pa1 = ta == 0 ? pa0 : end(endsA, ka, 1);
+            double[] pb0 = end(endsB, kb, 0), pb1 = tb == 0 ? pb0 : end(endsB, kb, 1);
             double margin = sagitta(ta) + sagitta(tb) + EPSILON;
             double clo = segmentLowerBound(pa0, pa1, pb0, pb1) - margin, max = largest(pa0, pa1, pb0, pb1, margin);
-            double lo = curved(clo) ? fromChord(clo, upper(max)) : clo;
-            c.lb = Math.max(0, lo);
-            if (c.lb < best - tolerance()) c.lb = Math.max(c.lb, plane(c, clo, max, null));
+            double lb = Math.max(0, curved(clo) ? fromChord(clo, upper(max)) : clo);
+            if (lb >= best - tolerance()) return;
+            boolean far = lb > LEAF_LINKS && far(lb, Math.max(chord(pa0, pa1), chord(pb0, pb1)));
+            if (far) {
+                lb = Math.max(lb, linkBound(link(0, ka, 0, kb), 0, ka, 0, kb));
+                if (lb >= best - tolerance()) return;
+            }
+            Cell c = new Cell(i, j, 0, ta, 0, tb, pa0, pa1, pb0, pb1, null, null, null, null, null, 0);
+            c.lb = Math.max(lb, plane(c, clo, max, null));
+            if (!far && c.lb > LEAF_LINKS && c.lb < best - tolerance()) {
+                c.lb = Math.max(c.lb, linkBound(link(0, ka, 0, kb), 0, ka, 0, kb));
+            }
+            // queued with these bounds, evaluated when it comes first
             c.evaluated = false;
-            // the first leaf gives a distance, so that the next ones need not all be queued
-            if (best == Double.POSITIVE_INFINITY) evaluate(corners(c).c00, i, 0, j, 0);
             if (c.lb < best - tolerance()) queue.add(c);
+        }
+
+        // the geocentric position of an end (0 or 1) of the piece at position k of a tree
+        private static double[] end(double[] ends, int k, int which) {
+            int o = 6 * k + 3 * which;
+            return new double[]{ends[o], ends[o + 1], ends[o + 2]};
+        }
+
+        /**
+         * A first distance, from vertices of each geometry to the nearest piece of the other: the first vertex of the
+         * middle item below each child of the root. The nearest piece is found by the angle between normals, a
+         * branch-and-bound over the tree of the other geometry; on the spheroid the distance is the geodesic distance
+         * from the vertex to the nearest point of that piece. Any distance between points of the two geometries is
+         * an upper bound of the minimum, so the choice of the points affects only the time.
+         */
+        private void dive() {
+            double angle = Double.POSITIVE_INFINITY;
+            int side = -1, at = -1;
+            for (int s = 0; s < 2; s++) {
+                Primitives p = s == 0 ? a : b;
+                int h = p.tree.height(), from = h == 0 ? 0 : p.tree.childFrom(h, 0), to = h == 0 ? 1 : p.tree.childTo(h, 0);
+                for (int c = from; c < to; c++) {
+                    int k = h == 0 ? 0 : (p.tree.itemFrom(h - 1, c) + p.tree.itemTo(h - 1, c)) / 2;
+                    double x = closestTo(s, k);
+                    if (x < angle) {
+                        angle = x;
+                        side = s;
+                        at = k;
+                    }
+                }
+            }
+            if (side < 0) return;
+            closestTo(side, at);
+            boolean fromA = side == 0;
+            int bi = fromA ? a.tree.id(at) : closestItem, bj = fromA ? closestItem : b.tree.id(at);
+            if (sphere) {
+                double d = frame.sphereRadius * angle(bi, bj);
+                if (d < best) best = d;
+            } else if (fromA) {
+                double t = b.theta[bj] > 0 ? nearest(b, bj, b.theta[bj] / 2, a.ecef(bi, 0, a2, b2)) : 0;
+                update(f(bi, 0, bj, t), true, bi, 0, bj, t);
+            } else {
+                double t = a.theta[bi] > 0 ? nearest(a, bi, a.theta[bi] / 2, b.ecef(bj, 0, a2, b2)) : 0;
+                update(f(bi, t, bj, 0), true, bi, t, bj, 0);
+            }
+        }
+
+        // the angle from the first vertex of the item at position k of one side (0: a) to the closest item of the other
+        private double closestTo(int side, int k) {
+            Primitives p = side == 0 ? a : b, q = side == 0 ? b : a;
+            NVector v = p.from.get(p.tree.id(k));
+            double[] x = BoxTree.unit(v);
+            closestAngle = Double.POSITIVE_INFINITY;
+            closestItem = -1;
+            closest(new double[]{x[0], x[1], x[2], x[0], x[1], x[2]}, v, q, q.tree.height(), 0);
+            return closestAngle;
+        }
+
+        // the item of q closest to the position v (box: v as a box), by the angle between normals, below a node
+        private void closest(double[] box, NVector v, Primitives q, int level, int node) {
+            if (level == 0) {
+                int id = q.tree.id(node);
+                double x = pointArc(v, q, id);
+                if (x < closestAngle) {
+                    closestAngle = x;
+                    closestItem = id;
+                }
+                return;
+            }
+            int from = q.tree.childFrom(level, node), m = q.tree.childTo(level, node) - from;
+            double[] boxes = q.tree.boxes(level - 1), d = new double[m];
+            for (int c = 0; c < m; c++) d[c] = BoxTree.distance(box, 0, boxes, 6 * (from + c));
+            // the children by their distance, while they may hold a nearer item
+            for (int r = 0; r < m; r++) {
+                int c = -1;
+                for (int x = 0; x < m; x++) if (d[x] >= 0 && (c < 0 || d[x] < d[c])) c = x;
+                if (2 * Math.asin(Math.min(1, d[c] / 2)) >= closestAngle) return;
+                d[c] = -1;
+                closest(box, v, q, level - 1, from + c);
+            }
         }
 
         private void split(Cell c) {
@@ -960,8 +1118,9 @@ public final class GeographicDistance {
             update(chords[1] + ghi, false, c.i, c.a0, c.j, c.b1);
             update(chords[2] + ghi, false, c.i, c.a1, c.j, c.b0);
             update(chords[3] + ghi, false, c.i, c.a1, c.j, c.b1);
-            // nearly parallel pieces: the corners may all lie off the valley of the distance
-            if (valley + tol < best && c.lb < best - tol) project(c);
+            // nearly parallel pieces: the corners may all lie off the valley of the distance. Projected already where
+            // the valley may lie τ/2 below best: a best just within τ of the minimum would leave the bounds no room
+            if (valley + tol / 2 < best && c.lb < best - tol) project(c);
         }
 
         /**
@@ -1343,16 +1502,14 @@ public final class GeographicDistance {
     private static final class NodePair extends Entry {
         final int la, i, lv, j;   // the levels and indices of the nodes in the trees of a and b
         final Link link;          // the link of the bound: its own, or that of its parent pair; or null
-        final boolean ownLink;
 
-        NodePair(int la, int i, int lv, int j, double bound, Link link, boolean ownLink) {
+        NodePair(int la, int i, int lv, int j, double bound, Link link) {
             this.la = la;
             this.i = i;
             this.lv = lv;
             this.j = j;
             this.lb = bound;
             this.link = link;
-            this.ownLink = ownLink;
         }
     }
 

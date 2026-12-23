@@ -9,6 +9,7 @@ import org.geolatte.geom.geodesic.GeodesicMask;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 
 import static org.geolatte.geom.builder.DSL.*;
@@ -230,6 +231,45 @@ public class GeographicDistanceTest {
                 assertEquals(message, reference, ours, Math.max(tolerance(reference), 1e-7 * reference));
             }
         }
+    }
+
+    /**
+     * The first distance of the search lies near the minimum, also where the nearest piece is a point: a line along
+     * a parallel or a meridian, and its vertices moved 15 km, each as a line or as points, in both orders, and a point
+     * outside a polygon. It is a distance between points of the two, so at least the minimum; every vertex lies at
+     * the offset from the other geometry, so it is at most that, give or take the bulge of the edges.
+     */
+    @Test
+    public void firstDistanceLiesNearTheMinimum() {
+        int n = 200;
+        for (EarthModel model : EarthModel.values()) {
+            for (double azimuth : new double[]{0, 90}) {
+                G2D[] ps = new G2D[n], qs = new G2D[n];
+                for (int i = 0; i < n; i++) {
+                    double[] p = azimuth == 0 ? new double[]{2.0 * i / (n - 1), 45} : new double[]{10, 40 + 2.0 * i / (n - 1)};
+                    double[] q = direct(p, azimuth, 15e3);
+                    ps[i] = g(p[0], p[1]);
+                    qs[i] = g(q[0], q[1]);
+                }
+                List<Geometry<G2D>> as = Arrays.asList(linestring(WGS84, ps), multipoint(WGS84, ps));
+                List<Geometry<G2D>> bs = Arrays.asList(linestring(WGS84, qs), multipoint(WGS84, qs));
+                for (Geometry<G2D> a : as) {
+                    for (Geometry<G2D> b : bs) {
+                        checkFirstDistance(model + " " + azimuth, a, b, model);
+                        checkFirstDistance(model + " " + azimuth, b, a, model);
+                    }
+                }
+            }
+            checkFirstDistance(model.toString(), box(10, 40, 11, 41), pt(11.2, 40.5), model);
+        }
+    }
+
+    private static void checkFirstDistance(String name, Geometry<G2D> a, Geometry<G2D> b, EarthModel model) {
+        double first = GeographicDistance.firstDistance(a, b, model), minimum = GeographicDistance.of(a, b, model);
+        String message = name + " " + a.getGeometryType() + " " + b.getGeometryType() + ": first " + first
+                + ", minimum " + minimum;
+        assertTrue(message, first >= minimum - tolerance(minimum));
+        assertTrue(message, first <= minimum * 1.01);
     }
 
     /**

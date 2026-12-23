@@ -39,7 +39,8 @@ import java.util.function.IntConsumer;
  */
 final class BoxTree {
 
-    private static final int NODE_CAPACITY = 16;
+    /** The number of children of a node, and of items of a node at level 0. */
+    static final int NODE_CAPACITY = 16;
     /** Absolute padding of the boxes: covers the error of the unit vectors computed in floating point. */
     private static final double PAD = 1e-14;
 
