@@ -6,7 +6,8 @@ and only what is selected is snap rounded. Until then both operands were snap ro
 applied to the rounded operands. Since 22 December 2026 the result can also be rounded to a fixed grid of
 longitudes and latitudes ([`geographic-fixed-grid.md`](geographic-fixed-grid.md), §7); this note describes the
 double grid. Also since 22 December 2026 (G17): `complement`, the same selection with a unary rule (§1). The
-comparison with the planar overlay was measured again on 23 December 2026 (§9).*
+comparison with the planar overlay was measured again on 23 December 2026 (§9), with the products of exact sums
+that `Summation` forms as integers since that day.*
 
 This note covers the overlay operations on geographic geometries: intersection, union, difference, symmetric
 difference, `unaryUnion` and `complement`. They follow the planar `Overlay` ([`exact-cga.md`](exact-cga.md), §`Overlay`), on the
@@ -406,7 +407,8 @@ difference (2,236 against 2,457 µs) are slightly faster. Relate itself is uncha
 benchmark shapes, before and after).
 
 **Against the planar overlay** (measured on 23 December 2026, on the shapes of G6; best of 20 runs after warm-up,
-5 at 100,000 vertices, the lower of two runs). The geographic overlay is compared with the planar `Overlay` on the
+5 at 100,000 vertices, the lower of two runs). `Summation` multiplies two sums as integers since that day
+([`geographic-buffer.md`](geographic-buffer.md), §6); the figures include it. The geographic overlay is compared with the planar `Overlay` on the
 same coordinates, read as planar, and with geographic relate. The figures of G6, before the selection on the exact
 arrangement, are given in brackets.
 
@@ -415,25 +417,27 @@ arrangement, are given in brackets.
 
 | Vertices per polygon | intersection | union | planar intersection | planar union | relate |
 |---|---|---|---|---|---|
-| 1,000 | 2.8 ms (3.9) | 2.1 ms (2.7) | 2.6 ms | 1.5 ms | 0.4 ms |
-| 10,000 | 11 ms (20) | 13 ms (21) | 7.5 ms | 7.6 ms | 3.6 ms |
-| 100,000 | 142 ms (240–250) | 182 ms (270–290) | 139 ms | 123 ms | 44 ms |
+| 1,000 | 2.7 ms (3.9) | 2.0 ms (2.7) | 2.5 ms | 1.3 ms | 0.3 ms |
+| 10,000 | 11 ms (20) | 13 ms (21) | 7.5 ms | 7.7 ms | 3.6 ms |
+| 100,000 | 141 ms (240–250) | 167 ms (270–290) | 118 ms | 116 ms | 44 ms |
 
 **Two concentric wavy polygons** (a 1 % wave of n/20 and n/20 + 1 periods). They cross every 10 vertices.
 
 | Vertices per polygon | Crossings | intersection | union | planar intersection | planar union | relate |
 |---|---|---|---|---|---|---|
-| 1,000 | 102 | 4.0 ms (5.9) | 2.8 ms (4.2) | 2.4 ms | 1.4 ms | 0.6 ms |
-| 10,000 | 1,002 | 26 ms (42) | 26 ms (42) | 12 ms | 13 ms | 7.6 ms |
-| 100,000 | 10,000 | 447 ms (600) | 433 ms (620) | 317 ms | 305 ms | 120 ms |
+| 1,000 | 102 | 3.8 ms (5.9) | 2.6 ms (4.2) | 2.5 ms | 1.4 ms | 0.6 ms |
+| 10,000 | 1,002 | 22 ms (42) | 22 ms (42) | 12 ms | 12 ms | 7.7 ms |
+| 100,000 | 10,000 | 376 ms (600) | 375 ms (620) | 305 ms | 305 ms | 119 ms |
 
-**Many polygons:** a multipolygon of 10,000 squares and a polygon of 1,000 vertices: 77 ms (90), against 56 ms
+**Many polygons:** a multipolygon of 10,000 squares and a polygon of 1,000 vertices: 67 ms (90), against 55 ms
 planar.
 
 Analysis:
-- The geographic overlay costs 1.0–1.7× the planar one with few crossings, and 1.4–2.1× with many. At G6 it was
-  1.3–2× and 2–3×.
-- The snap rounding of the selected arcs takes the largest share. In a profile of the union at 100,000 vertices:
+- The geographic overlay costs 1.1–1.7× the planar one with few crossings, and 1.2–1.9× with many. At G6 it was
+  1.3–2× and 2–3×. Before the integer products of sums, on the same day, it was 1.0–1.7× and 1.4–2.1×: the
+  concentric polygons took 447 and 433 ms at 100,000 vertices, the wavy union 182 ms and the squares 77 ms.
+- The snap rounding of the selected arcs takes the largest share. In a profile of the union at 100,000 vertices,
+  taken before the integer products of sums:
 
   | Phase | Two crossings | 10,000 crossings |
   |---|---|---|

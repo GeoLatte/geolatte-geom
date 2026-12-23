@@ -2,7 +2,8 @@
 
 *Design note for phase G8 of [`geographic-operations.md`](geographic-operations.md), 3 December 2026. Status:
 implemented. Completed 22 December 2026: the containment proof of §2 is closed (item R9 of the plan). The defects
-of §1 are fixed in G11. Timings measured again on 23 December 2026 (§6): noisy input is slower since G12.*
+of §1 are fixed in G11. Timings measured again on 23 December 2026 (§6): noisy input was slower since G12, and is
+faster than at G8 since `Summation` multiplies two sums as integers, on the same day.*
 
 This note covers the buffer of geographic geometries. It follows the planar `Buffer`
 ([`exact-cga.md`](exact-cga.md), §`Buffer`) on the ellipsoid:
@@ -574,28 +575,38 @@ within 2 % of d). The second run also checked up to 40 vertices of each result a
 The planar `Buffer` of a square with edges of 1,100 km gives 37 positions in 0.16 to 0.34 ms.
 
 **Performance**, against the planar `Buffer` on the same shapes in metres (best of 5 runs after warm-up, the lower
-of two runs, 23 December 2026). The column "G8" is the commit of G8, built and measured again on the same day; it
-agrees with the figures measured then. The lines run along the 50° parallel with 10 m spacing and a 200 m wave; the
+of two runs, 23 December 2026). The column "Before" is the code just before the integer products of sums, and the
+column "G8" the commit of G8, both built and measured again on the same day; G8 agrees with the figures measured
+then. The lines run along the 50° parallel with 10 m spacing and a 200 m wave; the
 noise is 5 m for the lines and 20 m for the ring, whose radius is 5 km with a 30 % wave of 7 periods.
 
-| Input | Geographic | G8 | Planar |
-|---|---|---|---|
-| point, d 1 km | 0.59 ms | 0.60 ms | 0.22 ms |
-| 1k-vertex line, 10 m spacing, d 100 m | 3.9 ms | 4.3 ms | 1.3 ms |
-| 1k-vertex noisy line, d 1 km | 53 ms | 35 ms | 11 ms |
-| the same, no simplification | 212 ms | 125 ms | 30 ms |
-| 10k-vertex noisy line, d 1 km | 657 ms | 381 ms | 84 ms |
-| the same, no simplification | 2.36 s | 1.38 s | 0.33 s |
-| 2k-vertex noisy ring, d 1 km | 138 ms | 117 ms | 31 ms |
-| 2k-vertex noisy ring, d −500 m | 170 ms | 128 ms | 33 ms |
+| Input | Geographic | Before | G8 | Planar |
+|---|---|---|---|---|
+| point, d 1 km | 0.62 ms | 0.59 ms | 0.60 ms | 0.22 ms |
+| 1k-vertex line, 10 m spacing, d 100 m | 3.6 ms | 3.9 ms | 4.3 ms | 1.3 ms |
+| 1k-vertex noisy line, d 1 km | 24 ms | 53 ms | 35 ms | 11 ms |
+| the same, no simplification | 96 ms | 212 ms | 125 ms | 30 ms |
+| 10k-vertex noisy line, d 1 km | 251 ms | 657 ms | 381 ms | 84 ms |
+| the same, no simplification | 1.04 s | 2.36 s | 1.38 s | 0.33 s |
+| 2k-vertex noisy ring, d 1 km | 95 ms | 138 ms | 117 ms | 31 ms |
+| 2k-vertex noisy ring, d −500 m | 97 ms | 170 ms | 128 ms | 33 ms |
 
-The point and the smooth line cost about 3× the planar buffer, as at G8. Noisy input costs 4.5–8×, against about
-3× at G8:
-- The slowdown comes with positions as exact products of their factors (G12, commit 6217d38). Just before it, the
+The point and the smooth line cost about 3× the planar buffer, as at G8. Noisy input costs 2–3.2×, against
+3.2–4.5× at G8, and 4.5–8× just before:
+- The slowdown came with positions as exact products of their factors (G12, commit 6217d38). Just before it, the
   1k-vertex noisy line took 32 ms; with it, 63 ms. Later changes brought it to 53 ms.
-- In a profile of the 1k-vertex noisy line without simplification, 69 % of the time goes to exact arithmetic,
-  mostly to products of expansions. These are longer since G12, as each component of a position is an exact
-  product of its factors. They come from the exact stage of two predicates of the snap rounder:
-  `envelopeOrientation` in the hull scan and `compareFootDistances` in the test of hot regions. Their interval filters
-  often do not decide on the offset curves of noisy lines, which have many vertices close together.
-- A cheaper exact stage, or sharper filters for these two predicates, is an open item.
+- In a profile of the 1k-vertex noisy line without simplification, 69 % of the time went to exact arithmetic, in
+  the exact stage of two predicates of the snap rounder: `envelopeOrientation` in the hull scan and
+  `compareFootDistances` in the test of hot regions. Their interval filters do not decide on about 2 % of the calls
+  on the offset curves of noisy lines, which have many vertices close together; the signs are never zero. That
+  share is the same as before G12, but each exact evaluation took about 7× as long: 420 µs against 56 µs, and
+  116 µs against 17 µs.
+- The time went to the squarings of `RootSigns`, which multiply sums of products of up to six factors. Since G12
+  these sums have 5 to 27 partial sums on average, and `Summation` multiplied two sums as all products of pairs
+  of partial sums, each added to the result. In the envelope test the products have 36 to 55 partial sums on
+  average (68 at most), so the last squaring takes about 3,000 error-free products, each added to a sum of about 50
+  partial sums.
+- `Summation` now multiplies two sums as the integer product of their exact values, unless both are single
+  doubles. The values are exact as before, so the predicates are unchanged; only the cost is. The two exact
+  stages now take about 6.5 µs and 4.5 µs, less than before G12. The overlay with many crossings gains a tenth
+  ([`geographic-overlay.md`](geographic-overlay.md), §9); relate does not change.

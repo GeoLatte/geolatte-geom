@@ -1,6 +1,7 @@
 # The ellipsoid kernel
 
-*Research note for phase G3 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026.*
+*Research note for phase G3 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Since 23
+December 2026 `Summation` multiplies two sums as integers (§3.3).*
 
 This note covers layer L1 of the plan: the representation of positions, the exact predicates on positions and
 edges, the exactly rounded crossing construction, and the snapping of vectors to the lon/lat grid. The code:
@@ -341,6 +342,12 @@ of two doubles; `Summation` multiplies sums exactly, so nothing else changes.
   - The crossing point is computed as [abd] c − [abc] d: two determinants and six products, instead of a cross
     product of cross products.
   - The exact dot and cross products multiply the factors directly, as products of three and four doubles.
+- The predicates with square roots (the envelope test and the foot comparison of the snap rounder) multiply sums
+  of products of factors, which have many partial sums since G12. Until 23 December 2026 `Summation` multiplied two
+  sums as all products of pairs of partial sums, which made their exact stages about 7× as slow as before G12, and
+  the buffer of noisy lines 1.5–1.7× as slow. Since then it multiplies their exact values as integers, unless both
+  are single doubles: the two exact stages take 6.5 µs and 4.5 µs instead of 420 µs and 116 µs
+  (`geographic-buffer.md` §6).
 
 ### 3.4 The height filter (fixed grids)
 

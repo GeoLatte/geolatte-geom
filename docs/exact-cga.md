@@ -63,7 +63,8 @@ The same segment operations are available on `LineSegment` itself: `classifyInte
 - **`Expansion`** (package-private): Shewchuk's expansion arithmetic, used in the `inCircle` stage.
 - **`Summation`**: the exact sum of doubles and of products of two or three doubles, kept as non-overlapping
   partial sums (Shewchuk's GROW-EXPANSION, as in Python's `math.fsum`), with a `BigInteger` part for terms that
-  would underflow or overflow. `signum()` is exact; `round()`, `round(scale)` and `roundQuotient(num, den)` are
+  would underflow or overflow. The geographic kernel adds products of four doubles and of two sums; the product
+  of two sums is the integer product of their exact values, in the `BigInteger` part. `signum()` is exact; `round()`, `round(scale)` and `roundQuotient(num, den)` are
   correctly rounded. This is primitive 5 of the roadmap.
 - **`PolygonMoments`**: the correctly rounded area and centroid of a set of rings (see below).
 - **`MinimumDistance`**: the correctly rounded minimum of the distances of candidate point-point and

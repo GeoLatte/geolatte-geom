@@ -9,8 +9,10 @@ import java.util.Arrays;
  * <p>The sum is kept as a list of non-overlapping partial sums (Shewchuk's GROW-EXPANSION, as in Python's
  * {@code math.fsum}). Products are split into exactly representable parts with the error-free product
  * ({@code p = a * b}, {@code e = fma(a, b, -p)}). A term that cannot be handled exactly in floating point (because
- * a product would underflow or a value is huge) is added to an exact {@link BigInteger} part instead. The value of
- * the sum is therefore always exact, whatever the magnitudes of the terms.</p>
+ * a product would underflow or a value is huge) is added to an exact {@link BigInteger} part instead. So is the
+ * product of two sums, unless both are single doubles: it is the integer product of their exact values, which is
+ * much cheaper than the products of all pairs of partial sums. The value of the sum is therefore always exact,
+ * whatever the magnitudes of the terms.</p>
  *
  * <p>The number of partial sums stays small (at most about 40, since they do not overlap), so adding a term takes
  * constant time. {@link #round()} and {@link #roundQuotient(Summation, Summation)} round the exact value correctly
@@ -140,20 +142,13 @@ public final class Summation {
      * Adds the exact product of the values of the sums {@code x} and {@code y}
      */
     public Summation addProduct(Summation x, Summation y) {
-        // x or y may be this sum: take their state first
-        double[] xs = Arrays.copyOf(x.partials, x.size), ys = Arrays.copyOf(y.partials, y.size);
-        BigInteger xBig = x.big, yBig = y.big;
-        int xBigExp = x.bigExp, yBigExp = y.bigExp;
-        for (double xi : xs) {
-            for (double yj : ys) addProduct(xi, yj);
+        if (x.size == 1 && y.size == 1 && x.big.signum() == 0 && y.big.signum() == 0) {
+            return addProduct(x.partials[0], y.partials[0]);
         }
-        if (xBig.signum() != 0) {
-            for (double yj : ys) addBig(xBig.multiply(significand(yj)), xBigExp + exponent(yj));
-        }
-        if (yBig.signum() != 0) {
-            for (double xi : xs) addBig(yBig.multiply(significand(xi)), yBigExp + exponent(xi));
-            if (xBig.signum() != 0) addBig(xBig.multiply(yBig), xBigExp + yBigExp);
-        }
+        // the products of all pairs of partial sums, each added to a sum of as many partial sums, cost far more than
+        // the integer product of the exact values. x or y may be this sum, so take their values first
+        Dyadic xv = x.exactValue(), yv = y.exactValue();
+        if (xv.v.signum() != 0 && yv.v.signum() != 0) addBig(xv.v.multiply(yv.v), xv.exp + yv.exp);
         return this;
     }
 

@@ -127,6 +127,71 @@ public class SummationTest {
     }
 
     @Test
+    public void productsOfSumsOfAnyMagnitude() {
+        // sums of zero, one or more terms of any magnitude, multiplied in chains and with themselves, with terms
+        // added between and after the products
+        // one partial sum and an integer part, for a value too large or too small for doubles
+        Summation huge = new Summation().add(1).add(0x1p1000), tiny = new Summation().add(3).addProduct(0x1p-1000,
+                0x1p-100), three = new Summation().add(3);
+        assertSum(big(3).add(big(3).multiply(big(0x1p1000))), new Summation().addProduct(huge, three));
+        assertSum(big(3).multiply(big(0x1p-1000)).multiply(big(0x1p-100)),
+                new Summation().addProduct(three, tiny).add(-9));
+        Random random = new Random(17);
+        for (int k = 0; k < 2000; k++) {
+            Summation[] sums = new Summation[3];
+            BigDecimal[] values = new BigDecimal[3];
+            for (int i = 0; i < 3; i++) {
+                sums[i] = new Summation();
+                values[i] = BigDecimal.ZERO;
+                int terms = random.nextInt(4) == 0 ? random.nextInt(2) : random.nextInt(8);
+                for (int t = 0; t < terms; t++) {
+                    double a = randomDouble(random), b = randomDouble(random);
+                    if (random.nextBoolean()) {
+                        sums[i].add(a);
+                        values[i] = values[i].add(big(a));
+                    } else {
+                        sums[i].addProduct(a, b);
+                        values[i] = values[i].add(big(a).multiply(big(b)));
+                    }
+                }
+            }
+            Summation product = new Summation().addProduct(sums[0], sums[1]);
+            BigDecimal expected = values[0].multiply(values[1]);
+            double a = randomDouble(random), b = randomDouble(random);
+            product.addProduct(a, b);
+            expected = expected.add(big(a).multiply(big(b)));
+            assertSum(expected, product);
+            switch (random.nextInt(3)) {
+                case 0:
+                    product.addProduct(product, sums[2]);
+                    expected = expected.add(expected.multiply(values[2]));
+                    break;
+                case 1:
+                    product.addProduct(sums[2], product);
+                    expected = expected.add(values[2].multiply(expected));
+                    break;
+                default:
+                    product = new Summation().addProduct(product, product).add(-1, new Summation().add(1, sums[2]));
+                    expected = expected.multiply(expected).subtract(values[2]);
+            }
+            double c = randomDouble(random);
+            product.add(c);
+            expected = expected.add(big(c));
+            assertSum(expected, product);
+            // the products and their sums in the other order
+            Summation reversed = new Summation().addProduct(sums[1], sums[0]).add(-1, new Summation()
+                    .addProduct(sums[0], sums[1]));
+            assertEquals(0, reversed.signum());
+        }
+    }
+
+    private static void assertSum(BigDecimal expected, Summation sum) {
+        assertEquals(expected.signum(), sum.signum());
+        assertEquals(roundExactly(expected, BigDecimal.ONE), sum.round(), 0);
+        if (expected.signum() != 0) assertEquals(exponent(expected), sum.getExponent());
+    }
+
+    @Test
     public void exponents() {
         assertEquals(0, new Summation().add(1).getExponent());
         assertEquals(-1, new Summation().add(1).add(-0x1p-60).getExponent());
