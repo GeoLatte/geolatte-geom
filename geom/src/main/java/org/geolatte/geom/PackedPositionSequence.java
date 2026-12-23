@@ -62,7 +62,7 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
     /** Copy externally supplied coordinates through the validating builder. */
     static <P extends Position> PositionSequence<P> copyOf(PositionSequence<P> source, PositionFactory<P> factory) {
         int size = source.size();
-        var builder = new FixedSizePositionSequenceBuilder<>(size, factory);
+        var builder = PositionSequenceBuilders.fixedSized(size, factory);
         double[] tuple = new double[factory.getCoordinateDimension()];
         for (int i = 0; i < size; i++) {
             source.getCoordinates(i, tuple);
@@ -88,7 +88,7 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
 	 */
     @Override
     public PositionSequence<P> reverse() {
-        PositionSequenceBuilder<P> builder = new FixedSizePositionSequenceBuilder<>(size(), getPositionFactory());
+        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(size(), getPositionFactory());
         double[] coords = new double[getCoordinateDimension()];
         for (int i = size() - 1; i >= 0 ; i--) {
             getCoordinates(i, coords);

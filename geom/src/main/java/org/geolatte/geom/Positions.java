@@ -155,7 +155,7 @@ public class Positions {
 
     static <Q extends Position, P extends Position> PositionSequence<P> copy(
             PositionSequence<Q> source, PositionFactory<P> factory, double defaultValue) {
-        PositionSequenceBuilder<P> builder = new FixedSizePositionSequenceBuilder<>(source.size(), factory);
+        PositionSequenceBuilder<P> builder = PositionSequenceBuilders.fixedSized(source.size(), factory);
         if (source.isEmpty()) return builder.toPositionSequence();
 
         var sourceFactory = source.getPositionFactory();

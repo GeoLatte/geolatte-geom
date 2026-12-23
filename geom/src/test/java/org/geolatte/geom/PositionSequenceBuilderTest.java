@@ -24,7 +24,7 @@ package org.geolatte.geom;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.Assert.assertThrows;
 
 /**
  * @author Karel Maesen, Geovise BVBA
@@ -33,39 +33,51 @@ import static org.junit.Assert.fail;
 public class PositionSequenceBuilderTest {
 
     @Test
-    public void testMethodInvocationInconsistentWithDimensionThrowsIllegalStateException() {
-        PositionSequenceBuilder builder = PositionSequenceBuilders.fixedSized(2, C3D.class);
-        builder.add(1.0, 1.0, 1.0);
-        try {
-            builder.add(1.0, 1.0);
-            fail("Adding 3D point to 2D PointSequence should throw IllegalStateException");
-        }catch(IllegalArgumentException e){
-        }
-
+    public void fixedBuilderCanFinishAfterAnUnderfilledBuild() {
+        var builder = PositionSequenceBuilders.fixedSized(1, C2D.class);
+        assertThrows(IllegalStateException.class, builder::toPositionSequence);
+        builder.add(2, 3);
+        assertEquals(new C2D(2, 3), builder.toPositionSequence().first());
     }
 
     @Test
-    public void testAdding3DOr3DMCoordinates() {
-        PositionSequenceBuilder builder = PositionSequenceBuilders.fixedSized(2, C3D.class);
-        builder.add(1.0, 1.0, 1.0);
-        try {
-            builder.add(1.0, 1.0);
-            fail("Adding 2D point to 3D PointSequence should throw IllegalStateException");
-        }catch(IllegalArgumentException e){
-        }
-        builder = PositionSequenceBuilders.fixedSized(2, C2DM.class);
-        builder.add(1.0, 1.0, 1.0);
-        try {
-            builder.add(1.0, 1.0);
-            fail("Adding 2D point to 3D PointSequence should throw IllegalStateException");
-        }catch(IllegalArgumentException e){
-        }
+    public void variableBuilderPreservesSnapshotsAcrossGrowth() {
+        var builder = PositionSequenceBuilders.variableSized(C2D.class);
+        for (int i = 0; i < 10; i++) builder.add(i, i);
+        var snapshot = builder.toPositionSequence();
+        builder.add(10, 10);
+        assertEquals(10, snapshot.size());
+        assertEquals(new C2D(9, 9), snapshot.last());
+        assertEquals(11, builder.toPositionSequence().size());
+    }
 
+    @Test
+    public void xyzBuilderRequiresAtLeastThreeOrdinates() {
+        var builder = PositionSequenceBuilders.fixedSized(1, C3D.class);
+        assertThrows(IllegalArgumentException.class, () -> builder.add(1, 2));
+        builder.add(1, 2, 3);
+        assertEquals(new C3D(1, 2, 3), builder.toPositionSequence().first());
+    }
+
+    @Test
+    public void xymBuilderRequiresAtLeastThreeOrdinates() {
+        var builder = PositionSequenceBuilders.fixedSized(1, C2DM.class);
+        assertThrows(IllegalArgumentException.class, () -> builder.add(1, 2));
+        builder.add(1, 2, 4);
+        assertEquals(new C2DM(1, 2, 4), builder.toPositionSequence().first());
+    }
+
+    @Test
+    public void xyzmBuilderRequiresAtLeastFourOrdinates() {
+        var builder = PositionSequenceBuilders.fixedSized(1, C3DM.class);
+        assertThrows(IllegalArgumentException.class, () -> builder.add(1, 2, 3));
+        builder.add(1, 2, 3, 4);
+        assertEquals(new C3DM(1, 2, 3, 4), builder.toPositionSequence().first());
     }
 
     @Test(expected = IndexOutOfBoundsException.class)
     public void testFixedSizePSBuilderThrowsIndexOutOfBoundsExcpIfFilledBeyondCapacity() {
-        PositionSequenceBuilder builder = PositionSequenceBuilders.fixedSized(2, C2D.class);
+        var builder = PositionSequenceBuilders.fixedSized(2, C2D.class);
         builder.add(2, 3);
         builder.add(1, 2);
         builder.add(4, 4);

@@ -42,7 +42,7 @@ public class PositionSequenceBuilders {
      * @return a <code>PositionSequenceBuilder</code> that builds a <code>PointSequence</code> containing <code>num</code> <code>Position</code>s.
      */
     public static <P extends Position> PositionSequenceBuilder<P> fixedSized(int num, Class<P> posType) {
-        return new FixedSizePositionSequenceBuilder<P>(num, Positions.getFactoryFor(posType));
+        return fixedSized(num, Positions.getFactoryFor(posType));
     }
 
     /**
@@ -52,27 +52,27 @@ public class PositionSequenceBuilders {
      * @return a <code>PositionSequenceBuilder</code> that builds a <code>PositionSequence</code> for an arbitrary number of <code>Position</code>s.
      */
     public static <P extends Position> PositionSequenceBuilder<P> variableSized(Class<P> posType) {
-        return new VariableSizePositionSequenceBuilder<P>(Positions.getFactoryFor(posType));
+        return variableSized(Positions.getFactoryFor(posType));
 
     }
 
     /** Creates a fixed-size builder using the horizontal axis units of the CRS. See {@link G2D}. */
     public static <P extends Position> PositionSequenceBuilder<P> fixedSized(int num, CoordinateReferenceSystem<P> crs) {
-        return new FixedSizePositionSequenceBuilder<>(num, Positions.getFactoryFor(crs));
+        return fixedSized(num, Positions.getFactoryFor(crs));
     }
 
     /** Creates a variable-size builder using the horizontal axis units of the CRS. See {@link G2D}. */
     public static <P extends Position> PositionSequenceBuilder<P> variableSized(CoordinateReferenceSystem<P> crs) {
-        return new VariableSizePositionSequenceBuilder<>(Positions.getFactoryFor(crs));
+        return variableSized(Positions.getFactoryFor(crs));
     }
 
     /** Builds a sequence of the specified size using the supplied position factory and its axis units. */
     public static <P extends Position> PositionSequenceBuilder<P> fixedSized(int num, PositionFactory<P> factory) {
-        return new FixedSizePositionSequenceBuilder<>(num, factory);
+        return new PackedPositionSequenceBuilder<>(factory, num, true);
     }
 
     /** Builds a variable-size sequence using the supplied position factory and its axis units. */
     public static <P extends Position> PositionSequenceBuilder<P> variableSized(PositionFactory<P> factory) {
-        return new VariableSizePositionSequenceBuilder<>(factory);
+        return new PackedPositionSequenceBuilder<>(factory, 10, false);
     }
 }

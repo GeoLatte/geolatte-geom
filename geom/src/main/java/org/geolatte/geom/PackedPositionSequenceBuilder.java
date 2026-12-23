@@ -27,18 +27,22 @@ import java.util.Arrays;
  * @author Karel Maesen, Geovise BVBA
  *         creation-date: 4/25/11
  */
-abstract class AbstractPositionSequenceBuilder<P extends Position> implements PositionSequenceBuilder<P> {
+final class PackedPositionSequenceBuilder<P extends Position> implements PositionSequenceBuilder<P> {
 
-    protected final PositionFactory<P> factory;
-    protected final double[] coords;
+    private final PositionFactory<P> factory;
+    private final double[] coords;
     private final CoordinateDomain domain;
-    private int numAdded = 0;
+    private final boolean fixedSize;
+    private double[] buffer;
+    private int used;
 
-    public AbstractPositionSequenceBuilder(PositionFactory<P> factory) {
-        if (factory == null) throw new IllegalArgumentException("Require a non-null Coordinate reference system.");
+    PackedPositionSequenceBuilder(PositionFactory<P> factory, int capacity, boolean fixedSize) {
+        if (factory == null) throw new IllegalArgumentException("Require a non-null position factory.");
         this.factory = factory;
         this.domain = CoordinateDomain.of(factory);
         this.coords = new double[factory.getCoordinateDimension()];
+        this.buffer = new double[Math.multiplyExact(capacity, coords.length)];
+        this.fixedSize = fixedSize;
     }
 
     @Override
@@ -47,11 +51,15 @@ abstract class AbstractPositionSequenceBuilder<P extends Position> implements Po
             throw new IllegalArgumentException(String.format("Parameter must be array of length %d", factory.getCoordinateDimension()));
         int dimension = factory.getCoordinateDimension();
         double first = dimension >= 2 ? domain.normalizeX(coordinates[0], coordinates[1]) : coordinates[0];
-        addCoordinate(first);
-        for (int i = 1; i < dimension; i++) {
-            addCoordinate(coordinates[i]);
+        int required = Math.addExact(used, dimension);
+        if (required > buffer.length) {
+            if (fixedSize) throw new IndexOutOfBoundsException("Builder is full");
+            long grown = (long) buffer.length + buffer.length / 2;
+            buffer = Arrays.copyOf(buffer, (int) Math.min(Integer.MAX_VALUE, Math.max(required, grown)));
         }
-        numAdded++;
+        buffer[used] = first;
+        System.arraycopy(coordinates, 1, buffer, used + 1, dimension - 1);
+        used = required;
         return this;
     }
 
@@ -71,8 +79,15 @@ abstract class AbstractPositionSequenceBuilder<P extends Position> implements Po
 
     @Override
     public int getNumAdded() {
-        return numAdded;
+        return used / coords.length;
     }
 
-    protected abstract void addCoordinate(double val);
+    @Override
+    public PositionSequence<P> toPositionSequence() {
+        if (fixedSize && used != buffer.length) {
+            throw new IllegalStateException("Builder has not been filled to capacity");
+        }
+        // Appending to a full buffer requires a new array, so it is safe to share.
+        return PackedPositionSequence.fromBuilder(factory, used == buffer.length ? buffer : Arrays.copyOf(buffer, used));
+    }
 }

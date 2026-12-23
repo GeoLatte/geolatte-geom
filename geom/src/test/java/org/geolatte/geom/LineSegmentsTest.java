@@ -34,7 +34,7 @@ public class LineSegmentsTest {
 
     @Test
     public void testLineSegments() {
-        PositionSequenceBuilder<C3D> builder = new FixedSizePositionSequenceBuilder<C3D>(3, C3D.class);
+        PositionSequenceBuilder<C3D> builder = PositionSequenceBuilders.fixedSized(3, C3D.class);
         builder.add(1, 1, 1);
         builder.add(2, 2, 2);
         builder.add(3, 3, 3);
@@ -51,7 +51,7 @@ public class LineSegmentsTest {
 
     @Test
     public void testLineSegmentsOnEmptyPointSequence() {
-        PositionSequenceBuilder<C2D> builder = new FixedSizePositionSequenceBuilder<C2D>(0, C2D.class);
+        PositionSequenceBuilder<C2D> builder = PositionSequenceBuilders.fixedSized(0, C2D.class);
         PositionSequence<C2D> sequence = builder.toPositionSequence();
         for (LineSegment<C2D> ls : new LineSegments<C2D>(sequence)) {
             fail();

@@ -33,7 +33,7 @@ public class VariableSizePointSequenceBuilderTest {
 
     @Test
     public void test() throws Exception {
-        PositionSequenceBuilder<C2D> builder = new VariableSizePositionSequenceBuilder<C2D>(C2D.class);
+        PositionSequenceBuilder<C2D> builder = PositionSequenceBuilders.variableSized(C2D.class);
 
         for (int i = 0; i < 100; i++){
             builder.add(getRandomPoint());
@@ -45,8 +45,8 @@ public class VariableSizePointSequenceBuilderTest {
     }
 
     @Test
-    public void testNumPointsLessThanInitialCapacity() throws Exception {
-        PositionSequenceBuilder<C2D> builder = new VariableSizePositionSequenceBuilder<C2D>(C2D.class);
+    public void testNumPointsLessThanInitialCapacity() {
+        PositionSequenceBuilder<C2D> builder = PositionSequenceBuilders.variableSized(C2D.class);
 
         for (int i = 0; i < 4; i++){
             builder.add(getRandomPoint());
