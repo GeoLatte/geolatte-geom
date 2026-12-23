@@ -336,10 +336,11 @@ cells would need a new proof:
 - **Static filters.** The envelope orientation and the foot distances of the snap rounding have them since 23
   December 2026 (`geographic-kernel.md` §3.5); `crossDotSign` had one already, and the degree-8 predicates do not
   show in profiles.
-- **A double-double stage for determinants and crossings** (`geographic-buffer.md` §6, what is left). The exact
-  crossing construction and the exact orientations of nearly collinear output edges take 18 % of a noisy buffer, and
-  the crossings 20 % of a smooth one. A determinant to about 10⁻³⁰, with a proven bound, would decide the
-  orientations and certify the correct rounding of most crossings; it needs a new derivation.
+- **Crossings and the output check of the snap rounding** (proposed in `geographic-crossing-proposal.md`, not
+  implemented). The exact crossing construction takes 8 % of a noisy buffer and 16 % of a smooth one, and the exact
+  orientations of the check 5 % of a noisy one. A shortcut of the check by the sign of (x × u)·(x × w), and a
+  double-double crossing whose correct rounding is certified, made a prototype 15–21 % faster with the same results.
+  Not implemented for now, to keep the kernel simpler.
 - **Far cells of nearly parallel lines** (`geographic-area-distance.md` §3.5). From 30 km, a line and its exact copy
   take 1.2 to 3 times the sphere, and with long edges along a parallel much more: a 1,000-vertex line with 790 m
   edges and its copy 100 km north take 175 ms, against 3.4 ms on the sphere. The far cell loses the whole

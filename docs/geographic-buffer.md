@@ -651,12 +651,14 @@ to the bit as before. `isValid` of a 100,000-vertex polygon went from 65 to 55 m
 `geographic-overlay.md` §9 gained up to a tenth.
 
 **What is left.** In the unsimplified 1k-vertex noisy line, now 60 ms:
-- the exact crossing construction, 11 %: 4,000 crossings at 1.7 µs each, mostly the two exact determinants;
-- the exact orientations of the check, 7 %: consecutive edges of the output, collinear to within the snap radius
+- the exact crossing construction, 8 %: 4,100 crossings at about 1.2 µs each, mostly the two exact determinants;
+- the exact orientations of the check, 5 %: consecutive edges of the output, collinear to within the snap radius
   (heights of 10⁻¹⁵ to 10⁻¹⁸ rad), which no double precision filter decides;
 - the box joins and queries, about 20 %, and the labelling of the overlay, 13 %.
 
-The first two need a double-double stage with a proven bound: a determinant to about 10⁻³⁰, and a crossing whose
-correct rounding is certified from it, with the exact stage behind both. The smooth line, at 5× the planar buffer,
-spends 20 % in the same crossing construction, at the inside joins of the offset curve, 22 % in the simplification,
-and 13 % in the offset points (`Direct`).
+The smooth line, at 5× the planar buffer, spends 16–20 % in the same crossing construction, at the inside joins of
+the offset curve, 22 % in the simplification, and 13 % in the offset points (`Direct`). A proposal for the first two
+items is in [`geographic-crossing-proposal.md`](geographic-crossing-proposal.md): the check settles consecutive edges
+by the sign of (x × u)·(x × w), without new arithmetic, and the crossing gets a double-double stage whose correct
+rounding is certified. A prototype made the noisy buffers 15–19 % faster and the smooth line 21 %, with the same
+results. It is not implemented, to keep the kernel simpler.
