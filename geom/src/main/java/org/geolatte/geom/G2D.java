@@ -19,12 +19,18 @@ package org.geolatte.geom;
  */
 public class G2D extends Position {
 
+    // lon is NaN exactly when the position is empty: the horizontal ordinates of a non-empty position are finite
+    private final double lon;
+    private final double lat;
+
 
     /**
      * Constructs an empty instance
      */
     public G2D() {
-        this(CoordinateDomain.DEGREES);
+        super(CoordinateDomain.DEGREES);
+        this.lon = Double.NaN;
+        this.lat = Double.NaN;
     }
 
     /**
@@ -38,22 +44,13 @@ public class G2D extends Position {
         this(CoordinateDomain.DEGREES, lon, lat);
     }
 
-    /**
-     * Constructs an instance from the specified coordinates.
-     *
-     * It expects first the longitude, then the latitude coordinate
-     * @param coords
-     */
-    protected G2D(double... coords) {
-        this(CoordinateDomain.DEGREES, coords);
-    }
 
     /**
      * Returns the normalized longitude in the construction unit
      * @return the normalized longitude in the construction unit
      */
     public double getLon() {
-        return getCoordinate(0);
+        return lon;
     }
 
     /**
@@ -61,15 +58,40 @@ public class G2D extends Position {
      * @return the latitude in the construction unit
      */
     public double getLat() {
-        return getCoordinate(1);
+        return lat;
     }
 
     G2D(CoordinateDomain units, double[] coordinates, int offset) {
-        super(units, coordinates, offset);
+        super(units);
+        if (coordinates.length == 0) {
+            this.lon = Double.NaN;
+            this.lat = Double.NaN;
+        } else {
+            if (coordinates.length < 2) throw new IllegalArgumentException("Both horizontal ordinates are required");
+            this.lat = coordinates[offset + 1];
+            this.lon = units.normalizeX(coordinates[offset], this.lat);
+        }
     }
 
-    G2D(CoordinateDomain units, double... coordinates) {
-        super(units, coordinates);
+    G2D(CoordinateDomain units, double lon, double lat) {
+        super(units);
+        this.lat = lat;
+        this.lon = units.normalizeX(lon, lat);
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return lon != lon;
+    }
+
+    @Override
+    public double getCoordinate(int idx) {
+        if (isEmpty()) return Double.NaN;
+        switch (idx) {
+            case 0: return lon;
+            case 1: return lat;
+            default: throw noSuchCoordinate(idx, getCoordinateDimension());
+        }
     }
 
     @Override

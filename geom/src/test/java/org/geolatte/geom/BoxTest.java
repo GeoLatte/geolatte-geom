@@ -23,7 +23,7 @@ public class BoxTest {
         assertTrue(box.upperRight().isEmpty());
         assertEquals(box, box2);
 
-        Box<G3D> boxNe = new Box<>(new G3D(1.0, 1.0), new G3D(10.0, 10.0), WGS);
+        Box<G3D> boxNe = new Box<>(new G3D(1.0, 1.0, 0.0), new G3D(10.0, 10.0, 0.0), WGS);
         assertNotEquals(box, boxNe);
 
     }

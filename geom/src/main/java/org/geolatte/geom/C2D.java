@@ -10,15 +10,35 @@ package org.geolatte.geom;
  */
 public class C2D extends Position {
 
+    // x is NaN exactly when the position is empty: the horizontal ordinates of a non-empty position are finite
+    private final double x;
+    private final double y;
+
     C2D(CoordinateDomain units, double[] coordinates, int offset) {
-        super(units, coordinates, offset);
+        super(units);
+        if (coordinates.length == 0) {
+            this.x = Double.NaN;
+            this.y = Double.NaN;
+        } else {
+            if (coordinates.length < 2) throw new IllegalArgumentException("Both horizontal ordinates are required");
+            this.y = coordinates[offset + 1];
+            this.x = units.normalizeX(coordinates[offset], this.y);
+        }
+    }
+
+    C2D(CoordinateDomain units, double x, double y) {
+        super(units);
+        this.y = y;
+        this.x = units.normalizeX(x, y);
     }
 
     /**
      * Constructs an empty instance
      */
     public C2D() {
-        super();
+        super(CoordinateDomain.CARTESIAN);
+        this.x = Double.NaN;
+        this.y = Double.NaN;
     }
 
     /**
@@ -29,11 +49,22 @@ public class C2D extends Position {
      * @param y coordinate for axis in NORTH or SOUTH direction
      */
     public C2D(double x, double y) {
-        super(x, y);
+        this(CoordinateDomain.CARTESIAN, x, y);
     }
 
-    protected C2D(double... coords) {
-        super(coords);
+    @Override
+    public boolean isEmpty() {
+        return x != x;
+    }
+
+    @Override
+    public double getCoordinate(int idx) {
+        if (isEmpty()) return Double.NaN;
+        switch (idx) {
+            case 0: return x;
+            case 1: return y;
+            default: throw noSuchCoordinate(idx, getCoordinateDimension());
+        }
     }
 
     @Override
@@ -47,7 +78,7 @@ public class C2D extends Position {
      * @return the coordinate for EAST (WEST) axis direction
      */
     public double getX() {
-        return getCoordinate(0);
+        return x;
     }
 
     /**
@@ -56,7 +87,7 @@ public class C2D extends Position {
      * @return the coordinate for NORTH (SOUTH) axis direction
      */
     public double getY() {
-        return getCoordinate(1);
+        return y;
     }
 
 }

@@ -8,11 +8,16 @@ package org.geolatte.geom;
  */
 public class V extends Position {
 
+    private final double value;
+    // the ordinate of a non-empty position may itself be NaN
+    private final boolean empty;
+
     /**
      * Constructs an empty vertical position.
      */
     public V() {
-        super();
+        this.value = Double.NaN;
+        this.empty = true;
     }
 
     /**
@@ -21,25 +26,31 @@ public class V extends Position {
      * @param value the vertical ordinate
      */
     public V(double value) {
-        super(value);
+        this.value = value;
+        this.empty = false;
     }
 
-    /**
-     * Constructs a position from its ordinates.
-     *
-     * @param coords the vertical ordinate at index zero, or an empty array for an empty position
-     */
-    protected V(double... coords) {
-        super(coords);
-    }
 
     /** @return the vertical ordinate, or NaN for an empty position */
     public double getValue() {
-        return getCoordinate(0);
+        return value;
     }
 
     @Override
     public int getCoordinateDimension() {
         return 1;
     }
+
+    @Override
+    public boolean isEmpty() {
+        return empty;
+    }
+
+    @Override
+    public double getCoordinate(int idx) {
+        if (empty) return Double.NaN;
+        if (idx != 0) throw noSuchCoordinate(idx, 1);
+        return value;
+    }
+
 }

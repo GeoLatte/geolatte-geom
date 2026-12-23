@@ -139,8 +139,12 @@ of `getComponentIndex(axis)` and now respects normalized tuple order even for la
 
 ## Custom positions, sequences and equality strategies
 
-The protected `Position.coords` array was removed. Subclasses can read individual ordinates with
-`getCoordinate(index)` or copy them with `toArray`. A geometry constructed from an external
+Positions store their ordinates in fields of the layout class. The protected `Position.coords` array
+and the protected constructors that took an array of ordinates (`Position(double...)`, `C2D(double...)`,
+`C3D(double...)`, `G2D(double...)`, `G3D(double...)`, `M(double...)` and `V(double...)`) were removed.
+Read individual ordinates with `getCoordinate(index)` or copy them with `toArray`. A class that extends
+`Position` directly stores its own ordinates and implements `isEmpty()` and `getCoordinate(int)`, which
+are now abstract. A geometry constructed from an external
 `PositionSequence` takes a validated snapshot. For a non-empty sequence, its position class and
 axis units must match the geometry CRS. Build it with `PositionSequenceBuilders.variableSized(crs)`
 or the corresponding fixed-size factory.

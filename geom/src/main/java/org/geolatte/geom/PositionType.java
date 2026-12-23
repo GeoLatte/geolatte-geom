@@ -84,7 +84,7 @@ public enum PositionType {
             if (coordinates.length != 0 && coordinates.length < type.dimension && !defaultHeight) {
                 throw new IllegalArgumentException("Too few ordinates for " + forClass.getSimpleName());
             }
-            return read(coordinates, 0);
+            return read(defaultHeight ? new double[]{coordinates[0], coordinates[1], 0} : coordinates, 0);
         }
 
         @Override public int getCoordinateDimension() { return type.dimension; }

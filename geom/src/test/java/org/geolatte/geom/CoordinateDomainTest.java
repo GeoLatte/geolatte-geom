@@ -317,7 +317,7 @@ public class CoordinateDomainTest {
     @Test
     public void suppliedStorageCannotChangeValidatedCoordinates() {
         double[] input = {270, 30};
-        var position = new G2D(input);
+        var position = new G2D(input[0], input[1]);
         var packed = new PackedPositionSequence<>(Positions.getFactoryFor(G2D.class), input);
         var point = point(CoordinateReferenceSystems.WGS84, position);
         assertArrayEquals(new double[]{270, 30}, input, 0);

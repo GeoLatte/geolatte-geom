@@ -1,11 +1,9 @@
 package org.geolatte.geom;
 
-import java.util.Arrays;
-
 /**
  * Represents a position in a coordinate system.
  *
- * <p>A {@code Position} is represented by an array of coordinates. A non-empty position with horizontal axes requires finite X and Y.
+ * <p>A {@code Position} has one ordinate for each axis, stored in fields of its class. A non-empty position with horizontal axes requires finite X and Y.
  * Empty positions store no ordinates. Vertical-only and measure-only positions have one ordinate.</p>
  *
  * <p>The order of coordinates must follow the order: x, y, z, measure (easting,
@@ -26,27 +24,17 @@ import java.util.Arrays;
 abstract public class Position{
 
     private static final double[] EMPTY_COORDINATES = new double[0];
-    private final double[] coords;
     final CoordinateDomain domain;
 
     /**
-     * Constructs an instance with the specified coordinates
-	 */
-    protected Position(double... coords) {
-        this(CoordinateDomain.CARTESIAN, coords);
+     * Constructs an instance for a subclass that stores its own ordinates, in metres.
+     */
+    protected Position() {
+        this(CoordinateDomain.CARTESIAN);
     }
 
-    Position(CoordinateDomain domain, double... coords) {
-        this(domain, coords, 0);
-    }
-
-    Position(CoordinateDomain domain, double[] coords, int offset) {
+    Position(CoordinateDomain domain) {
         this.domain = domain;
-        this.coords = coords.length == 0 ? EMPTY_COORDINATES : Arrays.copyOfRange(coords, offset, offset + getCoordinateDimension());
-        if (this.coords.length >= 2) {
-            if (coords.length < 2) throw new IllegalArgumentException("Both horizontal ordinates are required");
-            this.coords[0] = domain.normalizeX(this.coords[0], this.coords[1]);
-        }
     }
 
     /**
@@ -68,16 +56,15 @@ abstract public class Position{
         if (dest == null || dest.length < dim) {
             dest = new double[dim];
         }
-        System.arraycopy(this.coords, 0, dest, 0, dim);
+        for (int i = 0; i < dim; i++) {
+            dest[i] = getCoordinate(i);
+        }
         return dest;
     }
 
-
     public abstract int getCoordinateDimension();
 
-    public boolean isEmpty() {
-        return this.coords.length == 0;
-    }
+    public abstract boolean isEmpty();
 
     /**
      * Returns the coordinate at the specified index
@@ -87,8 +74,11 @@ abstract public class Position{
      * @param idx the index of the coordinate (0-based)
      * @return the coordinate in its stored unit, or NaN for an empty position.
      */
-    public double getCoordinate(int idx) {
-        return isEmpty() ? Double.NaN : this.coords[idx];
+    public abstract double getCoordinate(int idx);
+
+    /** The failure of {@link #getCoordinate(int)} for an index outside the dimension of a non-empty position. */
+    static ArrayIndexOutOfBoundsException noSuchCoordinate(int idx, int dimension) {
+        return new ArrayIndexOutOfBoundsException("Index " + idx + " out of bounds for length " + dimension);
     }
 
     /** Compares the runtime class, stored ordinates, and, for non-empty positions, units on all corresponding axes. */
@@ -97,17 +87,36 @@ abstract public class Position{
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         Position other = (Position) o;
-        return Arrays.equals(coords, other.coords) && (isEmpty() || domain.equals(other.domain));
+        boolean empty = isEmpty();
+        if (empty != other.isEmpty()) return false;
+        if (empty) return true;
+        for (int i = 0, dim = getCoordinateDimension(); i < dim; i++) {
+            // NaN equals NaN, and the two signed zeros differ
+            if (Double.doubleToLongBits(getCoordinate(i)) != Double.doubleToLongBits(other.getCoordinate(i))) {
+                return false;
+            }
+        }
+        return domain.equals(other.domain);
     }
 
     @Override
     public int hashCode() {
-        int hash = 31 * getClass().hashCode() + Arrays.hashCode(coords);
-        return isEmpty() ? hash : 31 * hash + domain.hashCode();
+        int ordinates = 1;
+        if (isEmpty()) return 31 * getClass().hashCode() + ordinates;
+        for (int i = 0, dim = getCoordinateDimension(); i < dim; i++) {
+            ordinates = 31 * ordinates + Double.hashCode(getCoordinate(i));
+        }
+        return 31 * (31 * getClass().hashCode() + ordinates) + domain.hashCode();
     }
 
     @Override
     public String toString() {
-        return Arrays.toString(coords);
+        if (isEmpty()) return "[]";
+        StringBuilder text = new StringBuilder("[");
+        for (int i = 0, dim = getCoordinateDimension(); i < dim; i++) {
+            if (i > 0) text.append(", ");
+            text.append(getCoordinate(i));
+        }
+        return text.append(']').toString();
     }
 }

@@ -8,28 +8,36 @@ package org.geolatte.geom;
  */
 public class C3D extends C2D {
 
+    private final double z;
+
     C3D(CoordinateDomain units, double[] coordinates, int offset) {
         super(units, coordinates, offset);
+        this.z = coordinates.length == 0 ? Double.NaN : coordinates[offset + 2];
     }
 
     public C3D() {
         super();
+        this.z = Double.NaN;
     }
 
     public C3D(double x, double y, double z) {
-        super(x, y, z);
+        super(CoordinateDomain.CARTESIAN, x, y);
+        this.z = z;
     }
 
-    protected C3D(double... coords) {
-        super(coords);
-    }
 
     public double getZ() {
-        return getCoordinate(2);
+        return z;
     }
 
     @Override
     public int getCoordinateDimension() {
         return 3;
     }
+
+    @Override
+    public double getCoordinate(int idx) {
+        return idx == 2 ? z : super.getCoordinate(idx);
+    }
+
 }

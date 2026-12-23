@@ -8,11 +8,16 @@ package org.geolatte.geom;
  */
 public class M extends Position {
 
+    private final double value;
+    // the ordinate of a non-empty position may itself be NaN
+    private final boolean empty;
+
     /**
      * Constructs an empty measure position.
      */
     public M() {
-        super();
+        this.value = Double.NaN;
+        this.empty = true;
     }
 
     /**
@@ -21,21 +26,14 @@ public class M extends Position {
      * @param value the measure
      */
     public M(double value) {
-        super(value);
+        this.value = value;
+        this.empty = false;
     }
 
-    /**
-     * Constructs a position from its ordinates.
-     *
-     * @param coords the measure at index zero, or an empty array for an empty position
-     */
-    protected M(double... coords) {
-        super(coords);
-    }
 
     /** @return the measure, or NaN for an empty position */
     public double getValue() {
-        return getCoordinate(0);
+        return value;
     }
 
     @Override
@@ -43,5 +41,16 @@ public class M extends Position {
         return 1;
     }
 
+    @Override
+    public boolean isEmpty() {
+        return empty;
+    }
+
+    @Override
+    public double getCoordinate(int idx) {
+        if (empty) return Double.NaN;
+        if (idx != 0) throw noSuchCoordinate(idx, 1);
+        return value;
+    }
 
 }
