@@ -518,6 +518,12 @@ The class `org.geolatte.geom.Circle` was not used by the library, and its API wa
 `PrecisionModel`. Use `cga.CircularArcLinearizer` to linearize circular arcs, and `cga.Circle` for the circle
 through three positions.
 
+## Visiting positions
+
+Replace `sequence.accept(visitor)` with `sequence.forEach(action)`. An existing
+`visit(Position)` method can be passed as `sequence.forEach(visitor::visit)`
+after removing the `PositionVisitor` interface from the visitor class.
+
 ## Visiting raw coordinate tuples
 
 Replace `sequence.accept(llaVisitor)` with `sequence.forEachCoordinates(action)`.

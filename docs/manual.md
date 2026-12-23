@@ -307,8 +307,8 @@ Topological equality (the same point set, whatever the vertices or their order) 
 ### Visitors
 
 `Geometry.accept(GeometryVisitor)` walks a geometry's structure. A `GeometryVisitor` has a `visit` method for `Point`,
-`LineString`, `Polygon` and geometry collections. To process individual vertices, call `accept(PositionVisitor)` on the
-geometry's `PositionSequence`.
+`LineString`, `Polygon` and geometry collections. To process individual vertices, call `geometry.getPositions().forEach(action)`. The action receives each
+`Position` in sequence order.
 
 ## Creating geometries
 

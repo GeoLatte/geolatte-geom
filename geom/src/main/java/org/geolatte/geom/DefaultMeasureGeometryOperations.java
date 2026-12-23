@@ -111,7 +111,7 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
      */
     @Override
     public <P extends Position & Measured> double minimumMeasure(Geometry<P> geometry) {
-        return createGetExtrMeasureOp(geometry, true).execute();
+        return extremumMeasure(geometry, true);
     }
 
     /**
@@ -119,26 +119,21 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
      */
     @Override
     public <P extends Position & Measured> double maximumMeasure(Geometry<P> geometry) {
-        return createGetExtrMeasureOp(geometry, false).execute();
+        return extremumMeasure(geometry, false);
     }
 
-    private <P extends Position & Measured> GeometryOperation<Double> createGetExtrMeasureOp(final Geometry<P> geometry, final boolean min) {
-        return new GeometryOperation<Double>() {
+    private <P extends Position & Measured> double extremumMeasure(Geometry<P> geometry, boolean minimum) {
+        if (geometry == null) {
+            throw new IllegalArgumentException("Operation expects a non-empty geometry");
+        }
+        if (geometry.isEmpty()) return Double.NaN;
 
-            @Override
-            public Double execute() {
-                if (geometry == null) {
-                    throw new IllegalArgumentException("Operation expects a non-empty geometry");
-                }
-                if (geometry.isEmpty()) {
-                    return Double.NaN;
-                }
-
-                FindExtremumMeasureVisitor<P> visitor = new FindExtremumMeasureVisitor<P>(min);
-                geometry.getPositions().accept(visitor);
-                return visitor.extremum;
-            }
-        };
+        double extremum = minimum ? Double.MAX_VALUE : Double.NEGATIVE_INFINITY;
+        for (P position : geometry.getPositions()) {
+            double measure = position.getM();
+            extremum = minimum ? Math.min(measure, extremum) : Math.max(measure, extremum);
+        }
+        return extremum;
     }
 
     private static class InterpolatingVisitor<P extends C2D & Measured> implements GeometryVisitor<P> {
@@ -226,29 +221,6 @@ public class DefaultMeasureGeometryOperations implements MeasureGeometryOperatio
 
         @Override
         public <G extends Geometry<P>> void visit(AbstractGeometryCollection<P, G> collection) {
-        }
-
-    }
-
-    private static class FindExtremumMeasureVisitor<P extends Position & Measured> implements PositionVisitor<P> {
-
-        final boolean findMinimum;
-        double extremum;
-
-        FindExtremumMeasureVisitor(boolean minimum) {
-            findMinimum = minimum;
-            extremum = minimum ? Double.MAX_VALUE : Double.NEGATIVE_INFINITY;
-        }
-
-        @Override
-        public void visit(P position) {
-            //assume measure value is last component (must be guaranteed by calling method).
-            double m = position.getM();
-            if (findMinimum) {
-                extremum = Math.min( m, extremum );
-            } else {
-                extremum = Math.max( m, extremum );
-            }
         }
 
     }

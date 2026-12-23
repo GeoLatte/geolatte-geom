@@ -117,15 +117,6 @@ public interface PositionSequence<P extends Position> extends Iterable<P> {
     }
 
     /**
-     * Accepts a <code>PositionVisitor</code>.
-     *
-     * <p>This instance will pass the visitor to all of its <code>Position</code>s.</p>
-     *
-     * @param visitor the visitor for this instance's <code>Position</code>s
-     */
-    void accept(PositionVisitor<P> visitor);
-
-    /**
      * Calls {@code action} synchronously for each position in increasing index order.
      * An empty sequence makes no calls. If the action throws, traversal stops and
      * the exception propagates to the caller.

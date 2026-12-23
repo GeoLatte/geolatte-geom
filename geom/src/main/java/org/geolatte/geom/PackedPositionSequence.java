@@ -81,13 +81,6 @@ class PackedPositionSequence<P extends Position> extends AbstractPositionSequenc
         return this.coordinates.length == 0;
     }
 
-    @Override
-    public void accept(PositionVisitor<P> visitor) {
-        for (P p : this) {
-            visitor.visit(p);
-        }
-    }
-
     /**
      * Creates a new <code>PositionSequence</code> with positions in reverse order.
      *

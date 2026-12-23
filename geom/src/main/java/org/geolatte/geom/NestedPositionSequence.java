@@ -143,13 +143,6 @@ class NestedPositionSequence<P extends Position> extends AbstractPositionSequenc
 
 
 
-    @Override
-    public void accept(PositionVisitor<P> visitor) {
-        for (PositionSequence<P> child : children) {
-            child.accept(visitor);
-        }
-    }
-
     /**
      * {@inheritDoc}
      *
