@@ -110,11 +110,9 @@ abstract public class CoordinateSystem<P extends Position> implements Serializab
     }
 
     /**
-     * Returns the position of the specified {@link CoordinateSystemAxis} in this <code>CoordinateSystem</code>,
-     * or -1 if it is not an axis of this instance.
-     *
-     * @param axis
-     * @return
+     * @param axis the axis to look up by value
+     * @return its index in declaration order, or -1 if absent
+     * @see #getComponentIndex(CoordinateSystemAxis)
      */
     public int getAxisIndex(CoordinateSystemAxis axis) {
         int i = 0;
@@ -126,20 +124,42 @@ abstract public class CoordinateSystem<P extends Position> implements Serializab
     }
 
     /**
-     * Return the axis that corresponds to the i-th element in the coordinates for a {@code Position}
-     * in this {@code CoordinateSystem}.
+     * Returns the stored ordinate index for an axis in this system. Component order
+     * is the declaration order sorted by each axis's normal order. For example, M
+     * occupies component 2 in XYM and component 0 in a measure-only system.
      *
-     * @param i the 0-base index for a coordinate
-     * @return the axis
-     * @throws java.lang.IndexOutOfBoundsException if i &gt; getCoordinateDimension() - 1
+     * @param axis a member axis or an equal axis
+     * @return the zero-based index for {@link Position#getCoordinate(int)}
+     * @throws IllegalArgumentException if the axis does not belong to this system
+     */
+    public int getComponentIndex(CoordinateSystemAxis axis) {
+        int declared = getAxisIndex(axis);
+        if (declared < 0) throw new IllegalArgumentException("Axis does not belong to this coordinate system: " + axis);
+        return componentIndex(declared);
+    }
+
+    private int componentIndex(int declared) {
+        int order = axes[declared].getNormalOrder();
+        int rank = 0;
+        for (int i = 0; i < axes.length; i++) {
+            int other = axes[i].getNormalOrder();
+            if (other < order || (other == order && i < declared)) rank++;
+        }
+        return rank;
+    }
+
+    /**
+     * @param i zero-based stored ordinate index
+     * @return the axis at that index in normalized component order
+     * @throws IndexOutOfBoundsException if the index is outside the position layout
+     * @see #getComponentIndex(CoordinateSystemAxis)
      */
     public CoordinateSystemAxis getAxisForComponentIndex(int i) {
-        List<Integer> order = getAxisNormalOrder();
-        int oIdx = order.get(i);
-        for (CoordinateSystemAxis a : axes) {
-            if(a.getAxisDirection().defaultNormalOrder == oIdx) return a;
+        java.util.Objects.checkIndex(i, axes.length);
+        for (int declared = 0; declared < axes.length; declared++) {
+            if (componentIndex(declared) == i) return axes[declared];
         }
-        throw new IllegalStateException(); //if we get this, there is a programming error
+        throw new AssertionError("Missing axis for component " + i);
     }
 
     /**

@@ -133,3 +133,10 @@ and intersection. Both types include their boundaries and retain the CRS when em
 Interpolate M between the closest segment’s endpoints. When its endpoints coincide
 in XY, use the start measure, including when the two measures differ. Equally distant
 candidates retain the existing traversal rule: the last candidate supplies the measure.
+
+## Resolve coordinate axes in their coordinate system
+
+Positions expose named and indexed ordinates. Axis membership belongs to the coordinate system,
+which resolves an equal axis to its rank among the axes present, sorted by normal order.
+Declaration order remains available for CRS metadata. Positions therefore need no CRS reference
+to support axis-based reads.

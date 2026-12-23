@@ -105,7 +105,7 @@ These examples reproduce the original defects. B1–B22 are fixed. `DecimalDegre
 | `FixedSizePositionSequenceBuilder`, `VariableSizePositionSequenceBuilder`, `AbstractPositionSequenceBuilder` | Three classes duplicated packed coordinate storage management. | Consolidated into one packed builder. The fixed-size factory retains its exact-count contract and the variable-size factory grows as needed. |
 | `Point(Point)`, `LineString(LineString)` | Copy constructors for immutable objects. | Removed. The line-to-ring constructor uses the existing positions and CRS and validates the ring. |
 | `Geometry.forceToCrs` (static) and `Geometry.toCrs` (instance) | Two entry points for the same operation. | Retained the instance method with default and explicit fill overloads. |
-| `Position.getCoordinate(axis, crs)` | Deprecated. | Remove in 2.0. |
+| Axis-based position accessors | A position cannot validate CRS membership, and normal order may differ from component index. | Removed both overloads. Resolve axes using the coordinate system’s `getComponentIndex(axis)` and read the position by index. |
 | `Position` constructor | The original constructor contained a dead fill of a zero-length array. | **Done.** Empty positions share a zero-length array. Non-empty horizontal ordinates are validated in their native units. |
 | `GeometryType.CURVE`, `SURFACE` and the commented-out constants | Never used. The `camelCased` field is not final. | Remove them, or model them properly. |
 | `DefaultMeasureGeometryOperations.pntEq` | Unused equality strategy field. | **Partly done.** The field was removed in `c4545bb`. The unused `DecimalDegree` import in `crs/trans/projections/PseudoMercator.java` remains. |

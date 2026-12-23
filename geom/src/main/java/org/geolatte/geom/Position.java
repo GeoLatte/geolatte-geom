@@ -1,8 +1,5 @@
 package org.geolatte.geom;
 
-import org.geolatte.geom.crs.CoordinateReferenceSystem;
-import org.geolatte.geom.crs.CoordinateSystemAxis;
-
 import java.util.Arrays;
 
 /**
@@ -92,29 +89,6 @@ abstract public class Position{
      */
     public double getCoordinate(int idx) {
         return isEmpty() ? Double.NaN : this.coords[idx];
-    }
-
-    /**
-     * Gets the coordinate value for the specified axis
-     *
-     *
-     * @param axis the CoordinateSystemAxis for which to get the coordinate
-     * @return the coordinate value for the specified axis
-     * @throws IllegalArgumentException if the specified axis is not present in the {@code CoordinateReferenceSystem}
-     *                                  of this instance
-     *
-     * @deprecated Use {@code getCoordinate(CoordinateSystemAxis axis)}
-     *
-     */
-    @Deprecated
-    public double getCoordinate(CoordinateSystemAxis axis, CoordinateReferenceSystem<?> crs) {
-        int idx = crs.getAxisIndex(axis);
-        if (idx == -1) throw new IllegalArgumentException("Not an axis of this coordinate reference system.");
-        return getCoordinate(axis.getNormalOrder());
-    }
-
-    public double getCoordinate(CoordinateSystemAxis axis) {
-        return getCoordinate(axis.getNormalOrder());
     }
 
     /** Compares the runtime class, stored ordinates, and, for non-empty positions, units on all corresponding axes. */

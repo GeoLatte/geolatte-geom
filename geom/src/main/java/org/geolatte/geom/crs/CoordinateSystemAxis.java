@@ -107,11 +107,12 @@ abstract public class CoordinateSystemAxis implements Serializable {
     }
 
     /**
-     * Indicates the position for the Axis in the normalized order of axes.
+     * Returns the sort key for this axis in normalized tuple order.
      *
      * <p>The coordinates of {@code Position}s in a specific {@code CoordinateSystem} needs to respect this invariant:
      * if the axes are sorted according to their normalOrder property, then this gives the order in which the corresponding
-     * coordinate elements are stored in the position.</p>
+     * coordinate elements are stored in the position. Use
+     * {@link CoordinateSystem#getComponentIndex(CoordinateSystemAxis)} to resolve the stored index.</p>
      */
     public int getNormalOrder() {
         return normalOrder;

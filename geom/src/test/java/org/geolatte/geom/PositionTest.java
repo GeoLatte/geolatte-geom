@@ -58,17 +58,43 @@ public class PositionTest {
     }
 
     @Test
-    public void testGetCoordinateDimension() {
-        CoordinateReferenceSystem<G2D> crs = new Geographic2DCoordinateReferenceSystem(CrsId.valueOf("EPSG", 1),
-                "test",
-                new EllipsoidalCoordinateSystem2D(CoordinateSystemAxis.mkLatAxis(), CoordinateSystemAxis.mkLonAxis()));
+    public void latitudeFirstSystemResolvesAxesInStoredOrder() {
+        var latitude = CoordinateSystemAxis.mkLatAxis();
+        var longitude = CoordinateSystemAxis.mkLonAxis();
+        var cs = new EllipsoidalCoordinateSystem2D(latitude, longitude);
+        var position = new G2D(5, 50);
+        assertEquals(0, cs.getAxisIndex(latitude));
+        assertEquals(50, position.getCoordinate(cs.getComponentIndex(latitude)), 0);
+        assertEquals(5, position.getCoordinate(cs.getComponentIndex(CoordinateSystemAxis.mkLonAxis())), 0);
+        assertComponentOrder(cs, longitude, latitude);
+        assertThrows(IllegalArgumentException.class, () -> cs.getComponentIndex(CoordinateSystemAxis.mkXAxis()));
+    }
 
-        G2D pos = new G2D(5, 50);
-        double testLon = pos.getCoordinate(CoordinateSystemAxis.mkLonAxis());
-        double testLat = pos.getCoordinate(CoordinateSystemAxis.mkLatAxis());
-        assertEquals(5, testLon, 0.00001);
-        assertEquals(50, testLat, 0.0001);
+    @Test
+    public void onlyPresentAxesCountTowardsComponentIndex() {
+        var x = CoordinateSystemAxis.mkXAxis();
+        var y = CoordinateSystemAxis.mkYAxis();
+        var z = new VerticalStraightLineAxis("Z", Unit.METER);
+        var m = new MeasureStraightLineAxis("M", Unit.METER);
+        assertComponentOrder(new CartesianCoordinateSystem2DM(x, y, m), x, y, m);
+        assertComponentOrder(new CartesianCoordinateSystem3DM(x, y, z, m), x, y, z, m);
+        assertComponentOrder(new OneDimensionCoordinateSystem<>(m, M.class), m);
+        assertComponentOrder(new OneDimensionCoordinateSystem<>(z, V.class), z);
+    }
 
+    @Test
+    public void explicitAxisOrderOverridesDirectionDefault() {
+        var first = new StraightLineAxis("first", CoordinateSystemAxisDirection.NORTH, 0, Unit.METER);
+        var second = new StraightLineAxis("second", CoordinateSystemAxisDirection.NORTH, 1, Unit.METER);
+        assertComponentOrder(new CartesianCoordinateSystem2D(second, first), first, second);
+    }
+
+    private static void assertComponentOrder(CoordinateSystem<?> cs, CoordinateSystemAxis... expected) {
+        for (int i = 0; i < expected.length; i++) {
+            assertSame(expected[i], cs.getAxisForComponentIndex(i));
+            assertEquals(i, cs.getComponentIndex(expected[i]));
+        }
+        assertThrows(IndexOutOfBoundsException.class, () -> cs.getAxisForComponentIndex(-1));
+        assertThrows(IndexOutOfBoundsException.class, () -> cs.getAxisForComponentIndex(expected.length));
     }
 }
-
