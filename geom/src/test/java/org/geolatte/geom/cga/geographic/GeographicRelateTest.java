@@ -373,6 +373,56 @@ public class GeographicRelateTest {
         }
     }
 
+    /**
+     * The rings of one polygon are not tested against each other: where they touch, the nodes of one ring are made
+     * nodes of the others. Here a hole touches the shell in the interior of a meridian edge, at (10, 5), and a second
+     * hole touches the first at (7, 4), with every start vertex of the rings.
+     */
+    @Test
+    public void ringsOfAPolygonThatTouch() {
+        G2D[] shell = {g(0, 0), g(10, 0), g(10, 10), g(0, 10)};
+        G2D[] hole1 = {g(10, 5), g(7, 4), g(7, 6)};
+        G2D[] hole2 = {g(7, 4), g(4, 3), g(5, 5)};
+        String[][] expected = {
+                // the meridian edge, through the touch point with the shell
+                {"FF2101FF2", "LINESTRING(10 2, 10 8)"},
+                // the touch points
+                {"FF20F1FF2", "POINT(10 5)"},
+                {"FF20F1FF2", "POINT(7 4)"},
+                // a triangle in the first hole, with a vertex at the touch point with the shell
+                {"FF2F01212", "POLYGON((10 5, 8 5.2, 8 4.8, 10 5))"},
+                // a line from outside the shell into the first hole, through the touch point
+                {"FF20F1102", "LINESTRING(11 5, 10 5, 8 5)"},
+                // a box over the touch point
+                {"212101212", "POLYGON((9 4, 11 4, 11 6, 9 6, 9 4))"},
+                // points in the second hole and in the interior
+                {"FF2FF10F2", "POINT(5.3 4)"},
+                {"0F2FF1FF2", "POINT(9 7)"}};
+        for (int s = 0; s < shell.length; s++) {
+            for (int h = 0; h < 3; h++) {
+                Polygon<G2D> p = new Polygon<>(new LinearRing[]{closed(shell, s), closed(hole1, h),
+                        closed(hole2, (h + 1) % 3)});
+                assertTrue(GeographicValidity.isValid(p));
+                for (String[] e : expected) {
+                    Geometry<G2D> b = wkt(e[1]);
+                    assertEquals(e[1] + " against rotation " + s + ", " + h, e[0], checked(p, b).toString());
+                }
+            }
+        }
+    }
+
+    // the closed ring through the positions, starting at position k
+    private static LinearRing<G2D> closed(G2D[] positions, int k) {
+        G2D[] r = new G2D[positions.length + 1];
+        for (int i = 0; i <= positions.length; i++) r[i] = positions[(i + k) % positions.length];
+        return ring(WGS84, r);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Geometry<G2D> wkt(String wkt) {
+        return (Geometry<G2D>) org.geolatte.geom.codec.Wkt.fromWkt(wkt, WGS84);
+    }
+
     @Test
     public void threeEdgesCrossAtThePole() {
         // the planes y = 0, x = 0 and x = y: their edges pass over the north pole, which is a vertex of none

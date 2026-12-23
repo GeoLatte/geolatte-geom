@@ -333,6 +333,153 @@ public final class EllipsoidPredicates {
         return -s1 * s2 * sign;
     }
 
+    /**
+     * The order of positions and crossing points along one edge a-b, as {@code compareAlong} decides it, for many
+     * comparisons along the same edge: what depends on a single position or crossing (the normal of the crossing edge
+     * and the side of a from it) is computed once, in {@link #position} and {@link #crossing}. {@link #compare} makes
+     * the comparisons of {@code compareAlong}, with the same filters and the same exact stages.
+     *
+     * <p>Each point also has a key: an interval [{@link Point#lo()}, {@link Point#hi()}] that contains k(x), a
+     * function of its place that increases strictly from a to b. Two points whose keys do not overlap are in the
+     * order of their keys; points at the same place have overlapping keys. k is the pseudo-angle
+     * 1 &minus; C / (|C| + S) of the coordinates C = x&middot;a and S = x&middot;t of the point x in the plane of the
+     * edge, with t = n &times; a and n = a &times; b. For x after a, at an angle &theta; &lt; &pi;, these are
+     * |x||a| cos &theta; and |x||t| sin &theta; &gt; 0, and the pseudo-angle increases with the angle of (C, S),
+     * which increases with &theta;: the positive factors |x|, |a| and |t| do not change the order of directions in
+     * the upper half plane.</p>
+     */
+    public static final class EdgeOrder {
+
+        // the absolute error of the pseudo-angle in floating point is below 4u (see key)
+        private static final double KEY_WIDENING = 0x1p-48;
+
+        private final NVector a, b;
+        private final Interval[] n, t;
+        private final Interval nn;
+
+        /**
+         * @throws IllegalArgumentException if a and b coincide or are antipodal
+         */
+        public EdgeOrder(NVector a, NVector b) {
+            checkEdge(a, b);
+            this.a = a;
+            this.b = b;
+            this.n = crossI(a, b);
+            this.nn = dotI(n, n);
+            this.t = crossI(n, a.enclosure());
+        }
+
+        /**
+         * A position or a crossing point along the edge
+         */
+        public static final class Point {
+            final NVector p;           // a position, or null
+            final NVector c, d;        // the crossing edge
+            final int sign;            // of the crossing point sign (n x m)
+            final Interval[] m;        // c x d
+            final Interval mn;         // m.n
+            private double lo, hi;     // the key
+
+            private Point(NVector p, NVector c, NVector d, int sign, Interval[] m, Interval mn) {
+                this.p = p;
+                this.c = c;
+                this.d = d;
+                this.sign = sign;
+                this.m = m;
+                this.mn = mn;
+            }
+
+            /** The lower bound of the key: if {@code x.hi() < y.lo()}, x comes before y. */
+            public double lo() {
+                return lo;
+            }
+
+            /** The upper bound of the key. */
+            public double hi() {
+                return hi;
+            }
+        }
+
+        /**
+         * @return the position p, projected onto the great ellipse of the edge; its key is valid if the projection
+         * lies on the edge, after a
+         */
+        public Point position(NVector p) {
+            Point x = new Point(p, null, null, 0, null, null);
+            key(x, dotI(p, a.enclosure()), dotI(p, t));
+            return x;
+        }
+
+        /**
+         * @return the crossing point of the edge with the edge c-d
+         * @throws IllegalArgumentException if the edges are degenerate, or do not cross
+         */
+        public Point crossing(NVector c, NVector d) {
+            Interval[] m = crossI(c, d);
+            int sign = crossingSign(a, b, c, d);
+            Point x = new Point(null, c, d, sign, m, dotI(m, n));
+            // the crossing point is sign (n x m)
+            Interval[] v = crossI(n, m);
+            Interval cs = dotI(a, v), ss = dotI(v, t);
+            key(x, sign > 0 ? cs : cs.negate(), sign > 0 ? ss : ss.negate());
+            return x;
+        }
+
+        // The key from enclosures of C and S. If S > 0 throughout, the pseudo-angle k(C, S) = 1 - C / (|C| + S)
+        // decreases with C, and increases with S for C > 0 and decreases with it for C < 0 (k = 1 for C = 0): its
+        // extremes over the box are at the corners chosen here. In floating point, |C| + S and the quotient q, with
+        // |q| <= 1, have relative errors of at most u, so q is within 2.0001u of the exact quotient, and 1 - q
+        // within u |1 - q| <= 2.0001u more. Without S > 0, or near underflow, the key is [0, 2], which contains
+        // every value.
+        private static void key(Point x, Interval cs, Interval ss) {
+            x.lo = keyLo(cs.lo(), cs.hi(), ss.lo(), ss.hi());
+            x.hi = keyHi(cs.lo(), cs.hi(), ss.lo(), ss.hi());
+        }
+
+        // the lower and upper bounds of the key for C in [c0, c1] and S in [s0, s1]
+        static double keyLo(double c0, double c1, double s0, double s1) {
+            return bounded(c0, c1, s0, s1) ? pseudoAngle(c1, c1 > 0 ? s0 : s1) - KEY_WIDENING : 0;
+        }
+
+        static double keyHi(double c0, double c1, double s0, double s1) {
+            return bounded(c0, c1, s0, s1) ? pseudoAngle(c0, c0 > 0 ? s1 : s0) + KEY_WIDENING : 2;
+        }
+
+        private static boolean bounded(double c0, double c1, double s0, double s1) {
+            return s0 > 0 && Math.abs(c0) + s0 >= 0x1p-1000 && Math.abs(c1) + s0 >= 0x1p-1000
+                    && Double.isFinite(c0 + c1 + s1);
+        }
+
+        private static double pseudoAngle(double c, double s) {
+            return 1 - c / (Math.abs(c) + s);
+        }
+
+        /**
+         * @return -1, 0 or 1 if x comes before, at the same place as, or after y, from a in the direction of b
+         */
+        public int compare(Point x, Point y) {
+            if (x.p != null && y.p != null) return -crossDotSign(x.p, y.p, a, b);
+            if (x.p != null) return compareToCrossing(x.p, y);
+            if (y.p != null) return -compareToCrossing(y.p, x);
+            // as compareAlong(a, b, c, d, e, f)
+            int sign = dotI(n, crossI(x.m, y.m)).signum();
+            if (sign == Interval.UNDECIDED) {
+                sign = dot(cross(a, b), cross(cross(x.c, x.d), cross(y.c, y.d))).signum();
+            }
+            return -x.sign * y.sign * sign;
+        }
+
+        // as compareAlong(a, b, p, c, d)
+        private int compareToCrossing(NVector p, Point x) {
+            int sign = dotI(p, x.m).mul(nn).sub(x.mn.mul(dotI(p, n))).signum();
+            if (sign == Interval.UNDECIDED) {
+                Summation[] ne = cross(a, b), me = cross(x.c, x.d);
+                sign = diff(mul(dot(p, me), dot(ne, ne)), mul(dot(me, ne), dot(p, ne))).signum();
+            }
+            return -x.sign * sign;
+        }
+    }
+
     // the sign s for which s (a x b) x (c x d) is the crossing point of the edges
     private static int crossingSign(NVector a, NVector b, NVector c, NVector d) {
         if (edgeIntersection(a, b, c, d) != SegmentIntersection.CROSSING) {

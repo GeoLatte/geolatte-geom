@@ -1,7 +1,9 @@
 # Geographic relate and validity
 
 *Design note for phase G4 of [`geographic-operations.md`](geographic-operations.md), 2 December 2026. Timings
-measured again on 23 December 2026 (§9).*
+measured again on 23 December 2026 (§9). Also on 23 December 2026: the rings of one polygon are no longer tested
+against each other (§5, step 1), and the nodes along a segment are sorted by keys (step 2), which brings relate of
+large polygons from 22× to 3× the planar engine.*
 
 This note covers the exact topological operations on geographic geometries: point location, the DE-9IM relate
 engine and the named predicates, validity, simplicity and boundary, and the PostGIS orientation helper. All
@@ -93,10 +95,27 @@ The reference is only used when a connected component of the relate graph is not
    segments of a chain only count when they overlap.
    - **Edge boxes** are padded by the sagitta bound chord²/4. An arc can bulge beyond its endpoints, toward a pole
      or across the antimeridian, and the padding covers that.
+   - **The rings of one polygon are not tested against each other,** as in the planar engine. Their segments form
+     a group in the tree, and the self-join skips pairs within a group, a whole pair of nodes at a time when all
+     items below them are in the group. For a single polygon the self-join does nothing. This relies on the
+     polygons being valid, which relate and the overlay require: each ring is simple, and two rings meet at most in
+     single points where they do not cross. Two arcs of different great ellipses that share a point inside both
+     cross there, so such a point is a vertex of one of the rings. For invalid polygons the matrix is undefined, as
+     in the planar engine: crossings of two rings of one polygon, or of a ring with itself, are not found.
+   - **Closing step.** Every node must be a node of every chain through it: the stars and the walks of the
+     labelling rely on it. The contacts still give this for every node, except a node at a vertex of a ring R where
+     another ring of the polygon of R passes. For a node at a vertex of a chain C that is not such a ring, every
+     ring through it met C. For a crossing of segments of chains C and D, which are not both rings of one polygon
+     (they were tested), say C is not a ring of P: then every ring of P through the crossing met C, and its node
+     merges with this one along C (step 2). So `closeRings` looks up, for each node at a vertex of a ring of a
+     polygon with more than one ring, the other rings of that polygon at that position, as a contact would have.
+     It only makes nodes at positions it looks up, so one pass suffices.
 2. **Nodes.** These are vertices, crossing points and isolated points. They are merged with union-find:
    - positions that are the same position;
    - incidences on one segment that compare equal with `compareAlong`. Crossings are ordered without being
-     constructed (kernel §2.4), so three edges that cross at one point merge into one node.
+     constructed (kernel §2.4), so three edges that cross at one point merge into one node. The incidences of a
+     segment are sorted by keys that enclose a function of their place along it (`EdgeOrder`, kernel §2.4); only
+     runs of overlapping keys, among them all incidences at one place, are compared exactly.
 3. **Edges.** Each chain is cut at its nodes. Shared pieces of overlapping segments are keyed by their pair of nodes
    and carry the line and ring deltas of both operands.
 4. **Stars.** The ends at a node are sorted counterclockwise, depending on the node:
@@ -228,22 +247,35 @@ lower of two runs; measured on 23 December 2026, after positions as exact produc
 (G14). The polygons are circles of radius 10° with 1 % noise, offset by (5°, 3°). The figures of 2 December, after
 the kernel shortcuts of kernel note §3.2, were means of 10 runs):
 
-| Case | Geographic | Planar | Geographic, 2 December |
-|---|---|---|---|
-| relate, two overlapping polygons of 1 000 vertices | 1.4 ms | 0.96 ms | 1.9 ms |
-| relate, 10 000 vertices | 6.1 ms | 0.90 ms | 7.6 ms |
-| relate, 100 000 vertices | 173 ms | 7.8 ms | 174 ms |
-| isValid, 100 000 vertices | 66 ms | 46 ms | 70 ms |
-| relate, 10 000 points against a 10 000-vertex polygon | 5.6 ms | 8.0 ms | 7.5 ms |
-| relate, 2 000 small polygons against 10 000 points | 17 ms | 99 ms | 20 ms |
+| Case | Geographic | Planar | Earlier on 23 December | Geographic, 2 December |
+|---|---|---|---|---|
+| relate, two overlapping polygons of 1 000 vertices | 0.77 ms | 0.95 ms | 1.4 ms | 1.9 ms |
+| relate, 10 000 vertices | 1.9 ms | 1.0 ms | 6.1 ms | 7.6 ms |
+| relate, 100 000 vertices | 23 ms | 7.7 ms | 173 ms | 174 ms |
+| isValid, 10 000 vertices | 3.1 ms | 1.1 ms | | |
+| isValid, 100 000 vertices | 65 ms | 45 ms | 66 ms | 70 ms |
+| relate, 10 000 points against a 10 000-vertex polygon | 3.2 ms | 7.1 ms | 5.6 ms | 7.5 ms |
+| relate, 2 000 small polygons against 10 000 points | 13 ms | 99 ms | 17 ms | 20 ms |
 
-The gap for large polygons comes from the self-join: 22× the planar engine at 100,000 vertices. The planar engine
-pairs monotone chains, whose segments can only meet at shared vertices. The geographic engine pairs single
-segments. A geodesic analogue is a follow-up item (§10).
+The third column is from before two changes made later that day: the rings of one polygon are no longer tested
+against each other (§5, step 1), and the incidences along a segment are sorted by keys (step 2).
+- **The self-join** of each polygon with itself took 70 % of relate at 100,000 vertices. The noise is 160 times the
+  vertex spacing, so the box of an edge met those of 15 others on average: 1.53 million pairs, which met only at
+  their shared vertices. The planar engine does not test the rings of one polygon against each other either.
+  Skipping the test brought relate at 100,000 vertices from 173 ms to 34 ms.
+- **The sort along segments** then took about half of what remained: each comparison computed the normals of the
+  crossing edges again in interval arithmetic. `EdgeOrder` computes them once per incidence, with a key; no two
+  keys overlapped, so no exact comparison was needed (23 ms).
+- **What remains** at 100,000 vertices, from a profile: the conversion of the input 21 %, the box trees 22 %, the
+  keys along segments 30 % (about 0.7 µs per crossing), the join of A with B 7 %, edges and stars 4 %, labelling
+  13 %.
+- **isValid** must test the rings of one polygon against each other, so it still pairs single segments: 1.4× the
+  planar engine at 100,000 vertices, 2.8× at 10,000. The planar engine pairs monotone chains there.
 
 ## 10. Open items
 
 - **Monotone chains on the sphere:** runs of edges that provably meet only at their shared vertices. The criterion,
   with its proof, is still to be derived; a run within one octant of the normals, monotone in two coordinates, is a
-  candidate. This is needed for large polygons; see the benchmark above.
+  candidate. Since relate no longer tests the rings of one polygon against each other, chains would only shorten
+  the join of A with B (7 % of relate at 100,000 vertices) and the self-join of `isValid` (§9). Not planned.
 - **Static filters** for `crossDotSign` and the degree-8 expressions, if G6 profiles show them.

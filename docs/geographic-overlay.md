@@ -408,36 +408,44 @@ benchmark shapes, before and after).
 
 **Against the planar overlay** (measured on 23 December 2026, on the shapes of G6; best of 20 runs after warm-up,
 5 at 100,000 vertices, the lower of two runs). `Summation` multiplies two sums as integers since that day
-([`geographic-buffer.md`](geographic-buffer.md), §6); the figures include it. The geographic overlay is compared with the planar `Overlay` on the
-same coordinates, read as planar, and with geographic relate. The figures of G6, before the selection on the exact
-arrangement, are given in brackets.
+([`geographic-buffer.md`](geographic-buffer.md), §6), and the arrangement no longer tests the rings of one polygon
+against each other and sorts along segments by keys ([`geographic-relate.md`](geographic-relate.md), §9); the
+figures include both. The geographic overlay is compared with the planar `Overlay` on the same coordinates, read
+as planar, and with geographic relate. The figures of G6, before the selection on the exact arrangement, are given
+in brackets.
 
 **Two wavy polygons** (radius 10°, a 3 % wave of 17 periods, noise of the order of the vertex spacing), offset by
 (3°, 1°). They cross twice.
 
 | Vertices per polygon | intersection | union | planar intersection | planar union | relate |
 |---|---|---|---|---|---|
-| 1,000 | 2.7 ms (3.9) | 2.0 ms (2.7) | 2.5 ms | 1.3 ms | 0.3 ms |
-| 10,000 | 11 ms (20) | 13 ms (21) | 7.5 ms | 7.7 ms | 3.6 ms |
-| 100,000 | 141 ms (240–250) | 167 ms (270–290) | 118 ms | 116 ms | 44 ms |
+| 1,000 | 2.6 ms (3.9) | 1.9 ms (2.7) | 2.5 ms | 1.3 ms | 0.2 ms |
+| 10,000 | 9.2 ms (20) | 11 ms (21) | 7.5 ms | 7.7 ms | 1.2 ms |
+| 100,000 | 116 ms (240–250) | 147 ms (270–290) | 118 ms | 116 ms | 13 ms |
 
 **Two concentric wavy polygons** (a 1 % wave of n/20 and n/20 + 1 periods). They cross every 10 vertices.
 
 | Vertices per polygon | Crossings | intersection | union | planar intersection | planar union | relate |
 |---|---|---|---|---|---|---|
-| 1,000 | 102 | 3.8 ms (5.9) | 2.6 ms (4.2) | 2.5 ms | 1.4 ms | 0.6 ms |
-| 10,000 | 1,002 | 22 ms (42) | 22 ms (42) | 12 ms | 12 ms | 7.7 ms |
-| 100,000 | 10,000 | 376 ms (600) | 375 ms (620) | 305 ms | 305 ms | 119 ms |
+| 1,000 | 102 | 3.3 ms (5.9) | 2.3 ms (4.2) | 2.5 ms | 1.4 ms | 0.3 ms |
+| 10,000 | 1,002 | 18 ms (42) | 18 ms (42) | 12 ms | 12 ms | 3.6 ms |
+| 100,000 | 10,000 | 326 ms (600) | 330 ms (620) | 305 ms | 305 ms | 67 ms |
 
-**Many polygons:** a multipolygon of 10,000 squares and a polygon of 1,000 vertices: 67 ms (90), against 55 ms
+**Many polygons:** a multipolygon of 10,000 squares and a polygon of 1,000 vertices: 65 ms (90), against 55 ms
 planar.
 
+The planar figures are from the first measurement of that day; the planar code did not change, and the later
+runs gave the same figures within their noise.
+
 Analysis:
-- The geographic overlay costs 1.1–1.7× the planar one with few crossings, and 1.2–1.9× with many. At G6 it was
-  1.3–2× and 2–3×. Before the integer products of sums, on the same day, it was 1.0–1.7× and 1.4–2.1×: the
-  concentric polygons took 447 and 433 ms at 100,000 vertices, the wavy union 182 ms and the squares 77 ms.
+- The geographic overlay costs 1.0–1.5× the planar one with few crossings, and 1.1–1.6× with many. At G6 it was
+  1.3–2× and 2–3×. Earlier on the same day, before the integer products of sums, it was 1.0–1.7× and 1.4–2.1×:
+  the concentric polygons took 447 and 433 ms at 100,000 vertices, the wavy union 182 ms and the squares 77 ms.
+  With the integer products and before the changes to the arrangement it was 1.1–1.7× and 1.2–1.9×: 376 and
+  375 ms, 167 ms and 67 ms.
 - The snap rounding of the selected arcs takes the largest share. In a profile of the union at 100,000 vertices,
-  taken before the integer products of sums:
+  taken before the integer products of sums and the changes to the arrangement, which now costs about half as
+  much:
 
   | Phase | Two crossings | 10,000 crossings |
   |---|---|---|

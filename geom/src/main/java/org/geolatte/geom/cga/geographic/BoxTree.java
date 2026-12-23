@@ -33,6 +33,9 @@ import java.util.function.IntConsumer;
  *
  * <p>The boxes are conservative: every direction of an edge lies in its box. They only filter candidates for the
  * exact predicates, so their accuracy only affects the speed.</p>
+ *
+ * <p>Items may belong to groups, whose pairs {@link #selfJoin} does not report: each node records the group of its
+ * items, if they all have the same one, so that pairs of nodes within one group are skipped as a whole.</p>
  */
 final class BoxTree {
 
@@ -44,6 +47,12 @@ final class BoxTree {
     private final int[] ids;           // the original index of each item at level 0
     private final double[] root = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
             Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+    // per level, the group of each node: that of all its items, or NONE; null without groups
+    private final int[][] groups;
+    private final int rootGroup;
+
+    /** The group of an item that is in none, and of a node whose items are not all in one group. */
+    static final int NONE = -1;
 
     interface PairConsumer {
         /**
@@ -56,28 +65,66 @@ final class BoxTree {
      * @param boxes 6 values per item: min x, y, z, max x, y, z
      */
     BoxTree(double[] boxes) {
+        this(boxes, null);
+    }
+
+    /**
+     * @param boxes      6 values per item: min x, y, z, max x, y, z
+     * @param itemGroups per item, its group (at least 0) or {@link #NONE}; null if no item is in a group
+     */
+    BoxTree(double[] boxes, int[] itemGroups) {
         int n = boxes.length / 6;
         ids = curveOrder(boxes, n);
         double[] level = new double[6 * n];
         for (int i = 0; i < n; i++) System.arraycopy(boxes, 6 * ids[i], level, 6 * i, 6);
+        int[] group = null;
+        if (itemGroups != null) {
+            group = new int[n];
+            for (int i = 0; i < n; i++) group[i] = itemGroups[ids[i]];
+        }
         List<double[]> result = new ArrayList<>();
+        List<int[]> groupLevels = new ArrayList<>();
         result.add(level);
+        groupLevels.add(group);
         int count = n;
         while (count > NODE_CAPACITY) {
             int parents = (count + NODE_CAPACITY - 1) / NODE_CAPACITY;
             double[] up = new double[6 * parents];
+            int[] upGroup = group == null ? null : new int[parents];
             for (int p = 0; p < parents; p++) {
                 reset(up, 6 * p);
-                for (int c = p * NODE_CAPACITY; c < Math.min(count, (p + 1) * NODE_CAPACITY); c++) {
-                    include(up, 6 * p, level, 6 * c);
-                }
+                int from = p * NODE_CAPACITY, to = Math.min(count, (p + 1) * NODE_CAPACITY);
+                for (int c = from; c < to; c++) include(up, 6 * p, level, 6 * c);
+                if (group != null) upGroup[p] = common(group, from, to);
             }
             result.add(up);
+            groupLevels.add(upGroup);
             level = up;
+            group = upGroup;
             count = parents;
         }
         levels = result.toArray(new double[0][]);
         for (int c = 0; c < count; c++) include(root, 0, level, 6 * c);
+        groups = itemGroups == null ? null : groupLevels.toArray(new int[0][]);
+        rootGroup = group == null || count == 0 ? NONE : common(group, 0, count);
+    }
+
+    // the group of nodes from to to - 1, if they all have the same one, else NONE
+    private static int common(int[] group, int from, int to) {
+        int g = group[from];
+        for (int c = from + 1; c < to && g != NONE; c++) if (group[c] != g) g = NONE;
+        return g;
+    }
+
+    // do nodes a and b at the level have the same group?
+    private boolean sameGroup(int level, int a, int b) {
+        int g = groups[level][a];
+        return g != NONE && g == groups[level][b];
+    }
+
+    // are all items below node a at the level in one group?
+    private boolean grouped(int level, int a) {
+        return groups[level][a] != NONE;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -206,10 +253,13 @@ final class BoxTree {
     }
 
     /**
-     * Calls the action once for each (unordered) pair of different items whose boxes meet, until it returns true
+     * Calls the action once for each (unordered) pair of different items whose boxes meet, and that are not in the
+     * same group, until it returns true
      */
     void selfJoin(PairConsumer action) {
-        if (ids.length > 0) selfJoin(levels.length, 0, 0, action);
+        if (ids.length == 0) return;
+        if (groups == null) selfJoin(levels.length, 0, 0, action);
+        else if (rootGroup == NONE) groupedSelfJoin(levels.length, 0, 0, action);
     }
 
     // pairs below nodes i and j (i <= j) at the level, whose boxes meet; the level above the top is the root
@@ -232,6 +282,34 @@ final class BoxTree {
             for (int a = iFrom; a < iTo; a++) {
                 for (int b = jFrom; b < jTo; b++) {
                     if (intersects(boxes, 6 * a, boxes, 6 * b) && selfJoin(child, a, b, action)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // as selfJoin, without the pairs of nodes whose items are all in one group
+    private boolean groupedSelfJoin(int level, int i, int j, PairConsumer action) {
+        if (level == 0) return i != j && !sameGroup(0, i, j) && action.accept(ids[i], ids[j]);
+        int child = level - 1;
+        double[] boxes = levels[child];
+        int count = boxes.length / 6;
+        boolean top = level == levels.length;
+        int iFrom = top ? 0 : i * NODE_CAPACITY, iTo = top ? count : Math.min(iFrom + NODE_CAPACITY, count);
+        if (i == j) {
+            for (int a = iFrom; a < iTo; a++) {
+                if (!grouped(child, a) && groupedSelfJoin(child, a, a, action)) return true;
+                for (int b = a + 1; b < iTo; b++) {
+                    if (intersects(boxes, 6 * a, boxes, 6 * b) && !sameGroup(child, a, b)
+                            && groupedSelfJoin(child, a, b, action)) return true;
+                }
+            }
+        } else {
+            int jFrom = j * NODE_CAPACITY, jTo = Math.min(jFrom + NODE_CAPACITY, count);
+            for (int a = iFrom; a < iTo; a++) {
+                for (int b = jFrom; b < jTo; b++) {
+                    if (intersects(boxes, 6 * a, boxes, 6 * b) && !sameGroup(child, a, b)
+                            && groupedSelfJoin(child, a, b, action)) return true;
                 }
             }
         }

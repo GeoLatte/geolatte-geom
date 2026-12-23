@@ -336,6 +336,139 @@ public class EllipsoidPredicatesTest {
         assertThrows(IllegalArgumentException.class, () -> compareAlong(a, b, v(15, 3), v(100, 1), v(100, -1)));
     }
 
+    /**
+     * EdgeOrder compares as compareAlong, and its keys order the points: disjoint keys are in the order of the
+     * points, and points at the same place have overlapping keys. The edges are on the equator, on a meridian and
+     * in general position; the points are crossings with edges through a few common points (several crossings at
+     * the same place), crossings in general position, and positions on the edge.
+     */
+    @Test
+    public void edgeOrderComparesAsCompareAlong() {
+        SplittableRandom random = new SplittableRandom(23);
+        for (int k = 0; k < 300; k++) {
+            NVector a, b;
+            int kind = k % 3;
+            if (kind == 0) {
+                double lon = random.nextDouble(-170, 0);
+                a = v(lon, 0);
+                b = v(lon + random.nextDouble(1e-6, 170), 0);
+            } else if (kind == 1) {
+                double lon = random.nextDouble(-180, 180), lat = random.nextDouble(-80, 70);
+                a = v(lon, lat);
+                b = v(lon, lat + random.nextDouble(1e-6, 89.9 - lat));
+            } else {
+                a = v(random.nextDouble(-180, 180), random.nextDouble(-80, 80));
+                double scale = Math.pow(10, random.nextDouble(-6, 1.5));
+                b = v(a.getLon() + scale * random.nextDouble(-1, 1), clamp(a.getLat() + scale * random.nextDouble(-1, 1)));
+                if (samePosition(a, b) || antipodal(a, b)) continue;
+            }
+            EdgeOrder order = new EdgeOrder(a, b);
+            List<EdgeOrder.Point> points = new ArrayList<>();
+            List<String> labels = new ArrayList<>();
+            List<NVector[]> crossings = new ArrayList<>();
+            List<NVector> positions = new ArrayList<>();
+            // exact points on the equator or the meridian: positions, and the ends of edges across them
+            int common = kind < 2 ? 1 + random.nextInt(4) : 0;
+            for (int c = 0; c < common; c++) {
+                double f = random.nextDouble(0.01, 0.99);
+                NVector p = kind == 0 ? v(a.getLon() + f * (b.getLon() - a.getLon()), 0)
+                        : v(a.getLon(), a.getLat() + f * (b.getLat() - a.getLat()));
+                positions.add(p);
+                for (int e = 0; e < 1 + random.nextInt(4); e++) {
+                    double d = Math.pow(10, random.nextDouble(-7, 0)), angle = random.nextDouble(0.1, Math.PI - 0.1);
+                    // an edge through p, from one side of the edge a-b to the other, along a meridian or a slope
+                    NVector c1, c2;
+                    if (kind == 0) {
+                        double dl = e == 0 ? 0 : d * Math.cos(angle);
+                        c1 = v(p.getLon() - dl, -d * Math.sin(angle));
+                        c2 = v(p.getLon() + dl, d * Math.sin(angle));
+                    } else {
+                        c1 = v(p.getLon() - d, p.getLat());
+                        c2 = v(p.getLon() + d, p.getLat());
+                    }
+                    if (edgeIntersection(a, b, c1, c2) == CROSSING) crossings.add(new NVector[]{c1, c2});
+                }
+            }
+            // crossings in general position
+            for (int c = 0; c < 6; c++) {
+                double f = random.nextDouble(0.02, 0.98), d = Math.pow(10, random.nextDouble(-8, 0.5));
+                NVector m = v(a.getLon() + f * (b.getLon() - a.getLon()), clamp(a.getLat() + f * (b.getLat() - a.getLat())));
+                NVector c1 = v(m.getLon() + d * random.nextDouble(-1, 1), clamp(m.getLat() + d * random.nextDouble(-1, 1)));
+                NVector c2 = v(2 * m.getLon() - c1.getLon(), clamp(2 * m.getLat() - c1.getLat()));
+                if (!samePosition(c1, c2) && edgeIntersection(a, b, c1, c2) == CROSSING) crossings.add(new NVector[]{c1, c2});
+            }
+            for (NVector p : positions) {
+                points.add(order.position(p));
+                labels.add("p");
+            }
+            for (NVector[] c : crossings) {
+                points.add(order.crossing(c[0], c[1]));
+                labels.add("x");
+            }
+            for (int i = 0; i < points.size(); i++) {
+                for (int j = 0; j < points.size(); j++) {
+                    EdgeOrder.Point x = points.get(i), y = points.get(j);
+                    int expected;
+                    if (i < positions.size() && j < positions.size()) {
+                        expected = compareAlong(a, b, positions.get(i), positions.get(j));
+                    } else if (i < positions.size()) {
+                        NVector[] c = crossings.get(j - positions.size());
+                        expected = compareAlong(a, b, positions.get(i), c[0], c[1]);
+                    } else if (j < positions.size()) {
+                        NVector[] c = crossings.get(i - positions.size());
+                        expected = -compareAlong(a, b, positions.get(j), c[0], c[1]);
+                    } else {
+                        NVector[] c = crossings.get(i - positions.size()), e = crossings.get(j - positions.size());
+                        expected = compareAlong(a, b, c[0], c[1], e[0], e[1]);
+                    }
+                    String where = labels.get(i) + i + " " + labels.get(j) + j + " on " + a + " - " + b;
+                    assertEquals(where, expected, order.compare(x, y));
+                    if (x.hi() < y.lo()) assertEquals(where, -1, expected);
+                    if (expected == 0) assertTrue(where, x.lo() <= y.hi() && y.lo() <= x.hi());
+                    assertTrue(where, x.lo() <= x.hi());
+                }
+                // the keys decide: they are narrow (a key without bounds is [0, 2])
+                assertTrue(labels.get(i) + i + " on " + a + " - " + b, points.get(i).hi() - points.get(i).lo() < 1e-12);
+            }
+        }
+    }
+
+    /**
+     * The key bounds contain the pseudo-angle 1 - C / (|C| + S) of every point of the box, computed exactly; without
+     * S > 0 they are [0, 2].
+     */
+    @Test
+    public void edgeOrderKeysEncloseThePseudoAngle() {
+        SplittableRandom random = new SplittableRandom(29);
+        java.math.MathContext mc = new java.math.MathContext(60);
+        for (int k = 0; k < 20000; k++) {
+            double scale = Math.pow(2, random.nextInt(-600, 600));
+            double c0 = scale * random.nextDouble(-2, 2), c1 = c0 + scale * random.nextDouble() * (k % 2 == 0 ? 1 : 1e-12);
+            double s0 = scale * random.nextDouble(k % 7 == 0 ? -0.5 : 0, 2), s1 = s0 + scale * random.nextDouble();
+            double lo = EdgeOrder.keyLo(c0, c1, s0, s1), hi = EdgeOrder.keyHi(c0, c1, s0, s1);
+            if (!(s0 > 0)) {
+                assertEquals(0, lo, 0);
+                assertEquals(2, hi, 0);
+                continue;
+            }
+            for (int i = 0; i < 4; i++) {
+                // the corners, and points inside
+                double c = i == 0 ? c0 : i == 1 ? c1 : c0 + random.nextDouble() * (c1 - c0);
+                double s = i == 0 ? s1 : i == 1 ? s0 : s0 + random.nextDouble() * (s1 - s0);
+                c = Math.min(Math.max(c, c0), c1);
+                s = Math.min(Math.max(s, s0), s1);
+                BigDecimal bc = new BigDecimal(c), bs = new BigDecimal(s);
+                BigDecimal key = BigDecimal.ONE.subtract(bc.divide(bc.abs().add(bs), mc));
+                assertTrue(key + " below " + lo, new BigDecimal(lo).compareTo(key) <= 0);
+                assertTrue(key + " above " + hi, new BigDecimal(hi).compareTo(key) >= 0);
+            }
+        }
+    }
+
+    private static double clamp(double lat) {
+        return Math.max(-89.9, Math.min(89.9, lat));
+    }
+
     @Test
     public void alongMatchesBigDecimal() {
         SplittableRandom rnd = new SplittableRandom(4);

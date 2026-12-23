@@ -22,6 +22,7 @@ package org.geolatte.geom.cga.geographic;
 
 import org.geolatte.geom.SegmentIntersection;
 import org.geolatte.geom.cga.IntersectionMatrix;
+import org.geolatte.geom.cga.geographic.exact.EllipsoidPredicates.EdgeOrder;
 import org.geolatte.geom.curve.HilbertCurve;
 
 import java.util.*;
@@ -87,6 +88,7 @@ final class GeographicRelateComputer {
         this.keepSources = sources;
         findContacts();
         addRequiredNodes();
+        closeRings();
         mergeAlongSegments();
         for (int g = 0; g < 2; g++) {
             for (ChainData c : operands[g].chains) buildEdges(c);
@@ -121,6 +123,7 @@ final class GeographicRelateComputer {
         final int[] offsets;          // the item of the first segment of each chain
         final BoxTree tree;
         final Seg[] pointSegs;
+        final int[] ringsPerPolygon;
         private Reference reference;
 
         Operand(int geom, GeographicElements elements) {
@@ -138,13 +141,23 @@ final class GeographicRelateComputer {
                 items += c.segments();
             }
             double[] boxes = new double[6 * items];
+            // the segments of the rings of a polygon form a group: they need not be tested against each other
+            int[] groups = new int[items];
+            Arrays.fill(groups, BoxTree.NONE);
             for (int i = 0; i < points.length; i++) BoxTree.pointBox(points[i], boxes, 6 * i);
+            int polygons = 0;
             for (int i = 0; i < k; i++) {
                 NVector[] vs = chains[i].vs;
                 for (int j = 0; j + 1 < vs.length; j++) BoxTree.edgeBox(vs[j], vs[j + 1], boxes, 6 * (offsets[i] + j));
+                if (chains[i].kind == RING) {
+                    Arrays.fill(groups, offsets[i], offsets[i] + chains[i].segments(), chains[i].polygon);
+                    polygons = Math.max(polygons, chains[i].polygon + 1);
+                }
             }
-            this.tree = new BoxTree(boxes);
+            this.tree = new BoxTree(boxes, groups);
             this.pointSegs = new Seg[points.length];
+            this.ringsPerPolygon = new int[polygons];
+            for (ChainData c : chains) if (c.kind == RING) ringsPerPolygon[c.polygon]++;
         }
 
         // the chain of an item that is a segment
@@ -216,6 +229,7 @@ final class GeographicRelateComputer {
         final Node node;
         final NVector vertex;   // the vertex, or null for a crossing point
         final Seg other;        // the crossing segment, or null for a vertex
+        EdgeOrder.Point along;  // its place along the segment, for sorting
 
         Incidence(Node node, NVector vertex, Seg other) {
             this.node = node;
@@ -432,6 +446,9 @@ final class GeographicRelateComputer {
     // contacts
     // ---------------------------------------------------------------------------------------------------------
 
+    // the pairs of elements that may meet, except the segments of the rings of one polygon, which the tree does not
+    // report: the rings of a valid polygon are simple, and meet each other at most in single points where they do
+    // not cross, and so in vertices of one of them (closeRings)
     private void findContacts() {
         for (int g = 0; g < 2; g++) {
             final int geom = g;
@@ -514,6 +531,39 @@ final class GeographicRelateComputer {
         else addIncidence(t, n, x, null);
     }
 
+    /*
+     * Makes each node at a vertex of a ring a node of the other rings of the same polygon that pass through it, as
+     * the contacts would have. The contacts between rings of one polygon are not computed (findContacts); all other
+     * contacts are, so that every node is a node of every chain through it once this is done:
+     * - at a vertex of a ring R of polygon P, a chain that is not a ring of P met R in the contacts;
+     * - at a vertex of another chain C, or at a crossing of segments of chains C and D: C and D are not both rings of
+     *   P, and say C is not. Then every ring of P through the node met C, and its node merges with this one along C.
+     * Nodes made here are at positions done here, so one pass over the nodes that are there before suffices.
+     */
+    private void closeRings() {
+        for (int g = 0; g < 2; g++) {
+            Operand op = operands[g];
+            // the segments that start at a node, of the rings of polygons with more than one ring
+            List<Seg> segs = new ArrayList<>();
+            for (ChainData c : op.chains) {
+                if (c.kind != RING || op.ringsPerPolygon[c.polygon] < 2) continue;
+                for (int v = 0; v < c.segments(); v++) if (c.nodes[v] != null) segs.add(seg(c, v));
+            }
+            double[] box = new double[6];
+            for (Seg s : segs) {
+                ChainData c = s.chain;
+                BoxTree.pointBox(s.a, box, 0);
+                op.tree.query(box, item -> {
+                    if (item < op.points.length) return;
+                    int j = op.chainOf(item);
+                    ChainData d = op.chains[j];
+                    if (d == c || d.kind != RING || d.polygon != c.polygon) return;
+                    endpointOn(s, 0, seg(d, item - op.offsets[j]));
+                });
+            }
+        }
+    }
+
     // the endpoints of lines, the first vertex of each ring and the points are nodes
     private void addRequiredNodes() {
         for (int g = 0; g < 2; g++) {
@@ -529,20 +579,44 @@ final class GeographicRelateComputer {
     // sorts the nodes in the interior of each segment along it, and merges those at the same position
     private void mergeAlongSegments() {
         for (Seg s : incident) {
-            s.incidences.sort((i1, i2) -> compareIncidences(s, i1, i2));
-            for (int k = 1; k < s.incidences.size(); k++) {
-                Incidence i1 = s.incidences.get(k - 1), i2 = s.incidences.get(k);
-                if (compareIncidences(s, i1, i2) == 0) union(i1.node, i2.node);
+            List<Incidence> incidences = s.incidences;
+            if (incidences.size() < 2) continue;
+            EdgeOrder order = new EdgeOrder(s.a, s.b);
+            for (Incidence i : incidences) {
+                i.along = i.vertex != null ? order.position(i.vertex) : order.crossing(i.other.a, i.other.b);
+            }
+            // by the lower ends of the keys; then each run of keys that overlap is sorted exactly. A run ends where
+            // the next key starts after the end of all its keys: every incidence of the run comes before those that
+            // follow. Nodes at the same place have overlapping keys, so they are in one run
+            incidences.sort(Comparator.comparingDouble(i -> i.along.lo()));
+            int n = incidences.size(), from = 0;
+            double end = incidences.get(0).along.hi();
+            for (int k = 1; k <= n; k++) {
+                if (k < n && incidences.get(k).along.lo() <= end) {
+                    end = Math.max(end, incidences.get(k).along.hi());
+                    continue;
+                }
+                if (k - from > 1) sortRun(order, incidences.subList(from, k));
+                if (k < n) {
+                    from = k;
+                    end = incidences.get(k).along.hi();
+                }
             }
         }
     }
 
-    private static int compareIncidences(Seg s, Incidence i1, Incidence i2) {
+    // sorts incidences whose keys overlap exactly, and merges those at the same place
+    private static void sortRun(EdgeOrder order, List<Incidence> run) {
+        run.sort((i1, i2) -> compareIncidences(order, i1, i2));
+        for (int k = 1; k < run.size(); k++) {
+            Incidence i1 = run.get(k - 1), i2 = run.get(k);
+            if (compareIncidences(order, i1, i2) == 0) union(i1.node, i2.node);
+        }
+    }
+
+    private static int compareIncidences(EdgeOrder order, Incidence i1, Incidence i2) {
         if (find(i1.node) == find(i2.node)) return 0;
-        if (i1.vertex != null && i2.vertex != null) return compareAlong(s.a, s.b, i1.vertex, i2.vertex);
-        if (i1.vertex != null) return compareAlong(s.a, s.b, i1.vertex, i2.other.a, i2.other.b);
-        if (i2.vertex != null) return -compareAlong(s.a, s.b, i2.vertex, i1.other.a, i1.other.b);
-        return compareAlong(s.a, s.b, i1.other.a, i1.other.b, i2.other.a, i2.other.b);
+        return order.compare(i1.along, i2.along);
     }
 
     // ---------------------------------------------------------------------------------------------------------

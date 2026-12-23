@@ -150,6 +150,25 @@ Crossing points are ordered without constructing them:
   so the order is the sign of a determinant of three cross products, which has degree 6 instead of the 10 of the
   direct formula.
 
+**Many points along one edge** (`EdgeOrder`, since 23 December 2026). The relate engine sorts all nodes in the
+interior of a segment along it. `EdgeOrder` computes what depends on one point once: the normal m of a crossing
+edge and the sign s. It also gives each point a key: an interval that contains the pseudo-angle
+k = 1 − C/(|C| + S) of the coordinates C = X·a and S = X·t of the point in the plane of the edge, with t = n × a
+(for a crossing, X = s ((n·d) c − (n·c) d) = s (n × m)).
+- For X after a, at an angle θ < π, C = |X||a| cos θ and S = |X||t| sin θ > 0. The pseudo-angle increases with the
+  direction of (C, S), and so with θ: positive factors do not change the order of directions in the upper half
+  plane. Nothing needs normalising.
+- C and S are enclosed in interval arithmetic. k decreases with C, and increases with S for C > 0 and decreases with
+  it for C < 0, so its bounds over the box of C and S are at two corners. Evaluated in floating point, each is
+  within 4.0002u of the exact value (|C| + S and the quotient q, |q| ≤ 1, have relative errors of at most u, and
+  1 − q one more); they are widened by 2⁻⁴⁸. Without S > 0, or near underflow, the key is [0, 2].
+- Points whose keys do not overlap are in the order of their keys, and points at the same place have overlapping
+  keys. So the engine sorts by the lower ends of the keys, and sorts each run of overlapping keys with the exact
+  comparisons above, which `EdgeOrder.compare` makes with the same filters. In the relate benchmark at 100,000
+  vertices no two neighbouring keys overlap (11,167 keys, at most 7.3·10⁻¹⁵ wide).
+- `EllipsoidPredicatesTest` checks `EdgeOrder` against `compareAlong` (with several crossings at one place) and the
+  key bounds against the exact pseudo-angle on boxes of every size.
+
 ### 2.5 Distances
 
 Distances are angles between normals. They are compared, never computed:
