@@ -137,7 +137,8 @@ candidates retain the existing traversal rule: the last candidate supplies the m
 ## Resolve coordinate axes in their coordinate system
 
 Positions expose named and indexed ordinates. Axis membership belongs to the coordinate system,
-which resolves an equal axis to its rank among the axes present, sorted by normal order.
+which resolves an axis to its rank among the axes present, sorted by normal order.
+Lookup matches axis class, direction, unit and normal order. Axis names may vary for lookup and remain part of axis definition equality.
 Declaration order remains available for CRS metadata. Positions therefore need no CRS reference
 to support axis-based reads.
 

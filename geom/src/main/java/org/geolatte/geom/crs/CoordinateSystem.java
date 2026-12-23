@@ -110,14 +110,16 @@ abstract public class CoordinateSystem<P extends Position> implements Serializab
     }
 
     /**
-     * @param axis the axis to look up by value
+     * Looks up an axis by runtime class, direction, unit and normal order. Axis names may differ.
+     *
+     * @param axis the axis to look up
      * @return its index in declaration order, or -1 if absent
      * @see #getComponentIndex(CoordinateSystemAxis)
      */
     public int getAxisIndex(CoordinateSystemAxis axis) {
         int i = 0;
         for (CoordinateSystemAxis a : axes) {
-            if (a.equals(axis)) return i;
+            if (a.matchesComponent(axis)) return i;
             i++;
         }
         return -1;
@@ -128,7 +130,7 @@ abstract public class CoordinateSystem<P extends Position> implements Serializab
      * is the declaration order sorted by each axis's normal order. For example, M
      * occupies component 2 in XYM and component 0 in a measure-only system.
      *
-     * @param axis a member axis or an equal axis
+     * @param axis the axis to match as in {@link #getAxisIndex(CoordinateSystemAxis)}
      * @return the zero-based index for {@link Position#getCoordinate(int)}
      * @throws IllegalArgumentException if the axis does not belong to this system
      */

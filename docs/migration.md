@@ -111,6 +111,10 @@ or obtain a copy with `toArray`.
 
 ## Reading a position by axis
 
+Replace the five `CoordinateSystemAxis` factories `mkLonAxis()`, `mkLatAxis()`, `mkXAxis()`,
+`mkYAxis()` and `mkZAxis()` with the shared constants `CoordinateSystemAxes.LONGITUDE`, `CoordinateSystemAxes.LATITUDE`,
+`CoordinateSystemAxes.X`, `CoordinateSystemAxes.Y` and `CoordinateSystemAxes.Z`, respectively, and recompile callers.
+
 Both `position.getCoordinate(axis)` and `position.getCoordinate(axis, crs)` were removed.
 Use a named accessor such as `getM()` for a known layout. For an arbitrary axis, resolve
 its component index once against the geometry's coordinate system and reuse it across positions:
@@ -121,7 +125,9 @@ int component = cs.getComponentIndex(axis);
 double ordinate = geometry.getPositionN(0).getCoordinate(component);
 ```
 
-An unrelated axis raises `IllegalArgumentException`. An equal axis is accepted.
+Lookup accepts aliases: the axis class, direction, unit and normalized order must match.
+The name may differ. An unrelated axis raises `IllegalArgumentException` from `getComponentIndex`.
+Axis definition equality still includes the name.
 `getAxisIndex(axis)` gives declaration order. `getAxisForComponentIndex(i)` is the inverse
 of `getComponentIndex(axis)` and now respects normalized tuple order even for latitude-first systems.
 

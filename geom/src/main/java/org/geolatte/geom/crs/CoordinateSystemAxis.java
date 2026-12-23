@@ -21,6 +21,7 @@
 
 package org.geolatte.geom.crs;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Objects;
 
@@ -32,33 +33,13 @@ import java.util.Objects;
  */
 abstract public class CoordinateSystemAxis implements Serializable {
 
+    @Serial
     private static final long serialVersionUID = 6884205871950410216L;
 
     private final String axisName;
     private final CoordinateSystemAxisDirection coordinateSystemAxisDirection;
     private final Unit unit;
     private final int normalOrder;
-
-    public static GeodeticLongitudeCSAxis mkLonAxis() {
-        return new GeodeticLongitudeCSAxis("Longitude", Units.DEGREE);
-    }
-
-    public static GeodeticLatitudeCSAxis mkLatAxis() {
-        return new GeodeticLatitudeCSAxis("Latitude", Units.DEGREE);
-    }
-
-    public static StraightLineAxis mkXAxis() {
-        return new StraightLineAxis("X", CoordinateSystemAxisDirection.EAST, Units.METER);
-    }
-
-    public static StraightLineAxis mkYAxis() {
-        return new StraightLineAxis("Y", CoordinateSystemAxisDirection.NORTH, Units.METER);
-    }
-
-    public static StraightLineAxis mkZAxis() {
-        return new StraightLineAxis("Z", CoordinateSystemAxisDirection.UP, Units.METER);
-    }
-
 
     /**
      * Creates an instance
@@ -118,25 +99,27 @@ abstract public class CoordinateSystemAxis implements Serializable {
         return normalOrder;
     }
 
+    /** Identifies the same tuple component, allowing a different axis name. */
+    final boolean matchesComponent(CoordinateSystemAxis axis) {
+        return axis != null && getClass() == axis.getClass()
+                && coordinateSystemAxisDirection == axis.coordinateSystemAxisDirection
+                && normalOrder == axis.normalOrder && Objects.equals(unit, axis.unit);
+    }
+
+    /** Axis definitions also compare their names. */
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || o.getClass() != getClass()) return false;
-
-        CoordinateSystemAxis that = (CoordinateSystemAxis) o;
-
-        if (!Objects.equals(axisName, that.axisName)) return false;
-        if (coordinateSystemAxisDirection != that.coordinateSystemAxisDirection) return false;
-        if (normalOrder != that.normalOrder) return false;
-        return Objects.equals(unit, that.unit);
+        return this == o || o instanceof CoordinateSystemAxis axis
+                && matchesComponent(axis) && Objects.equals(axisName, axis.axisName);
     }
 
     @Override
     public int hashCode() {
-        int result = axisName != null ? axisName.hashCode() : 0;
-        result = 31 * result + (coordinateSystemAxisDirection != null ? coordinateSystemAxisDirection.hashCode() : 0);
-        result = 31 * result + (unit != null ? unit.hashCode() : 0);
-        return result;
+        int result = getClass().hashCode();
+        result = 31 * result + Objects.hashCode(axisName);
+        result = 31 * result + Objects.hashCode(coordinateSystemAxisDirection);
+        result = 31 * result + Objects.hashCode(unit);
+        return 31 * result + normalOrder;
     }
 
     @Override

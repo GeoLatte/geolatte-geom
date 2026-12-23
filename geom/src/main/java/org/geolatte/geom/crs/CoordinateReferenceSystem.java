@@ -108,7 +108,7 @@ public abstract class CoordinateReferenceSystem<P extends Position> extends CrsI
 
     /**
      * Returns the declaration-order index of the specified axis in this {@code CoordinateReferenceSystem}, or
-     * -1 if it is not an axis of this system.
+     * -1 if no axis matches under {@link CoordinateSystem#getAxisIndex(CoordinateSystemAxis)}.
      *
      * @param axis the axis to look up
      * @return the index of the specified axis in this {@code CoordinateReferenceSystem}
