@@ -4,7 +4,9 @@
 implemented. Corrected 21 December 2026: several proof steps are restated. Updated 22 December 2026: edges close to
 a half-turn (R7) and the `SPHERE` point–arc angle (R8) are resolved (§2.3, §2.5, §3.2, §3.4). Updated 22 December
 2026 (second update): far cells are bounded from the gradient of the distance, and nodes and leaves get tighter
-bounds, for long, nearly parallel lines (§3.1, §3.3, §3.5).*
+bounds, for long, nearly parallel lines (§3.1, §3.3, §3.5). Updated 23 December 2026: near cells get a bound from the
+planes of the great ellipses, and a point of the valley as an upper bound, for lines very close together (§3.3,
+§3.5).*
 
 This note covers two measures of geographic geometries whose edges are great elliptic arcs (decision D1):
 - the **area** of polygons, which resolves research item R1;
@@ -442,8 +444,62 @@ and F ≤ U(c_max).
 A reference is computed only when the interval for g is wider than τ/4 and the cell might matter. Most cells along a
 valley therefore cost no geodesic evaluation at all.
 
-**The leaves** are first queued with the chord bound alone (F ≥ L(c), §3.1), and evaluated when they come first. While
-no distance is known yet, the first leaf evaluates one corner, so that the next leaves need not all be queued.
+**The leaves** are first queued with the chord bound alone (F ≥ L(c), §3.1) and the plane bound below, and evaluated
+when they come first. While no distance is known yet, the first leaf evaluates one corner, so that the next leaves
+need not all be queued.
+
+#### Near cells: the plane bound and the valley
+
+**The weakness of the chord bound.** It loses the sagittas of both pieces, κL²/8 each. When the distance is nearly
+the same along long stretches, for instance between a line and its copy moved by a few micrometres, every cell along
+them lies within τ of the minimum. So every cell must split until its sagitta is below τ, until it is a few metres
+long. Twelve vertices with 930 km edges, against a copy 28 µm away, took 12 s.
+
+**Lemma (plane bound).** Let X lie on a piece of a great ellipse, and let u be the unit normal of its plane. Let Y be
+a point of the ellipsoid at the height h = |⟨Y, u⟩|, and let F ≤ F_max be the length of a shortest geodesic from X to
+Y. Let σ be the smallest |⟨N, u⟩| on the piece, with N the unit normal of the ellipsoid, and σ′ = σ − κF_max. Then
+
+  F ≥ h / √(1 − σ′²) ≥ h (1 + σ′²/2).
+
+- *Proof.* Along the geodesic, ⟨P, u⟩ goes from 0 to ±h. Its derivative is ⟨T, u⟩, with T the unit tangent, which
+  is orthogonal to N: at most √(1 − ⟨N, u⟩²). N turns at most κ per metre, so |⟨N, u⟩| ≥ σ − κF on the geodesic.
+- *The smallest height on a piece is at one of its ends,* if the height has the same sign at both. On the plane
+  ellipse of the piece, ⟨Y, u⟩ is linear, so R cos(ψ − ψ₀) with Y = U cos ψ + V sin ψ for conjugate semi-diameters
+  U and V. A piece of an edge spans less than π in ψ, as it holds no two opposite points. So it contains no zero of
+  the height, and |cos| is concave between zeros. In the same way, σ is taken at the ends of the piece: ⟨N, u⟩ is a
+  sinusoid in the angle along the arc of normals.
+- *The plane.* u = A⁻¹m/|A⁻¹m|, with A = diag(a², a², b²) and m = p × q the normal of the plane of normals in which
+  the positions are computed: X = An/√(n · An) with n · m = 0 gives ⟨X, A⁻¹m⟩ = 0. The stored normal of the arc is
+  not used: its relative error is only known to be below 2⁻⁴⁰ (§2.3), and a tilt that large against p and q would
+  move points up to 6 µm from its plane.
+- *The margin.* 3·10⁻⁸ m off h covers the rounding of the positions and of u.
+
+A cell takes the larger of the two bounds: from the plane of each piece that is part of an edge, for the points of the
+other piece.
+
+**Why it is tight.** At the closest pair of two nearly parallel pieces, the separation lies in the tangent plane,
+perpendicular to the edge, and makes an angle β with u, where sin β = ⟨N, u⟩ (u lies in the plane of N and the
+separation). So F ≈ h / cos β there. The bound loses only the change of ⟨N, u⟩ along the piece and the turn κF_max,
+and it does not depend on the length of the pieces. Without the factor, the loss would be about hβ²/2, up to
+5.7·10⁻⁶ h, more than τ beyond about 20 cm.
+- Where the separation itself bends with the surface, the bound lies about κ²h³/8 below the distance: 3 µm at 1 km.
+  So the search takes the factor only where κ²h³ ≤ 8τ, and computes the plane bound only where the nearest corners
+  are within twice that range (about 1.4 km for τ = 1 µm). Elsewhere it costs about 3 % and gains nothing.
+
+**The valley.** With the plane bound, every cell along such a line lies within τ of the minimum. But the search must
+also find a pair of points within τ of the minimum, and the corners of the cells do not give one. If the copy is
+moved along the line by δ, the corners pair points δ apart along it, and their distance is too large by about
+δ²/2h: 6 µm for δ = 17 µm and h = 25 µm.
+- So when the valley of a cell could improve on the best value by more than τ, the search projects a corner of one
+  piece on the edge of the other, with Gauss–Newton steps on the chord, and offers U(chord) there (§3.3, near
+  cells). The result is the geodesic distance at that pair, evaluated at the end of the search. It can only be
+  smaller.
+- That decision uses an estimate of the distance in the valley, h(1 + top²), with top the largest |⟨N, u⟩| at the
+  ends of the piece plus the turn. It guides the search; the bounds do not depend on it.
+
+**What is left.** From 1 km to 40 km, the near cells are limited by the slope bound of g, not by the chord: a line
+against its copy 1 km to 30 km away needs 0.1 to 2 million references (geodesic evaluations) for 10,000 vertices,
+and takes about 1 s, as before.
 
 ### 3.4 Tolerance and accuracy
 
@@ -473,6 +529,8 @@ compared with its terms, and normalizing it amplified the error, so that the sea
 | 6,400 random configurations of lines and points, 10 µm to 10⁶ m apart, one third nearly parallel | no result above brute force + τ |
 | `longNearlyParallelArcsFarApart`: 16 pairs of arcs 100 km to 1,600 km long, 50 km to 3,000 km apart | within τ |
 | `parallelCopies`: a 300-vertex line along a parallel and along a meridian, against its copy moved 20 km to 3,000 km; the reference is the brute force on the edge pairs around the middle | within τ |
+| `longEdgesMicrometresApart`: 6 lines with edges of 100 km to 1,000 km, against their copies moved 10 µm to 1 mm; the reference is the smallest chord, from a point of one edge projected on the other with Newton steps | within τ, and at most 10⁻⁸ m below |
+| the 6 slowest of 3,000 random configurations (micrometre copies), against the same projections | 0.002 to 0.45 µm above (the previous version: 0.007 to 0.67 µm) |
 
 When our result lies below the brute force, the brute force stopped in a local minimum.
 
@@ -491,32 +549,48 @@ When our result lies below the brute force, the brute force stopped in a local m
   factor cos(κF/2) from k is not caught. Where the normal turns fastest (on the equator) the curvature is not
   smallest (at the poles), so the factor is not tight.
 
+**The plane bound** was checked in three ways:
+- **Against the previous version** (with the bounds from the gradient, but without the plane bound), on 24,000
+  random configurations as above. The results differ by less than τ (at most 0.962 τ). The 24,000 searches took
+  2.2 s, against 327 s: most of the old time went to the copies moved by micrometres to centimetres.
+- **Against the distance in random cells:** `planeBoundsHold` takes 1,500 cells of nearly parallel, crossing and
+  diverging edges, 1 µm to 700 m apart. The bound never exceeds the geodesic distance at the closest pair found in
+  the cell, and lies within 1 µm of it in 1,139 cells.
+- **Mutations** caught by the tests: the turn κF_max left out; the largest height instead of the smallest; σ′²
+  instead of σ′²/2; N along Ax instead of A⁻¹x; the plane normal m instead of A⁻¹m; no check of the sign of the
+  height. Two mutations change no result, and are not caught: σ at the larger end, and no check of the sign of
+  ⟨N, u⟩. Along a piece, ⟨N, u⟩ changes by at most e′² ≈ 0.0067 per radian of the arc of normals, while the turn
+  κF_max that is subtracted is at least about 1/π per radian.
+
 **Timings** (best of several runs; 10,000-vertex lines unless stated; the wavy line meanders around the 45°
-parallel with 1 km edges; "before" is the version with the semi-concave far bound only):
+parallel with 1 km edges; "before" is the version with the bounds from the gradient, but without the plane bound):
 
 | Case | Spheroid before | Spheroid | Sphere |
 |---|---|---|---|
-| point 51 km north of the middle of the wavy line | 2.3 ms | 2.5 ms | 2.3 ms |
-| wavy line to its copy 10 m north | 31 ms | 20 ms | 17 ms |
-| wavy line to its copy 1 km north | 43 ms | 40 ms | 38 ms |
-| wavy line to its copy 100 km north | 106 ms | 27 ms | 23 ms |
-| wavy line to its copy 300 km north | 342 ms | 21 ms | 17 ms |
-| wavy line to its copy 1000 km north | 4.2 s | 28 ms | 16 ms |
-| line along the 45° parallel to its copy 10 m north | 754 ms | 621 ms | 25 ms |
-| line along the 45° parallel to its copy 50 km north | 9.7 s | 291 ms | 193 ms |
-| line along the 45° parallel to its copy 100 km north | 6.6 s | 389 ms | 281 ms |
-| line along the 45° parallel to its copy 1000 km north | 66.6 s | 4.5 s | 1.1 s |
-| line along a meridian to its copy 100 km east | 7.9 s | 484 ms | 200 ms |
-| line along a meridian to its copy 1000 km east | 51.2 s | 3.6 s | 319 ms |
-| 1,000-vertex line (100 m edges) to a copy offset by 10 m | 54 ms | 45 ms | 1.6 ms |
-| squares 11 m apart along a shared parallel edge | 4.2 ms | 4.2 ms | 0.05 ms |
+| point 51 km north of the middle of the wavy line | 2.4 ms | 2.5 ms | 2.3 ms |
+| wavy line to its copy 10 m north | 22 ms | 21 ms | 17 ms |
+| wavy line to its copy 1 km north | 46 ms | 41 ms | 38 ms |
+| wavy line to its copy 100 km north | 30 ms | 28 ms | 23 ms |
+| wavy line to its copy 300 km north | 22 ms | 21 ms | 17 ms |
+| wavy line to its copy 1000 km north | 30 ms | 28 ms | 16 ms |
+| line along the 45° parallel to its copy 10 µm north | 563 ms | 42 ms | 34 ms |
+| line along the 45° parallel to its copy 10 m north | 640 ms | 27 ms | 25 ms |
+| line along the 45° parallel to its copy 1 km north | 908 ms | 844 ms | 51 ms |
+| line along the 45° parallel to its copy 10 km north | 776 ms | 727 ms | 95 ms |
+| line along the 45° parallel to its copy 50 km north | 341 ms | 313 ms | 196 ms |
+| line along the 45° parallel to its copy 100 km north | 471 ms | 412 ms | 294 ms |
+| line along the 45° parallel to its copy 1000 km north | 5.1 s | 4.6 s | 1.1 s |
+| line along a meridian to its copy 100 km east | 583 ms | 524 ms | 211 ms |
+| line along a meridian to its copy 1000 km east | 4.1 s | 3.6 s | 335 ms |
+| 1,000-vertex line (100 m edges) to a copy offset by 10 m | 47 ms | 1.7 ms | 1.6 ms |
+| squares 11 m apart along a shared parallel edge | 4.2 ms | 0.1 ms | < 0.05 ms |
+| 12 vertices with 930 km edges, to a copy 28 µm away | 13.2 s | < 0.05 ms | < 0.05 ms |
 
 Much of the time for small cases goes to the exact intersection test. A line and its exact copy along a parallel or
 a meridian is the hardest case: every pair of facing edges is within τ of the minimum, so each must be evaluated.
-Far apart, the centre of almost every cell settles it (1.5 million cells at 1,000 km). The point to the wavy line is
-about 0.1 ms slower than before, the cost of the chord boxes.
-
-**Still slow: long edges very close together.** Twelve vertices with 930 km edges, against a copy 28 µm away,
-take 12 s, as before. These are near cells, whose bound loses up to the sagitta of the cell (κl²/8 for a cell l
-long): they must split until it is below τ = 1 µm, so until they are a few metres long. A second-order bound on the chord, from
-the plane-ellipse form of the edges, would remove that limit. It is not needed for correctness.
+- Within about 1 km, the plane bound settles whole edge pairs at once, and the spheroid is about as fast as the
+  sphere.
+- From 1 km to 40 km, the near cells are limited by the slope of g (§3.3), and the spheroid is 8 to 17 times slower
+  than the sphere. The plane bound does not help there.
+- Far apart, the centre of almost every cell settles it (1.5 million cells at 1,000 km). The far cells are unchanged;
+  the differences there are those between runs.

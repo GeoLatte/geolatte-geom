@@ -282,6 +282,154 @@ public class GeographicDistanceTest {
         }
     }
 
+    // ---- a reference for nearly coincident lines: projections ----------------------------------------------------
+
+    private static final double A2 = 6378137.0 * 6378137.0, B2 = Math.pow(6378137 * (1 - 1 / 298.257223563), 2);
+
+    private static GeographicDistance.Primitives primitives(Geometry<G2D> g) {
+        return new GeographicDistance.Primitives(GeographicElements.of(g));
+    }
+
+    private static double chord(double[] x, double[] y) {
+        return Math.sqrt(Math.pow(x[0] - y[0], 2) + Math.pow(x[1] - y[1], 2) + Math.pow(x[2] - y[2], 2));
+    }
+
+    /** The parameter in [lo, hi] of the point of primitive i nearest to y in space, by Newton from both ends. */
+    private static double nearest(GeographicDistance.Primitives p, int i, double[] y, double lo, double hi) {
+        double best = Double.POSITIVE_INFINITY, arg = lo;
+        for (double t : new double[]{lo, hi, 0.5 * (lo + hi)}) {
+            for (int k = 0; k < 50; k++) {
+                double[] x = p.ecef(i, t, A2, B2), v = p.velocity(i, t, A2, B2);
+                double vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+                if (vv == 0) break;
+                double next = Math.max(lo, Math.min(hi, t + ((y[0] - x[0]) * v[0] + (y[1] - x[1]) * v[1] + (y[2] - x[2]) * v[2]) / vv));
+                if (next == t) break;
+                t = next;
+            }
+            double c = chord(p.ecef(i, t, A2, B2), y);
+            if (c < best) {
+                best = c;
+                arg = t;
+            }
+        }
+        return arg;
+    }
+
+    /**
+     * The smallest chord found between the pieces [s0, s1] of primitive i of p and [t0, t1] of primitive j of q: the
+     * points of the second, sampled and then refined by golden section, each projected on the first. Returns the
+     * chord and the two parameters.
+     */
+    private static double[] closest(GeographicDistance.Primitives p, int i, double s0, double s1,
+                                    GeographicDistance.Primitives q, int j, double t0, double t1, int samples) {
+        int n = t1 > t0 ? samples : 0, arg = 0;
+        double[] c = new double[n + 1];
+        for (int k = 0; k <= n; k++) {
+            double t = n == 0 ? t0 : t0 + (t1 - t0) * k / n;
+            double[] y = q.ecef(j, t, A2, B2);
+            c[k] = chord(p.ecef(i, nearest(p, i, y, s0, s1), A2, B2), y);
+            if (c[k] < c[arg]) arg = k;
+        }
+        double lo = n == 0 ? t0 : t0 + (t1 - t0) * Math.max(0, arg - 1) / n, hi = n == 0 ? t0 : t0 + (t1 - t0) * Math.min(n, arg + 1) / n;
+        double g = (Math.sqrt(5) - 1) / 2;
+        for (int k = 0; k < 64 && hi > lo; k++) {
+            double m1 = hi - g * (hi - lo), m2 = lo + g * (hi - lo);
+            double[] y1 = q.ecef(j, m1, A2, B2), y2 = q.ecef(j, m2, A2, B2);
+            if (chord(p.ecef(i, nearest(p, i, y1, s0, s1), A2, B2), y1) < chord(p.ecef(i, nearest(p, i, y2, s0, s1), A2, B2), y2)) hi = m2;
+            else lo = m1;
+        }
+        double t = 0.5 * (lo + hi);
+        double[] y = q.ecef(j, t, A2, B2);
+        double s = nearest(p, i, y, s0, s1), d = chord(p.ecef(i, s, A2, B2), y);
+        return d < c[arg] ? new double[]{d, s, t} : new double[]{c[arg], nearest(p, i, q.ecef(j, t0 + (n == 0 ? 0 : (t1 - t0) * arg / n), A2, B2), s0, s1), t0 + (n == 0 ? 0 : (t1 - t0) * arg / n)};
+    }
+
+    /** The smallest chord found between two geometries, over all pairs of primitives, both ways. */
+    private static double closest(Geometry<G2D> a, Geometry<G2D> b) {
+        GeographicDistance.Primitives p = primitives(a), q = primitives(b);
+        double best = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < p.theta.length; i++) {
+            for (int j = 0; j < q.theta.length; j++) {
+                best = Math.min(best, closest(p, i, 0, p.theta[i], q, j, 0, q.theta[j], 200)[0]);
+                best = Math.min(best, closest(q, j, 0, q.theta[j], p, i, 0, p.theta[i], 200)[0]);
+            }
+        }
+        return best;
+    }
+
+    @Test
+    public void longEdgesMicrometresApart() {
+        // lines with edges of 100 km to 1000 km, and a copy with each vertex moved a few micrometres in one
+        // direction: the distance is nearly the same along every edge, so the search needs a bound without the
+        // sagitta of the pieces (the plane bound), and a point of the valley for its best value. At these distances
+        // the geodesic exceeds the chord by nothing, so the smallest chord is the reference.
+        Random random = new Random(59);
+        for (int k = 0; k < 6; k++) {
+            int n = 5 + random.nextInt(6);
+            double[][] ps = new double[n][], qs = new double[n][];
+            ps[0] = new double[]{random.nextDouble() * 360 - 180, random.nextDouble() * 140 - 70};
+            double heading = random.nextDouble() * 360;
+            for (int i = 1; i < n; i++) {
+                ps[i] = direct(ps[i - 1], heading += 30 * (random.nextDouble() - 0.5), Math.pow(10, 5 + random.nextDouble()));
+            }
+            double side = random.nextDouble() * 360, offset = Math.pow(10, -5 + 2 * random.nextDouble());
+            for (int i = 0; i < n; i++) qs[i] = direct(ps[i], side, offset);
+            double ours = distance(line(ps), line(qs)), reference = closest(line(ps), line(qs));
+            String message = "case " + k + ": ours " + ours + " reference " + reference;
+            assertTrue(message, ours <= reference + tolerance(reference));
+            assertTrue(message, ours >= reference - 1e-8);
+        }
+    }
+
+    @Test
+    public void planeBoundsHold() {
+        // the plane bound of cells against the smallest distance found in them, for pieces of nearly parallel edges
+        // 1 um to 700 m apart, where the bound comes close to the distance, and of edges that cross or diverge
+        double a = 6378137, f = 1 / 298.257223563, b = a * (1 - f), kappa = a / (b * b), rho = a * a / b;
+        Random random = new Random(61);
+        int tight = 0;
+        for (int k = 0; k < 1500; k++) {
+            double[] p0 = {random.nextDouble() * 360 - 180, Math.toDegrees(Math.asin(1.9 * random.nextDouble() - 0.95))};
+            double heading = random.nextDouble() * 360, length = Math.pow(10, 2 + 4 * random.nextDouble());
+            double[] p1 = direct(p0, heading, length);
+            double offset = Math.pow(10, -6 + 8.85 * random.nextDouble()), side = heading + (random.nextBoolean() ? 90 : -90);
+            double skew = k % 4 == 0 ? 0.3 : 1e-4;
+            double[] q0 = direct(p0, side + 360 * skew * (random.nextDouble() - 0.5), offset * (1 + skew * random.nextDouble()));
+            // one in four crosses the first edge
+            double across = k % 4 == 1 ? 180 : 0;
+            double[] q1 = direct(p1, azimuth(p1, p0) + 180 + across + (side - heading) + 360 * skew * (random.nextDouble() - 0.5),
+                    offset * (1 + skew * random.nextDouble()));
+            GeographicDistance.Primitives pa = primitives(line(p0, p1)), pb = primitives(line(q0, q1));
+            if (pa.theta[0] == 0 || pb.theta[0] == 0) continue;
+            double[] ua = GeographicDistance.planes(pa, A2, B2), ub = GeographicDistance.planes(pb, A2, B2);
+            double ta = pa.theta[0], tb = pb.theta[0];
+            double s0 = ta * random.nextDouble(), s1 = s0 + (ta - s0) * Math.pow(random.nextDouble(), 2);
+            double t0 = Math.min(tb, s0 / ta * tb * (1 + 0.01 * (random.nextDouble() - 0.5)));
+            double t1 = Math.min(tb, Math.max(t0, s1 / ta * tb * (1 + 0.01 * (random.nextDouble() - 0.5))));
+            double[] x0 = pa.ecef(0, s0, A2, B2), x1 = pa.ecef(0, s1, A2, B2), y0 = pb.ecef(0, t0, A2, B2), y1 = pb.ecef(0, t1, A2, B2);
+            double max = Math.max(Math.max(chord(x0, y0), chord(x0, y1)), Math.max(chord(x1, y0), chord(x1, y1)))
+                    + kappa * Math.pow(rho * (s1 - s0), 2) / 8 + kappa * Math.pow(rho * (t1 - t0), 2) / 8 + 1e-8;
+            double fmax = kappa * max / 2 >= 1 ? Double.POSITIVE_INFINITY : 2 / kappa * Math.asin(kappa * max / 2);
+            double bound = Math.max(GeographicDistance.plane(ua, 0, x0, x1, y0, y1, fmax, kappa, A2, B2, 3e-8),
+                    GeographicDistance.plane(ub, 0, y0, y1, x0, x1, fmax, kappa, A2, B2, 3e-8));
+            // the geodesic distance at the closest pair found, both ways: at least the smallest distance in the cell
+            double[] c = closest(pa, 0, s0, s1, pb, 0, t0, t1, 16), d = closest(pb, 0, t0, t1, pa, 0, s0, s1, 16);
+            double[] u = new double[2], v = new double[2];
+            if (c[0] <= d[0]) {
+                pa.position(0, c[1], u);
+                pb.position(0, c[2], v);
+            } else {
+                pb.position(0, d[1], v);
+                pa.position(0, d[2], u);
+            }
+            double found = geodesic(u, v);
+            assertTrue(k + ": bound " + bound + " found " + found, bound <= found + 1e-9 + 1e-12 * found);
+            if (bound > found - 1e-6) tight++;
+        }
+        // most cells of nearly parallel pieces are bounded within a micrometre
+        assertTrue("tight " + tight, tight > 600);
+    }
+
     private static double[] ecef(double[] p, double a, double e2) {
         double lat = Math.toRadians(p[1]), lon = Math.toRadians(p[0]), sin = Math.sin(lat);
         double n = a / Math.sqrt(1 - e2 * sin * sin);

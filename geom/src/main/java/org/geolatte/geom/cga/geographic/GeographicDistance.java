@@ -128,6 +128,77 @@ public final class GeographicDistance {
     }
 
     /**
+     * The unit normals u = A<sup>&minus;1</sup>m / |A<sup>&minus;1</sup>m| of the planes of the great ellipses of the
+     * primitives (zero for a point), with A = diag(a&sup2;, a&sup2;, b&sup2;) and m = p &times; q the normal of the
+     * plane of the normals along the primitive, in which the positions are computed: X = A n / &radic;(n &middot; A n)
+     * with n &middot; m = 0 gives X &middot; A<sup>&minus;1</sup>m = 0.
+     */
+    static double[] planes(Primitives p, double a2, double b2) {
+        int n = p.theta.length;
+        double[] out = new double[3 * n];
+        for (int i = 0; i < n; i++) {
+            if (p.theta[i] == 0) continue;
+            double px = p.p[3 * i], py = p.p[3 * i + 1], pz = p.p[3 * i + 2];
+            double qx = p.q[3 * i], qy = p.q[3 * i + 1], qz = p.q[3 * i + 2];
+            double x = (py * qz - pz * qy) / a2, y = (pz * qx - px * qz) / a2, z = (px * qy - py * qx) / b2;
+            double l = Math.sqrt(x * x + y * y + z * z);
+            out[3 * i] = x / l;
+            out[3 * i + 1] = y / l;
+            out[3 * i + 2] = z / l;
+        }
+        return out;
+    }
+
+    /**
+     * The smallest height |Y &middot; u| above the plane u[k..k+2] of a point Y of the piece y0y1 of a great ellipse
+     * (or a point), less the margin, or 0 if it may change sign. Y &middot; u is linear on the plane ellipse of the
+     * piece, so R cos(&psi; &minus; &psi;<sub>0</sub>) in a parametrization Y = U cos &psi; + V sin &psi; by conjugate
+     * semi-diameters. The piece spans less than &pi; in &psi;, since it contains no two opposite points. So if the
+     * height has the same sign at both ends, it has no zero in between, and its absolute value is concave there: the
+     * smallest is at an end.
+     */
+    static double height(double[] u, int k, double[] y0, double[] y1, double margin) {
+        double h0 = u[k] * y0[0] + u[k + 1] * y0[1] + u[k + 2] * y0[2];
+        double h1 = u[k] * y1[0] + u[k + 1] * y1[1] + u[k + 2] * y1[2];
+        return h0 * h1 > 0 ? Math.max(0, Math.min(Math.abs(h0), Math.abs(h1)) - margin) : 0;
+    }
+
+    /** N &middot; u, with N the unit normal of the ellipsoid at its point x, along A<sup>&minus;1</sup>x. */
+    static double cosine(double[] u, int k, double[] x, double a2, double b2) {
+        double nx = x[0] / a2, ny = x[1] / a2, nz = x[2] / b2;
+        return (u[k] * nx + u[k + 1] * ny + u[k + 2] * nz) / Math.sqrt(nx * nx + ny * ny + nz * nz);
+    }
+
+    /**
+     * The plane bound: a lower bound of the length F of a shortest geodesic from a point X of a piece x0x1 of a great
+     * ellipse, with the unit normal u of its plane, to a point Y at the height h = |Y &middot; u| or more above it,
+     * given s0 and s1 = N &middot; u at x0 and x1 and turn &ge; &kappa;F.
+     * <ul>
+     *     <li>Along the geodesic, the height grows at most &radic;(1 &minus; (N &middot; u)&sup2;) per metre, since
+     *     its tangent is a unit vector orthogonal to the unit normal N.</li>
+     *     <li>N &middot; u is a sinusoid in the angle along the arc of normals of the piece, which spans less than
+     *     &pi;: if it has the same sign at both ends, &sigma; = min(|s0|, |s1|) bounds |N &middot; u| on the piece
+     *     from below (as for {@link #height}).</li>
+     *     <li>N turns at most &kappa; per metre along the geodesic, so |N &middot; u| &ge; &sigma;' = &sigma; &minus;
+     *     turn on it.</li>
+     * </ul>
+     * So h &le; F &radic;(1 &minus; &sigma;'&sup2;), and F &ge; h / &radic;(1 &minus; &sigma;'&sup2;) &ge; h (1 +
+     * &sigma;'&sup2;/2). At the smallest distance between nearly parallel pieces, F is close to h / &radic;(1 &minus;
+     * (N &middot; u)&sup2;) there, so the bound is tight when N &middot; u varies little.
+     */
+    static double plane(double h, double s0, double s1, double turn) {
+        double s = s0 * s1 > 0 ? Math.min(Math.abs(s0), Math.abs(s1)) - 1e-12 - turn : 0;
+        return s > 0 ? h * (1 + s * s / 2) * (1 - 1e-15) : h;
+    }
+
+    /** The plane bound for points of the pieces x0x1 (on the plane u[k..k+2]) and y0y1, with F &le; fmax. */
+    static double plane(double[] u, int k, double[] x0, double[] x1, double[] y0, double[] y1, double fmax,
+                        double kappa, double a2, double b2, double margin) {
+        double h = height(u, k, y0, y1, margin);
+        return h > 0 ? plane(h, cosine(u, k, x0, a2, b2), cosine(u, k, x1, a2, b2), kappa * fmax) : 0;
+    }
+
+    /**
      * The edges and isolated points of a geometry, each as an arc of normals from a to b (a point: a == b).
      */
     static final class Primitives {
@@ -247,9 +318,13 @@ public final class GeographicDistance {
      *     the segments joining their ends, minus their sagittas; the geodesic distance F exceeds the chord c by g =
      *     F &minus; c, which lies in [0, U(c) &minus; c] with U(c) = (2/&kappa;) asin(&kappa;c/2) (Schur), and
      *     varies slowly: |&nabla;g| &le; (F/c &minus; 1) + &kappa;&sup2;F&sup3;/(6c) per metre of motion of
-     *     either end;</li>
-     *     <li>far: the geodesic distance at the corners, with the semi-concavity of F (see {@link #far}).</li>
+     *     either end; and the height of one piece above the plane of the great ellipse of the other, which does not
+     *     lose the sagittas ({@link GeographicDistance#plane(double, double, double, double)});</li>
+     *     <li>far: the geodesic distance and its gradient at the centre, and at the corners (see {@link #far}).</li>
      * </ul>
+     * <p>For nearly parallel pieces, the corners of a cell may all lie off the valley of the distance, for instance
+     * when a line is copied a little along itself; a corner of one piece projected on the other then gives a point
+     * of the valley ({@link #project}).</p>
      */
     private static final class Search {
 
@@ -289,6 +364,10 @@ public final class GeographicDistance {
         final double[] u = new double[2], v = new double[2];
         /** per level of the trees, boxes of the geocentric positions of the nodes (spheroid only) */
         final double[][] spaceA, spaceB;
+        /** per primitive, the unit normal of the plane of its great ellipse; zero for a point (spheroid only) */
+        final double[] planeA, planeB;
+        /** set by the plane bounds: an estimate of how far the bound may lie below the distance */
+        double slack;
 
         Search(Frame frame, EarthModel model, Primitives a, Primitives b) {
             this.frame = frame;
@@ -311,6 +390,8 @@ public final class GeographicDistance {
             this.e2 = e2;
             this.spaceA = sphere ? null : spaceBoxes(a);
             this.spaceB = sphere ? null : spaceBoxes(b);
+            this.planeA = sphere ? null : planes(a, a2, b2);
+            this.planeB = sphere ? null : planes(b, a2, b2);
         }
 
         /**
@@ -460,7 +541,7 @@ public final class GeographicDistance {
             double margin = sagitta(ta) + sagitta(tb) + EPSILON;
             double lo = segmentLowerBound(pa0, pa1, pb0, pb1) - margin;
             if (curved(lo)) lo = fromChord(lo, upper(largest(pa0, pa1, pb0, pb1, margin)));
-            c.lb = Math.max(0, lo);
+            c.lb = Math.max(Math.max(0, lo), plane(c, largest(pa0, pa1, pb0, pb1, margin)));
             c.evaluated = false;
             // the first leaf gives a distance, so that the next ones need not all be queued
             if (best == Double.POSITIVE_INFINITY) evaluate(corners(c).c00, i, 0, j, 0);
@@ -512,6 +593,14 @@ public final class GeographicDistance {
             double ghi = upper(max) - max, glo = 0;
             Reference ref = c.ref;
             double tol = tolerance();
+            double valley = Double.POSITIVE_INFINITY;   // an estimate of the smallest distance, from the plane bound
+            double min = Math.min(Math.min(chords[0], chords[1]), Math.min(chords[2], chords[3]));
+            // the plane bound comes within the tolerance only below about (8 tol / κ²)^(1/3): 690 m for 1 µm
+            if (c.lb < best - tol && kappa * kappa * min * min * min <= 64 * tol) {
+                double pl = plane(c, max);
+                c.lb = Math.max(c.lb, pl);
+                if (pl > 0) valley = pl + slack;
+            }
             if (ref != null) {
                 double ext = rho * (Math.max(Math.abs(c.a0 - ref.ta), Math.abs(c.a1 - ref.ta))
                         + Math.max(Math.abs(c.b0 - ref.tb), Math.abs(c.b1 - ref.tb)));
@@ -538,6 +627,72 @@ public final class GeographicDistance {
             update(chords[1] + ghi, false, c.i, c.a0, c.j, c.b1);
             update(chords[2] + ghi, false, c.i, c.a1, c.j, c.b0);
             update(chords[3] + ghi, false, c.i, c.a1, c.j, c.b1);
+            // nearly parallel pieces: the corners may all lie off the valley of the distance
+            if (valley + tol < best && c.lb < best - tol) project(c);
+        }
+
+        /**
+         * An upper bound from a point of the valley: a corner of one piece and the nearest point to it of the edge of
+         * the other, found with Gauss&ndash;Newton steps from the corner's parameter.
+         */
+        private void project(Cell c) {
+            if (a.theta[c.i] > 0) {
+                double s = nearest(a, c.i, c.a0, c.pb0);
+                update(upper(chord(a.ecef(c.i, s, a2, b2), c.pb0)), false, c.i, s, c.j, c.b0);
+            } else {
+                double t = nearest(b, c.j, c.b0, c.pa0);
+                update(upper(chord(c.pa0, b.ecef(c.j, t, a2, b2))), false, c.i, c.a0, c.j, t);
+            }
+        }
+
+        // the parameter of the point of edge i of p nearest to y, from t
+        private double nearest(Primitives p, int i, double t, double[] y) {
+            for (int step = 0; step < 3; step++) {
+                double[] x = p.ecef(i, t, a2, b2), v = p.velocity(i, t, a2, b2);
+                double vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+                double dt = ((y[0] - x[0]) * v[0] + (y[1] - x[1]) * v[1] + (y[2] - x[2]) * v[2]) / vv;
+                double next = Math.max(0, Math.min(p.theta[i], t + dt));
+                if (next == t) break;
+                t = next;
+                if (Math.abs(dt) * rho < 1e-9) break;
+            }
+            return t;
+        }
+
+        /**
+         * The plane bound of a cell ({@link GeographicDistance#plane(double, double, double, double)}): the larger of
+         * the bounds from the plane of each piece that is part of an edge, for the points of the other piece. The
+         * margin 3&epsilon; of the heights covers the rounding of the positions and of the normals of the planes.
+         */
+        private double plane(Cell c, double max) {
+            double lb = 0, slackA = Double.POSITIVE_INFINITY;
+            if (a.theta[c.i] > 0) {
+                lb = plane(planeA, 3 * c.i, c.pa0, c.pa1, c.pb0, c.pb1, max);
+                slackA = slack;
+            }
+            if (b.theta[c.j] > 0) {
+                double lbB = plane(planeB, 3 * c.j, c.pb0, c.pb1, c.pa0, c.pa1, max);
+                if (lbB > lb) lb = lbB;
+                else slack = slackA;
+            } else {
+                slack = slackA;
+            }
+            return lb;
+        }
+
+        /** {@link GeographicDistance#plane(double, double, double, double)} for the plane u[k..k+2]. */
+        private double plane(double[] u, int k, double[] x0, double[] x1, double[] y0, double[] y1, double max) {
+            slack = Double.POSITIVE_INFINITY;
+            double h = height(u, k, y0, y1, 3 * EPSILON);
+            if (!(h > 0)) return 0;
+            // the separation bends with the surface, so the bound lies about κ²h³/8 below the distance
+            if (kappa * kappa * h * h * h > 8 * tolerance()) return h;
+            double turn = kappa * upper(max), s0 = cosine(u, k, x0, a2, b2), s1 = cosine(u, k, x1, a2, b2);
+            double lb = GeographicDistance.plane(h, s0, s1, turn);
+            // the distance where |h| is smallest is at most about h (1 + top²/2): a guide for the search only
+            double top = Math.max(Math.abs(s0), Math.abs(s1)) + turn;
+            slack = h * (1 + top * top) + 6 * EPSILON - lb;
+            return lb;
         }
 
         /**
