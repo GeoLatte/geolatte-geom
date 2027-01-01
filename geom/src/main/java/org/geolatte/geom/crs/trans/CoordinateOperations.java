@@ -101,9 +101,9 @@ public class CoordinateOperations {
             throw new IllegalArgumentException("No null parameters accepted");
         }
 
-        // Nothing to (un)project between identical projected systems, whatever their projection
-        if (source instanceof ProjectedCoordinateReferenceSystem && source.equals(target)) {
-            return identity(2);
+        // Nothing to transform between identical coordinate reference systems
+        if (source.equals(target)) {
+            return identity(source.getCoordinateDimension());
         }
         ConcatenatedOperation.Builder builder = new ConcatenatedOperation.Builder();
         GeographicCoordinateReferenceSystem sourceGeodetic;
