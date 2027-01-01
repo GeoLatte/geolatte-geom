@@ -152,4 +152,18 @@ public class CoordinateOperationsTest {
         assertArrayEquals(in, out, 0.0);
     }
 
+    @Test
+    public void transformBetweenIdenticalGeographicSystemsIsIdentity() {
+        TransformOperation<G2D, G2D> operation = TransformOperations.from(WGS84, WGS84);
+        G2D in = new G2D(25.0, 60.0);
+
+        G2D forward = operation.forward(in);
+        assertEquals(25.0, forward.getLon(), 0.0);
+        assertEquals(60.0, forward.getLat(), 0.0);
+
+        G2D reverse = operation.reverse(in);
+        assertEquals(25.0, reverse.getLon(), 0.0);
+        assertEquals(60.0, reverse.getLat(), 0.0);
+    }
+
 }
